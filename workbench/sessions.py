@@ -107,10 +107,11 @@ def prepare_profile_dir(name: str) -> Path:
     """Create a profile directory with owner-only permissions."""
     path = profile_path(name)
     path.mkdir(parents=True, exist_ok=True)
-    try:
-        os.chmod(path, 0o700)
-    except OSError:  # noqa: BLE001 — best-effort hardening
-        pass
+    for target in (path, profiles_dir()):
+        try:
+            os.chmod(target, 0o700)
+        except OSError:  # noqa: BLE001 — best-effort hardening
+            pass
     return path
 
 

@@ -89,6 +89,7 @@ def test_list_prepare_remove_roundtrip(profiles_home):
     path = sessions_module.prepare_profile_dir("me")
     assert path.is_dir()
     assert stat.S_IMODE(path.stat().st_mode) == 0o700
+    assert stat.S_IMODE(profiles_home.stat().st_mode) == 0o700
     assert sessions_module.list_profiles() == ["me"]
     assert sessions_module.remove_profile("me") is True
     assert sessions_module.remove_profile("me") is False
