@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `a38a569`
+https://github.com/Kartik-99999/project-chimera, HEAD `7247491`
 at this writing (verify with `git ls-remote` / `gh run list` —
 a newer CI/local commit may exist; see "Next steps").
 
@@ -59,6 +59,13 @@ Commits (oldest first, all pushed and CI-covered):
 - `a38a569` verifier-accuracy-v1 experiment: 13/13 labels match
   (precision/recall 6/6, H1/H2/H3 PASS, E-leg unavailable).
   Run: `experiments/verifier-accuracy-v1/runs/20261204T155119Z/`.
+- `d802853` HANDOVER.md checkpoint + README 788 → 887.
+- `9ccfac5` Baseline B cancellation regression tests (pre-cancelled
+  → zero model calls; mid-run → stops at next boundary). 19/19.
+- `7247491` Tamper-evident seals (`workbench/seal.py`): per-run
+  sha256 sidecars, `seal_path` column + migration, executor wiring,
+  live API status, T-12 doc update with honest trust limits.
+  7 new tests + server assertion.
 
 ## Baselines (observed, not claimed)
 
@@ -75,10 +82,13 @@ Commits (oldest first, all pushed and CI-covered):
 
 ## CI status
 
-All jobs green on 3.9/3.11/3.12 at `e863b88` except one flake of
-`test_provenance_graph` (3.11 leg) — root-caused (stale-DOM wait
-race) and hardened in `051efd1`. Confirm the post-`051efd1` runs
-are fully green (`gh run list --branch eng/chimera-mission`).
+`051efd1` run fully green (incl. hardened provenance test). Later
+runs queued; `d309362` 3.9 leg flaked once on
+`test_pause_waits_for_live_step_then_resume_finishes` ("step never
+submitted") — thread-timing flake in `test_sequences.py`, a file my
+diff does not touch (5/5 green locally); failed job re-run via
+`gh run rerun --failed`. Confirm the queue drains green, esp. the
+newest run covering `7247491`.
 
 ## Known risks / follow-ups
 
@@ -90,8 +100,8 @@ are fully green (`gh run list --branch eng/chimera-mission`).
 - Human audit (Phase H): 0/184 held-out decisions presumed
   unchanged — needs authorized reviewers; research stays
   provisional. Do NOT fabricate adjudications.
-- `HANDOVER.md` itself + README count fix may be uncommitted —
-  commit them first (see Next steps).
+- Test count is now 896 collected (+9: 2 cancellation, 7 seal);
+  README says 887 — refresh to 896 in the next docs touch.
 
 ## Specialists/agents used
 
@@ -107,12 +117,12 @@ independent reviewer on `contracts.py` and the executor migration.)
 
 ## Exact next steps
 
-1. `git status`; commit `HANDOVER.md` + `README.md` (test-count
-   fix); push; confirm remote hash.
-2. Confirm CI fully green on the new HEAD; investigate any red
-   honestly (no weakening).
+1. Commit this `HANDOVER.md` refresh; push; confirm remote hash.
+2. Confirm CI queue drains green on the newest HEAD; investigate
+   any red honestly (no weakening).
 3. Continue Phase D: second experiment leg — new local fixtures
    for 2+ task categories (form/auth/cart) with faults, reusing
-   the contracts registry; freeze DESIGN.md first.
-4. Then Phase B tail (timeout/cancellation audit) and Phase F–I
-   per mission priority.
+   the contracts registry; freeze DESIGN.md first. Refresh README
+   count to 896 in the same docs touch.
+4. Then Phase F–I per mission priority (packaging lockfile,
+   Workbench seal surfacing in UI, docs accuracy).
