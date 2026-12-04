@@ -298,8 +298,9 @@ def judge_contract(
     ``run_id`` binds the snapshot to its run: a snapshot naming a
     different run is evidence for somebody else's episode, so the
     evaluation is ``unavailable`` rather than a verdict. Malformed
-    judge output raises :class:`ContractError` — a judge bug must
-    never become a quiet misjudgment.
+    judge output — or a judge that crashes on hostile evidence —
+    raises :class:`ContractError` — a judge bug must never become a
+    quiet misjudgment.
     """
     entry = get_contract(name)
     if entry is None:
@@ -323,7 +324,14 @@ def judge_contract(
             f"snapshot belongs to run {snapshot.get('run_id')!r}, "
             f"expected run {run_id!r}",
             snapshot_ref)
-    raw = entry.judge(snapshot, stages, expected)
+    try:
+        raw = entry.judge(snapshot, stages, expected)
+    except ContractError:
+        raise
+    except Exception as exc:  # noqa: BLE001 — fail closed, loudly
+        raise ContractError(
+            f"contract {name!r}: judge crashed instead of judging: "
+            f"{type(exc).__name__}: {exc}") from exc
     if not isinstance(raw, dict):
         raise ContractError(
             f"contract {name!r}: judge must return a mapping, got "
