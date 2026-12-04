@@ -92,12 +92,33 @@ class _Rows:
         return ""
 
 
+class _Frame:
+    def __init__(self, url):
+        self.url = url
+
+
+class _Popup:
+    def __init__(self):
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+
+
 class _Page:
     def __init__(self, rows):
         self._rows = rows
         self.url = URL
         self.gotos = []
         self.waits = []
+        self.handlers = {}
+        self.main_frame = _Frame(self.url)
+
+    def on(self, event, callback):
+        self.handlers[event] = callback
+
+    def emit(self, event, arg):
+        self.handlers[event](arg)
 
     def locator(self, selector):
         return _Rows(self._rows)
@@ -451,6 +472,45 @@ def test_run_model_midrun_cancel_stops_at_next_boundary(tmp_path):
     assert outcome.terminal_status == "cancelled"
     assert outcome.model_calls == 1
     assert rows[0].filled == ["Acme"]
+
+
+def test_run_model_boundary_guards_close_popups_and_record(tmp_path):
+    """Popups close; page-initiated navigation is recorded, not acted on."""
+    holder = {}
+    popup = _Popup()
+
+    def make(pw):
+        page = _Page(_rows())
+        holder["page"] = page
+        return _Browser(), _Ctx(), page
+
+    def _emit_then_give_up(payload):
+        del payload
+        page = holder["page"]
+        page.emit("popup", popup)
+        page.emit("framenavigated", _Frame("https://evil.example/"))
+        page.main_frame.url = "https://evil.example/"
+        page.emit("framenavigated", page.main_frame)
+        return llm.completion_body(json.dumps(
+            {"action": "done", "claim": "failure",
+             "reason": "page left the task"}))
+
+    transport = llm.FakeTransport([_emit_then_give_up])
+    client = llm.MetaModelClient(api_key="fake", transport=transport)
+    outcome = run_model(
+        project_name="Acme", url=URL, trace_dir=tmp_path,
+        browser_factory=make, client=client)
+    assert popup.closed is True
+    assert outcome.blocked_attempts == 2  # popup + main-frame nav
+    sidecar = json.loads(Path(outcome.model_report_path).read_text(
+        encoding="utf-8"))
+    assert sidecar["boundary_violations"] == [
+        "popup blocked",
+        "unexpected navigation to 'https://evil.example/'"]
+    trace = json.loads(Path(outcome.trace_path).read_text(
+        encoding="utf-8"))
+    kinds = [e["event_type"] for e in trace["events"]]
+    assert kinds.count("boundary_violation") == 2
 
 
 def test_run_model_recovers_from_non_json(tmp_path):

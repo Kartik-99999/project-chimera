@@ -367,6 +367,57 @@ def _read_page_text(page: Any, limit: int = 600) -> str:
     return _truncate(text, limit)
 
 
+def _attach_boundary_guards(page: Any, episode_url: str,
+                            recorder: Any,
+                            violations: List[str]) -> None:
+    """Close popups and record page-initiated boundary crossings.
+
+    The action allowlist already prevents the MODEL from navigating
+    away; these guards cover the page acting on its own (popups, JS
+    redirects). Popups are closed outright; unexpected main-frame
+    navigations are recorded (the target allowlist keeps subsequent
+    actions confined regardless). Violations feed the trace and the
+    ``blocked_attempts``/``boundary_violations`` sidecar fields.
+    Pages without ``on`` (test fakes) simply get no guards.
+    """
+    if not hasattr(page, "on"):
+        return
+
+    def _popup(popup: Any) -> None:
+        try:
+            popup.close()
+        except Exception:  # noqa: BLE001 — already gone
+            pass
+        violations.append("popup blocked")
+        recorder.record("boundary_violation",
+                        evidence=["popup blocked and closed"])
+
+    def _navigated(frame: Any) -> None:
+        try:
+            main = page.main_frame
+        except Exception:  # noqa: BLE001 — unknown frame
+            return
+        if frame is not main:
+            return
+        try:
+            current = frame.url
+        except Exception:  # noqa: BLE001 — unreadable URL
+            return
+        if current != episode_url:
+            violations.append(f"unexpected navigation to {current!r}")
+            recorder.record(
+                "boundary_violation",
+                evidence=[f"main frame left {episode_url!r} "
+                          f"for {current!r}"])
+
+    for event, handler in (("popup", _popup),
+                           ("framenavigated", _navigated)):
+        try:
+            page.on(event, handler)
+        except Exception:  # noqa: BLE001 — best effort
+            pass
+
+
 def _write_model_report(trace_dir: Path, run_id: str, payload: Mapping
                         ) -> Optional[str]:
     try:
@@ -416,6 +467,7 @@ def run_model(
     log = ActionLog(run_id=run_id)
     calls: List[Dict[str, Any]] = []
     blocked = 0
+    boundary_violations: List[str] = []
     steps = 0
     outcome = ModelOutcome(
         run_id=run_id, terminal_status="failed", trace_path=None,
@@ -425,12 +477,15 @@ def run_model(
         if token is not None:
             token.check()
 
+    def _blocked_total() -> int:
+        return blocked + len(boundary_violations)
+
     def _finish(terminal: str, error: Optional[str] = None) -> None:
         outcome.terminal_status = terminal
         outcome.error = error
         outcome.steps = steps
         outcome.model_calls = len(calls)
-        outcome.blocked_attempts = blocked
+        outcome.blocked_attempts = _blocked_total()
         try:
             outcome.trace_path = str(recorder.finish(
                 terminal,
@@ -445,7 +500,8 @@ def run_model(
             trace_dir, run_id,
             {"run_id": run_id, "baseline": MODEL_BASELINE_ID,
              "model": client.model, "terminal_status": terminal,
-             "steps": steps, "blocked_attempts": blocked,
+             "steps": steps, "blocked_attempts": _blocked_total(),
+             "boundary_violations": list(boundary_violations),
              "max_tokens": MODEL_MAX_TOKENS,
              "reasoning_effort": client.reasoning_effort,
              "calls": calls})
@@ -479,6 +535,8 @@ def run_model(
             recorder.action_failed("navigate", exc)
             _finish("failed", f"episode page did not load: {exc}")
             return outcome
+        _attach_boundary_guards(page, url, recorder,
+                                boundary_violations)
 
         last_result = "episode page loaded; no model action yet."
         consecutive_failures = 0
