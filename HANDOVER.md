@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `3a2d62a`.
+https://github.com/Kartik-99999/project-chimera, HEAD `4162f94`.
 Draft PR: https://github.com/Kartik-99999/project-chimera/pull/1
 (opened for review; DO NOT merge without explicit authorization).
 at this writing (verify with `git ls-remote` / `gh run list` —
@@ -176,12 +176,15 @@ Commits (oldest first, all pushed and CI-covered):
 - `3a2d62a` Store filter/sort type validation: hostile values
   raised raw InterfaceError; now typed ValueError (API maps to
   400). Pre-fix FAIL verified via stash.
+- `2110a6d` HANDOVER refresh; README 936.
+- `4162f94` Campaign/sequence spec fuzz committed (12 hostile
+  shapes x both runners, all WorkflowValidationError, 0.02 s).
 
 ## Baselines (observed, not claimed)
 
 - Base `1ed94f5`: 847 pytest (838 + 9 browser) + 88 node, all green.
 - Test-count reconciliation: 788 (stale README) → 847 (SUBMISSION)
-  → 934 collected (+87 branch tests; +38 subtests). README current.
+  → 938 collected (+91 branch tests; +38 subtests). README current.
 - Env: `.venv` (py3.9.6, playwright 1.60.0, pytest 8.4.2),
   /tmp 3.12 venv (pytest 9.2.0, 849 green at the time);
   Chromium 148 (ms-playwright). No `.env`, no `MODEL_API_KEY`:
@@ -210,7 +213,7 @@ instances of the sequences resume self-deadlock on pre-fix commits
 - Human audit (Phase H): 0/184 held-out decisions presumed
   unchanged — needs authorized reviewers; research stays
   provisional. Do NOT fabricate adjudications.
-- Test counts: 936 pytest collected (+38 subtests), 93 node
+- Test counts: 938 pytest collected (+38 subtests), 93 node
   (README current after this commit).
 
 ## Specialists/agents used
