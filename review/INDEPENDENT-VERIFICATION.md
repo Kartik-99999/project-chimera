@@ -11,7 +11,7 @@ The handover is mostly accurate about the code and CI state, and its experimenta
 
 The research does **not** establish general AI reliability. The four contracts-accuracy studies are deterministic, constructed evidence checks with one condition per case and scripted claims. Their archived counts are reproducible, but their H4 replay claim is narrower than its wording: both calls use the same in-memory stages and expected values, and the archived “snapshots” are shells. The verifier-accuracy study includes ten historical Chromium-observed fixture states, but a fresh browser rerun was blocked here. The matched-budget arithmetic reproduces from stored JSON; its p50 values are lower nearest-rank quantiles, not conventional medians, and the main run records do not identify a code revision.
 
-The target also has confirmed verifier false positives and residual security gaps. This review branch fixes the confirmed query/origin/confirmation/contract-decoding false positives and corrects the CI dependency audit scope. Local focused tests pass; CI on this new branch is still needed before considering these changes ready.
+The target also has confirmed verifier false positives and residual security gaps. This review branch fixes the confirmed query/origin/confirmation/contract-decoding false positives and corrects the CI dependency audit scope. Local focused tests pass, and both the code commit and final report commit completed the nine-job CI matrix successfully.
 
 GitHub reports PR #1 already closed and merged at `f223ee6383724056fea6d77fd65643d55e5df29` on 2026-12-04. That merge predates this review. I did not merge it or alter the default branch.
 
@@ -25,6 +25,7 @@ GitHub reports PR #1 already closed and merged at `f223ee6383724056fea6d77fd6564
 | 93 Node tests | **VERIFIED** | Exact CI Node command locally: 93 passed, 0 failed (Node v24.16.0). GitHub CI also passed; its job uses Node 22. |
 | Nine successful CI jobs | **VERIFIED** | GitHub push run `47389571701` and PR run `47389590156`, both for the expected target: each reports 9/9 successful jobs (Python 3.9/3.11/3.12, Node, lint, packaging, pip-audit 3.9/3.11, gitleaks). |
 | Review-branch CI for fixes | **VERIFIED** | Push run `47404462372` on code commit `6282f697f71baae92ebd45232097865b900bf7bb` completed 9/9 jobs. Python 3.12 reports `955 passed, 38 subtests passed in 248.01s`; pip-audit 3.9 reports no known vulnerabilities with one documented waiver, and 3.11 reports none. |
+| Final report-commit CI | **VERIFIED** | Push run `47412058047` completed 9/9 jobs successfully, including all three Python versions, both pip-audit jobs, Node, lint, packaging, and gitleaks. |
 | Complete local Python regression suite | **PARTIAL** | After review tests were added, local `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest -q` collected 955 and ended 837 passed, 35 failed, 83 errors in 60.88s. The failures are in browser/server dependent tests: sandbox `ThreadingHTTPServer.bind()` denial and Playwright sync API use inside an active asyncio loop. The target’s recorded GitHub Linux CI suite passed. The focused changed-module suite passed 142/142. |
 | Test suite meaning and independence | **PARTIAL** | There are meaningful unit, integration, fuzz, and browser tests. Some evidence tests only pin committed labels/hashes or recompute stored reports; they do not rerun an experiment. Hostile-input fuzz asserts return-or-`ContractError`, not semantic correctness. |
 | Audit of all 16 verification contracts | **PARTIAL** | Source and adversarial probes covered the registry. Contracts-accuracy experiments exercise 9/16 contracts, not all 16. Search, Sauce, missing-evidence, studio, and serialization gaps are detailed below. |
@@ -164,7 +165,7 @@ The direct probe compared the old predicate with `Handler._static_allowed` and `
 
 The executor probe held one run slot, submitted six runs, and observed six `workbench-*` threads before the slot was released; all six remained queued through cancellation and then reached cancelled status after release. A 0.3-second wedged-run probe observed terminal status `failed`, the worker still registered, and the slot unavailable until the test manually released the worker. The corresponding test `tests/test_workbench_executor.py::test_run_timeout_marks_wedged_run_and_refuses_late_writes` passed (1/1). Source search `rg -n 'context\.route|page\.route|route_from_har|request\.abort|request\.continue|requestfinished|requestfailed' benchmarks/baseline_b.py benchmarks/observer.py` found no request interception APIs.
 
-### Low — dependency waiver and audit scope (fixed in review branch; CI pending)
+### Low — dependency waiver and audit scope (fixed and CI verified in review branch)
 
 At target, `PYSEC-2026-1845` was ignored unconditionally for both Python 3.9 and 3.11 despite documentation saying only the 3.9 pytest pin was affected. The `pip-audit --requirement requirements-dev.txt` scan did not include `constraints-ci.txt`, so its isolated resolver was not guaranteed to audit the tested pinned closure. The review branch scopes the waiver to 3.9 and adds `requirements-audit.txt` including the CI constraints. The 3.9/3.11 audit jobs both passed; logs show no known vulnerabilities, with one ignored only on 3.9. Runtime Playwright remains a version range in `pyproject.toml` without a lockfile.
 
@@ -199,9 +200,8 @@ PR #1 is already merged according to GitHub, so there is no merge action to take
 4. Make missing or irrelevant evidence unavailable where required; independently evaluate Studio evidence rather than copying its flags.
 5. Run the fresh verifier and matched-budget pilot on an available Chromium host; publish their commands and complete output separately from stored-artifact comparisons.
 6. Correct the matched-budget median label/calculation in a future report version without rewriting frozen evidence; add the main run code revision and browser build to any new run.
-7. Run and retain GitHub CI for `review/independent-verification`; specifically confirm the constrained Python 3.9/3.11 pip-audit legs.
-8. Keep the 184-episode human audit blocked until authorized reviewers adjudicate it; do not unblind the answer key to generate labels.
-9. Only after credentials and explicit budget authorization, run live-model experiments with versioned prompts, recorded API/model metadata, and preregistered evaluation criteria.
+7. Keep the 184-episode human audit blocked until authorized reviewers adjudicate it; do not unblind the answer key to generate labels.
+8. Only after credentials and explicit budget authorization, run live-model experiments with versioned prompts, recorded API/model metadata, and preregistered evaluation criteria.
 
 ## Review tooling and limits
 
