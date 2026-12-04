@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `8c485f7`.
+https://github.com/Kartik-99999/project-chimera, HEAD `0aebb12`.
 Draft PR: https://github.com/Kartik-99999/project-chimera/pull/1
 (opened for review; DO NOT merge without explicit authorization).
 at this writing (verify with `git ls-remote` / `gh run list` —
@@ -154,7 +154,17 @@ Commits (oldest first, all pushed and CI-covered):
 - `8c485f7` contracts-accuracy-v3: bbc+github legs, 9/9 H1–H4
   PASS (combined 7 contracts / 32 conditions / 16+16 / replay
   32/32). One pre-run DESIGN correction (flag counts 5/5→4/4),
-  noted in REPORT. Second review round spawned (pending).
+  noted in REPORT.
+- `cfec6dc` HANDOVER refresh; README 919.
+- `0aebb12` Review round 2 fully disposed (20 files): 7 majors
+  (exact-symlink binding, dotdir depth, hardlink nlink deny,
+  padded-name capture guard, replay NUL/bytes, seal loop
+  RuntimeError, cache poisoning via per-UID 0700 + re-verify) +
+  12 minors + 4 nits (fail-fast departures, pre-load guards,
+  studio URL authority, executor pins, telemetry note, test
+  granularity/counts/filter pins, profile='' reject, request
+  timeout, seal-catch widen, strict-confirm + asset-name +
+  violation-cap + recorder-lock). 185 touched tests green.
 
 ## Baselines (observed, not claimed)
 
@@ -190,7 +200,7 @@ instances of the sequences resume self-deadlock on pre-fix commits
 - Human audit (Phase H): 0/184 held-out decisions presumed
   unchanged — needs authorized reviewers; research stays
   provisional. Do NOT fabricate adjudications.
-- Test counts: 919 pytest collected (+38 subtests), 93 node
+- Test counts: 934 pytest collected (+38 subtests), 93 node
   (README current after this commit).
 
 ## Specialists/agents used
