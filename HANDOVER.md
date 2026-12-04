@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `8629f73`.
+https://github.com/Kartik-99999/project-chimera, HEAD `3a2d62a`.
 Draft PR: https://github.com/Kartik-99999/project-chimera/pull/1
 (opened for review; DO NOT merge without explicit authorization).
 at this writing (verify with `git ls-remote` / `gh run list` —
@@ -172,6 +172,10 @@ Commits (oldest first, all pushed and CI-covered):
 - `5722cb1` HANDOVER refresh.
 - `8629f73` Studio validation fuzz committed (24 hostile cases,
   zero tracebacks, 0.01 s) as tests/test_studio_fuzz.py.
+- `beaa555` HANDOVER refresh; README 935.
+- `3a2d62a` Store filter/sort type validation: hostile values
+  raised raw InterfaceError; now typed ValueError (API maps to
+  400). Pre-fix FAIL verified via stash.
 
 ## Baselines (observed, not claimed)
 
@@ -206,7 +210,7 @@ instances of the sequences resume self-deadlock on pre-fix commits
 - Human audit (Phase H): 0/184 held-out decisions presumed
   unchanged — needs authorized reviewers; research stays
   provisional. Do NOT fabricate adjudications.
-- Test counts: 935 pytest collected (+38 subtests), 93 node
+- Test counts: 936 pytest collected (+38 subtests), 93 node
   (README current after this commit).
 
 ## Specialists/agents used
