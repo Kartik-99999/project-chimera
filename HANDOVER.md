@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `7247491`
+https://github.com/Kartik-99999/project-chimera, HEAD `521ad61`
 at this writing (verify with `git ls-remote` / `gh run list` —
 a newer CI/local commit may exist; see "Next steps").
 
@@ -66,6 +66,16 @@ Commits (oldest first, all pushed and CI-covered):
   sha256 sidecars, `seal_path` column + migration, executor wiring,
   live API status, T-12 doc update with honest trust limits.
   7 new tests + server assertion.
+- `68f1430` HANDOVER refresh.
+- `ed80bfc` contracts-accuracy-v1 experiment: 14/14 across
+  sauce/wiki/flipkart judges, H1–H4 PASS (precision/recall 7/7,
+  replay agreement 14/14). First run's H1 7/8 was a fixture flaw
+  (short title vs 12-char judge floor) — preserved with NOTE.md,
+  fixed, re-run; floor limitation reported as a finding.
+- `521ad61` Fix resume-loop self-deadlock flaking CI:
+  `wait_submitted(len()+1)` raced the worker (caught via
+  timestamped logging); absolute counts + worker-exit poll in
+  test_sequences/test_campaigns. 25/25 stress green.
 
 ## Baselines (observed, not claimed)
 
