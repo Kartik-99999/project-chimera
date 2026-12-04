@@ -490,6 +490,38 @@ def test_static_denies_encoded_traversal(server):
         assert b"SECRET-BYTES" not in body
 
 
+def test_static_edge_vectors(server):
+    """Adversarial URL shapes: normalization, separators, case, NUL."""
+    call, _ = server
+    root = Path(call.root)
+    (root / "docs").mkdir(exist_ok=True)
+    (root / "docs" / "ok.md").write_text("public", encoding="utf-8")
+    (root / "docs" / "sub").mkdir(exist_ok=True)
+    (root / "SECRET.txt").write_text("SECRET-BYTES", encoding="utf-8")
+    # Benign normalizations still serve.
+    assert _raw_get(call.base, "/docs//ok.md") == (200, b"public")
+    assert _raw_get(call.base, "/docs/ok.md?x=../..")[0] == 200
+    assert _raw_get(call.base, "/docs/%6fk.md") == (200, b"public")
+    assert _raw_get(call.base, "/docs")[0] == 301  # dir slash redirect
+    # Everything else fails closed without leaking bytes.
+    for evil in (
+        "/docs/./ok.md",
+        "/docs/sub/../ok.md",
+        "/docs/%2e/ok.md",
+        "/docs/ok.md%00.txt",
+        "/docs/ok.md%00",
+        "/%2e%2e/SECRET.txt",
+        "//docs//..//SECRET.txt",
+        "/docs\\..\\SECRET.txt",
+        "/DOCS/ok.md",
+        "/%44OCS/ok.md",
+        "/docs/%252e%252e/%252e%252e/SECRET.txt",
+    ):
+        status, body = _raw_get(call.base, evil)
+        assert status == 404, (evil, status, body[:60])
+        assert b"SECRET-BYTES" not in body
+
+
 def test_static_denies_symlink_escape(server):
     """A symlink inside a public dir must not serve files outside root."""
     call, _ = server
