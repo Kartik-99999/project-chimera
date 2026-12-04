@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `9e77263`
+https://github.com/Kartik-99999/project-chimera, HEAD `62992ac`
 at this writing (verify with `git ls-remote` / `gh run list` —
 a newer CI/local commit may exist; see "Next steps").
 
@@ -80,6 +80,13 @@ Commits (oldest first, all pushed and CI-covered):
 - `9e77263` Reproducible CI constraints (`constraints-ci.txt`,
   markers for 3.9) + MIT license metadata in pyproject; CI
   installs via constraints; pip-audit scans installed env.
+- `4162a82` HANDOVER refresh; README 898.
+- `62992ac` Seal badge driven by live API seal data
+  (`sealBadge` in format.js; sealed N/M, broken pill, dim
+  unsealed, nothing live) + 5 node tests; CI node glob
+  extended (93 green). Build byproducts gitignored.
+- Held-out audit verified still 0/184, reviewer empty — human
+  review remains blocked (no authorized reviewers).
 
 ## Baselines (observed, not claimed)
 
@@ -114,7 +121,8 @@ newest run covering `7247491`.
 - Human audit (Phase H): 0/184 held-out decisions presumed
   unchanged — needs authorized reviewers; research stays
   provisional. Do NOT fabricate adjudications.
-- Test count is 898 collected (README current).
+- Test counts: 898 pytest collected (+38 subtests), 93 node
+  (README current).
 
 ## Specialists/agents used
 
