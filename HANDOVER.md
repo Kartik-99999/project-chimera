@@ -1,0 +1,118 @@
+# Handover — Chimera mission, engineering branch
+
+Mission: `CHIMERA_MUSE_SPARK_MISSION.md` (Muse Spark 1.3 autonomous
+engineering; evidence over explanation; full text with the user).
+Branch: `eng/chimera-mission` (remote HEAD at last push below).
+Default branch untouched; no PR opened yet; no force-pushes.
+
+## Remote state
+
+Branch `eng/chimera-mission` on
+https://github.com/Kartik-99999/project-chimera, HEAD `a38a569`
+at this writing (verify with `git ls-remote` / `gh run list` —
+a newer CI/local commit may exist; see "Next steps").
+
+Commits (oldest first, all pushed and CI-covered):
+
+- `c02aa03` Fix encoded path-traversal bypass in workbench static
+  serving (`/docs/%2e%2e/…` served out-of-allowlist files, 200;
+  symlinks followed out of root). Fix: decode-first allowlist +
+  resolved-path containment. Tests: `test_static_denies_encoded_`
+  `traversal`, `test_static_denies_symlink_escape`.
+- `22f1905` Fix all 37 ruff violations; `[tool.ruff]` config
+  (py39, E4/E7/E9/F). `ruff format` deliberately NOT gated.
+- `fc203f1` CI: pytest matrix, node tests, ruff, packaging,
+  pip-audit, gitleaks. pytest>=9.0.3 on py>=3.10 (PYSEC-2026-1845;
+  3.9 keeps 8.x — pytest 9 needs >=3.10). `.gitleaks.toml`
+  allowlists the dummy `tests/test_llm.py` fixture key by value.
+- `aefbf0c` Baseline B workflow-scoped target authorization
+  (`CREATE_PROJECT_TARGETS`), post-response staleness revalidation,
+  tag capture. Verified in real Chromium against demo_app (2/6
+  controls authorized). 4 new tests.
+- `6cbbeb6` Malicious-page injection regression:
+  `tests/fixtures/malicious_create_project.html` + real-Chromium
+  end-to-end test proving payload exposure (user message only) and
+  false-claim detection (P1✓ P2✗ → flagged).
+- `930074c` Password-field redaction from model prompts
+  (`REDACTED_VALUE`; secret never read).
+- `e863b88` Fix Linux-only header overflow failing CI (DejaVu fonts
+  → 1465px header). Hamburger ≤1150px; squeeze range extended to
+  1500px; dossier test at 1600px viewport. Reproduced bisected via
+  Docker font matrix; 22/22 on macOS + DejaVu-Linux.
+- `15527e0` CI: 3.9 leg pinned to ubuntu-24.04 (setup-python lacks
+  3.9 on newest runners).
+- `2cda394` Versioned verification contracts
+  (`benchmarks/contracts.py` v1): tri-state checks, registry of 16
+  judges (incl. studio), run-identity binding, strict output
+  validation (`ContractError`), offline `replay_from_disk`;
+  executor 15-way if/elif collapsed; tri-state verdict mapping
+  (inconclusive → insufficient-evidence). 17 new tests.
+- `051efd1` Harden `test_provenance_graph` stale-DOM race (stamped
+  input + settled waits; was flaking locally and in CI).
+- `d309362` Frozen-report recomputation as regression tests
+  (`tests/test_frozen_reports.py`, 12 tests) + `ERRATA.md`:
+  model-b 30 eps / 20 claims / 18 verified / 2 false (both
+  S-NORM/I-SPACE), 116 calls / 181,910 tokens, safety zeros —
+  all match; matched-budget §2.1 + 20/20 agreement match.
+  Findings: latency 13.3 s includes warm-up calls (measured-only
+  13.54 s); Wilson bounds carry 0.1pp rounding noise.
+- `a38a569` verifier-accuracy-v1 experiment: 13/13 labels match
+  (precision/recall 6/6, H1/H2/H3 PASS, E-leg unavailable).
+  Run: `experiments/verifier-accuracy-v1/runs/20261204T155119Z/`.
+
+## Baselines (observed, not claimed)
+
+- Base `1ed94f5`: 847 pytest (838 + 9 browser) + 88 node, all green.
+- Test-count reconciliation: 788 (stale README) → 847 (SUBMISSION)
+  → 887 collected now (+40 mine: 2+4+1+1+17+12+3; +38 subtests).
+  README updated to 887 in a pending commit (see below).
+- Env: `.venv` (py3.9.6, playwright 1.60.0, pytest 8.4.2),
+  /tmp 3.12 venv (pytest 9.2.0, 849 green at the time);
+  Chromium 148 (ms-playwright). No `.env`, no `MODEL_API_KEY`:
+  **live-model evaluation is BLOCKED** (no credentials/budget).
+- Live loop verified 2026-12-04: Workbench API → real Chromium →
+  `verified-success`, P1–P3 stored, snapshot artifact 200.
+
+## CI status
+
+All jobs green on 3.9/3.11/3.12 at `e863b88` except one flake of
+`test_provenance_graph` (3.11 leg) — root-caused (stale-DOM wait
+race) and hardened in `051efd1`. Confirm the post-`051efd1` runs
+are fully green (`gh run list --branch eng/chimera-mission`).
+
+## Known risks / follow-ups
+
+- Popup/navigation/network boundaries for Baseline B beyond the
+  task-allowlist (request interception) not yet implemented.
+- Timeouts/cancellation/resource-limit audit (Phase B tail) open.
+- Task-diversity expansion (Phase D): verifier-accuracy-v1 covers
+  create-project only; next: fixtures for 2–3 more workflows.
+- Human audit (Phase H): 0/184 held-out decisions presumed
+  unchanged — needs authorized reviewers; research stays
+  provisional. Do NOT fabricate adjudications.
+- `HANDOVER.md` itself + README count fix may be uncommitted —
+  commit them first (see Next steps).
+
+## Specialists/agents used
+
+No specialist agent definitions or downloadable skill packs matched
+this environment (only general workflow agents; no architecture/
+security/QA packs installed — local work only, plus Docker for Linux
+reproduction). The mission's GitHub-discovery clause was not exercised
+because no capability gap required it; all tasks were completed
+directly with executed commands.
+All implementation, review, and verification done directly with
+executed commands. (If the next session has subagents: use an
+independent reviewer on `contracts.py` and the executor migration.)
+
+## Exact next steps
+
+1. `git status`; commit `HANDOVER.md` + `README.md` (test-count
+   fix); push; confirm remote hash.
+2. Confirm CI fully green on the new HEAD; investigate any red
+   honestly (no weakening).
+3. Continue Phase D: second experiment leg — new local fixtures
+   for 2+ task categories (form/auth/cart) with faults, reusing
+   the contracts registry; freeze DESIGN.md first.
+4. Then Phase B tail (timeout/cancellation audit) and Phase F–I
+   per mission priority.
