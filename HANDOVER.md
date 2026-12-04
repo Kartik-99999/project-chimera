@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `4d912e9`.
+https://github.com/Kartik-99999/project-chimera, HEAD `50f6a44`.
 Draft PR: https://github.com/Kartik-99999/project-chimera/pull/1
 (opened for review; DO NOT merge without explicit authorization).
 at this writing (verify with `git ls-remote` / `gh run list` —
@@ -141,6 +141,11 @@ Commits (oldest first, all pushed and CI-covered):
   killers (non-str workflow_id crashed submit; oversize bodies
   reset connections). Typed submit guards + bounded body drain;
   probe re-run BAD 0. PUT/PATCH stay stdlib 501 (accepted).
+- `1ec3414` HANDOVER refresh.
+- `50f6a44` Independent pilot reproduction with current code:
+  re-ran the frozen mb-v1 pilot manifest (5 arms x 3 eps) into a
+  fresh dir; 10/10 measured episodes match frozen outcomes
+  (incl. margin-thin replay-2500). Frozen dir untouched.
 
 ## Baselines (observed, not claimed)
 
