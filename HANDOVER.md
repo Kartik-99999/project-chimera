@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `62992ac`
+https://github.com/Kartik-99999/project-chimera, HEAD `8091321`
 at this writing (verify with `git ls-remote` / `gh run list` —
 a newer CI/local commit may exist; see "Next steps").
 
@@ -87,6 +87,19 @@ Commits (oldest first, all pushed and CI-covered):
   extended (93 green). Build byproducts gitignored.
 - Held-out audit verified still 0/184, reviewer empty — human
   review remains blocked (no authorized reviewers).
+- `6f81a52` Explicit per-request confirmation for user-profile runs
+  (fail-closed `confirm_profile=true` gate; campaigns/sequences
+  never forward profiles; UI unaffected).
+- Independent subagent review of the branch (read-only): 8 majors,
+  15 minors, 5 nits; full report in session tool-outputs.
+- `b434b91` Review fixes M1-M3/M7-M8/m5-m6/m11/m15: exact-path
+  containment + resolved-name .db/dotfile denial (pre-fix FAIL
+  verified), seal↔record path binding, seal TypeError/empty fixes,
+  absence re-checks, HEAD redirect parity.
+- `8091321` Review fixes M4-M6/m1-m4/m9/m12-m13/n3/n5: replay never
+  raises, registry rebinding guard, studio-partial sign-off test,
+  blocked telemetry for auth/stale refusals, live-property
+  password redaction, TOCTOU docs, padded-name refusal.
 
 ## Baselines (observed, not claimed)
 
