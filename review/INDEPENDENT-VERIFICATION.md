@@ -24,6 +24,7 @@ GitHub reports PR #1 already closed and merged at `f223ee6383724056fea6d77fd6564
 | 940 pytest tests and 38 subtests | **VERIFIED** | GitHub Python 3.12 job log for the target commit: `940 passed, 38 subtests passed in 245.26s`. The 38 are internal `unittest.subTest` cases, not extra pytest-collected tests. Local collection also found 940. |
 | 93 Node tests | **VERIFIED** | Exact CI Node command locally: 93 passed, 0 failed (Node v24.16.0). GitHub CI also passed; its job uses Node 22. |
 | Nine successful CI jobs | **VERIFIED** | GitHub push run `47389571701` and PR run `47389590156`, both for the expected target: each reports 9/9 successful jobs (Python 3.9/3.11/3.12, Node, lint, packaging, pip-audit 3.9/3.11, gitleaks). |
+| Review-branch CI for fixes | **VERIFIED** | Push run `47404462372` on code commit `6282f697f71baae92ebd45232097865b900bf7bb` completed 9/9 jobs. Python 3.12 reports `955 passed, 38 subtests passed in 248.01s`; pip-audit 3.9 reports no known vulnerabilities with one documented waiver, and 3.11 reports none. |
 | Complete local Python regression suite | **PARTIAL** | After review tests were added, local `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest -q` collected 955 and ended 837 passed, 35 failed, 83 errors in 60.88s. The failures are in browser/server dependent tests: sandbox `ThreadingHTTPServer.bind()` denial and Playwright sync API use inside an active asyncio loop. The target’s recorded GitHub Linux CI suite passed. The focused changed-module suite passed 142/142. |
 | Test suite meaning and independence | **PARTIAL** | There are meaningful unit, integration, fuzz, and browser tests. Some evidence tests only pin committed labels/hashes or recompute stored reports; they do not rerun an experiment. Hostile-input fuzz asserts return-or-`ContractError`, not semantic correctness. |
 | Audit of all 16 verification contracts | **PARTIAL** | Source and adversarial probes covered the registry. Contracts-accuracy experiments exercise 9/16 contracts, not all 16. Search, Sauce, missing-evidence, studio, and serialization gaps are detailed below. |
@@ -60,6 +61,10 @@ node --test research/js/*.test.mjs research/js/viz/*.test.mjs \
   research/js/pages/*.render.test.mjs research/sigil/*.test.mjs \
   workbench/web/js/*.test.mjs
   93 passed, 0 failed
+
+GitHub Actions run 47404462372 on commit 6282f697f71baae92ebd45232097865b900bf7bb
+  9/9 jobs passed; Python 3.12: 955 passed, 38 subtests passed in 248.01s
+  pip-audit 3.9: no known vulnerabilities, 1 ignored; 3.11: no known vulnerabilities
 
 python3 review/independent_recompute.py
   wrote review/evidence/recomputed-metrics.json
@@ -126,7 +131,7 @@ Adversarial probes against `cb13dba` confirmed these false-positive paths:
 - Sauce stress T6 accepted any visible completion text instead of the expected order confirmation.
 - `VerificationResult.from_dict` accepted boolean `contract_version=True` and aggregate/status data inconsistent with its checks.
 
-The review branch adds checks and regression tests for these cases. Search states without a URL now yield `unavailable`; a recorded URL with wrong origin, path or query yields failed checks. The focused suite passes 142 tests. The contract decoding gap had no identified production caller, so its direct exposure is uncertain. New branch CI has not yet run; these fixes are not represented as CI-verified until that run completes.
+The review branch adds checks and regression tests for these cases. Search states without a URL now yield `unavailable`; a recorded URL with wrong origin, path or query yields failed checks. The focused suite passes 142 tests, and review-branch CI completed all nine jobs successfully. The Python 3.12 CI leg reports 955 passed and 38 subtests passed. The contract decoding gap had no identified production caller, so its direct exposure is uncertain.
 
 Other contract correctness findings remain:
 
@@ -161,7 +166,7 @@ The executor probe held one run slot, submitted six runs, and observed six `work
 
 ### Low — dependency waiver and audit scope (fixed in review branch; CI pending)
 
-At target, `PYSEC-2026-1845` was ignored unconditionally for both Python 3.9 and 3.11 despite documentation saying only the 3.9 pytest pin was affected. The `pip-audit --requirement requirements-dev.txt` scan did not include `constraints-ci.txt`, so its isolated resolver was not guaranteed to audit the tested pinned closure. The review branch scopes the waiver to 3.9 and adds `requirements-audit.txt` including the CI constraints. Local PyYAML and pip requirement-parser checks pass; pip-audit itself was not run locally, so GitHub CI must confirm this change. Runtime Playwright remains a version range in `pyproject.toml` without a lockfile.
+At target, `PYSEC-2026-1845` was ignored unconditionally for both Python 3.9 and 3.11 despite documentation saying only the 3.9 pytest pin was affected. The `pip-audit --requirement requirements-dev.txt` scan did not include `constraints-ci.txt`, so its isolated resolver was not guaranteed to audit the tested pinned closure. The review branch scopes the waiver to 3.9 and adds `requirements-audit.txt` including the CI constraints. The 3.9/3.11 audit jobs both passed; logs show no known vulnerabilities, with one ignored only on 3.9. Runtime Playwright remains a version range in `pyproject.toml` without a lockfile.
 
 No credentials were found in the inspected fixtures. The gitleaks action passed on the target commit. Browser profile directories and root are mode 0700; password prompts are redacted in the reviewed prompt path.
 
@@ -177,7 +182,7 @@ No credentials were found in the inspected fixtures. The gitleaks action passed 
 
 | Dimension | Score | Criteria |
 |---|---:|---|
-| Regression and CI evidence | 18/25 | Broad suite, real browser tests and green target CI; local Python reproduction blocked by environment and new fixes still need CI. |
+| Regression and CI evidence | 19/25 | Broad suite, real browser tests, and green target/review CI; local full Python reproduction remains blocked by environment. |
 | Verifier correctness and security | 14/25 | Strong typed checks and useful fuzzing, but confirmed query/origin false positives, missing-evidence ambiguity, network gap, TOCTOU and availability risks. |
 | Research design and interpretation | 12/25 | Constructed experiments are transparent and appropriately narrow in places; H4 wording, p50 labeling and lack of live/held-out results limit claims. |
 | Provenance and reproducibility | 9/15 | Contract run hashes/revisions are sound; main matched-budget revision is absent and browser reproduction is environment-blocked. |
@@ -186,7 +191,7 @@ No credentials were found in the inspected fixtures. The gitleaks action passed 
 
 ## Merge readiness and actionable work
 
-PR #1 is already merged according to GitHub, so there is no merge action to take. I did not merge it. The separate verification branch contains confirmed false-positive fixes and CI audit corrections; treat it as **not ready to merge** until its GitHub CI is green and the remaining high-impact security controls are addressed.
+PR #1 is already merged according to GitHub, so there is no merge action to take. I did not merge it. The separate verification branch contains confirmed false-positive fixes and CI audit corrections, and its nine-job CI run is green. Treat it as **not ready to merge to the default branch** until the remaining high-impact network-boundary, authorization-identity and resource-exhaustion controls are addressed.
 
 1. Enforce request interception and bounded outbound destinations for Baseline B, including redirects and popup/resource requests.
 2. Bound queued execution and HTTP handlers; provide a way to stop wedged workers and verify slot recovery.
