@@ -704,6 +704,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except ValueError:
             length = 0
         if length < 0 or length > 1_000_000:
+            # Drain a bounded prefix so the client receives the 400
+            # instead of a reset connection; the cap bounds the drain
+            # against lying Content-Length values.
+            remaining = min(max(length, 0), 8_000_000)
+            while remaining > 0:
+                chunk = self.rfile.read(min(65536, remaining))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
             raise ValueError("request body too large")
         raw = self.rfile.read(length) if length else b"{}"
         try:

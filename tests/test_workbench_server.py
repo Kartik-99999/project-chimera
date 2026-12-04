@@ -143,10 +143,26 @@ def test_start_poll_cancel_and_validation(server):
                  "params": {"project_name": "x"}},
                 {"workflow_id": "create-project", "driver": "chimera",
                  "params": {"project_name": "x", "scenario": "normal",
-                           "action_timeout_ms": 50}}):
+                           "action_timeout_ms": 50}},
+                # Wrong JSON types must 400, never drop the request.
+                {"workflow_id": None, "driver": "chimera",
+                 "params": {}},
+                {"workflow_id": 123, "driver": "chimera",
+                 "params": {}},
+                {"workflow_id": "create-project", "driver": "chimera",
+                 "params": ["not", "an", "object"]},
+                {"workflow_id": "create-project", "driver": "chimera",
+                 "params": {"project_name": "x"}, "profile": 123,
+                 "confirm_profile": True}):
         status, body = call("POST", "/api/workbench/executions", bad)
         assert status == 400
         assert "error" in body
+    # An oversized body gets its 400 (drained, not reset).
+    big = {"workflow_id": "create-project", "driver": "chimera",
+           "params": {"project_name": "x" * 2_000_000}}
+    status, body = call("POST", "/api/workbench/executions", big)
+    assert status == 400
+    assert "too large" in body["error"]
     status, _ = call("GET", "/api/workbench/executions/missing")
     assert status == 404
     status, _ = call("POST", "/api/workbench/executions/missing/cancel")

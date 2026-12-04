@@ -268,6 +268,17 @@ class Executor:
                 "user-profile runs drive your logged-in browser and "
                 "need explicit per-request confirmation "
                 "(confirm_profile=true)")
+        if not isinstance(workflow_id, str):
+            raise WorkflowValidationError(
+                "workflow_id must be a string")
+        if params is None:
+            params = {}
+        if not isinstance(params, Mapping):
+            raise WorkflowValidationError(
+                "params must be an object")
+        if profile is not None and not isinstance(profile, str):
+            raise WorkflowValidationError(
+                "profile must be a string")
         if workflow_id.startswith("studio:"):
             if profile:
                 raise WorkflowValidationError(
