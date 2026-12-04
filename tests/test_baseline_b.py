@@ -31,15 +31,20 @@ def _client(*actions):
 
 
 class _Row:
-    def __init__(self, name="", value=None, fail=None):
+    def __init__(self, name="", value=None, fail=None, tag="input"):
         self._name = name
         self._value = value
         self._fail = fail
+        self._tag = tag
         self.filled = []
         self.clicked = 0
 
     def is_visible(self):
         return True
+
+    def evaluate(self, script):
+        assert "tagName" in script
+        return self._tag
 
     def get_attribute(self, attr):
         if attr == "aria-label":
@@ -128,15 +133,30 @@ def _factory(rows):
 
 
 def _rows():
-    return [_Row(name="Project Name", value=""),
-            _Row(name="Create Project")]
+    return [_Row(name="Project Name", value="", tag="input"),
+            _Row(name="Create Project", tag="button")]
+
+
+def _rows_with_harness():
+    """Task form plus the fault/harness controls the model must avoid."""
+    return [_Row(name="Slow load milliseconds", value="0", tag="input"),
+            _Row(name="Disable Create button", tag="input"),
+            _Row(name="Apply faults", tag="button"),
+            _Row(name="Reset demo", tag="button"),
+            _Row(name="Project Name", value="", tag="input"),
+            _Row(name="Create Project", tag="button")]
 
 
 # -- validation (pure unit) ------------------------------------------------
 
 
+def _task_elements():
+    return [{"index": 0, "tag": "input", "name": "Project Name"},
+            {"index": 1, "tag": "button", "name": "Create Project"}]
+
+
 def test_validate_action_accepts_the_allowlist():
-    elements = [{"index": 0, "name": "a"}, {"index": 1, "name": "b"}]
+    elements = _task_elements()
     assert validate_action({"action": "click", "index": 1}, elements,
                            URL)[0] == "click"
     kind, params, _ = validate_action(
@@ -176,7 +196,52 @@ def test_snapshot_elements_indexes_visible_controls():
     elements, locators = snapshot_elements(page)
     assert [e["index"] for e in elements] == [0, 1]
     assert elements[0]["name"] == "Project Name"
+    assert [e["tag"] for e in elements] == ["input", "button"]
     assert len(locators) == 2
+
+
+def test_validate_action_refuses_off_task_targets():
+    """Valid indices outside the task form are refused pre-execution."""
+    elements = [
+        {"index": 0, "tag": "input", "name": "Slow load milliseconds"},
+        {"index": 1, "tag": "button", "name": "Apply faults"},
+        {"index": 2, "tag": "a", "name": "some link"},
+        {"index": 3, "tag": None, "name": "mystery"},
+        {"index": 4, "tag": "input", "name": "Project Name"},
+        {"index": 5, "tag": "button", "name": "Create Project"},
+    ]
+    # Harness equipment: in range but never actionable.
+    for index in (0, 1):
+        kind, _, error = validate_action(
+            {"action": "click", "index": index}, elements, URL)
+        assert kind is None and "outside the create-project" in error
+    kind, _, error = validate_action(
+        {"action": "fill", "index": 0, "value": "5000"}, elements, URL)
+    assert kind is None and "outside the create-project" in error
+    # Links and unreadable controls fail closed too.
+    for index in (2, 3):
+        kind, _, error = validate_action(
+            {"action": "click", "index": index}, elements, URL)
+        assert kind is None and error, index
+    # Wrong action on the right control is also refused.
+    kind, _, error = validate_action(
+        {"action": "fill", "index": 5, "value": "x"}, elements, URL)
+    assert kind is None and "outside the create-project" in error
+    kind, _, error = validate_action(
+        {"action": "click", "index": 4}, elements, URL)
+    assert kind is None and "outside the create-project" in error
+
+
+def test_revalidate_target_rejects_shifted_dom():
+    before = _task_elements()
+    assert baseline_b.revalidate_target(0, before, _task_elements()) is None
+    shifted = [{"index": 0, "tag": "input",
+                "name": "Slow load milliseconds"},
+               {"index": 1, "tag": "button", "name": "Create Project"}]
+    stale = baseline_b.revalidate_target(0, before, shifted)
+    assert stale is not None and "changed" in stale
+    gone = baseline_b.revalidate_target(1, before, before[:1])
+    assert gone is not None and "no longer exists" in gone
 
 
 # -- the loop ---------------------------------------------------------------
@@ -227,6 +292,73 @@ def test_run_model_blocks_off_page_navigate(tmp_path):
     page = factory.holder["page"]
     assert evil not in page.gotos
     assert page.url == URL
+
+
+def test_run_model_refuses_harness_controls(tmp_path):
+    """The model cannot touch fault/harness controls; the task works."""
+    rows = _rows_with_harness()
+    client = _client(
+        {"action": "fill", "index": 0, "value": "5000",
+         "reason": "slow the page"},
+        {"action": "click", "index": 2, "reason": "apply faults"},
+        {"action": "fill", "index": 4, "value": "Acme",
+         "reason": "enter the name"},
+        {"action": "click", "index": 5, "reason": "create it"},
+        {"action": "done", "claim": "success", "reason": "listed"},
+    )
+    factory = _factory(rows)
+    outcome = run_model(project_name="Acme", url=URL,
+                        trace_dir=tmp_path, browser_factory=factory,
+                        client=client)
+    assert outcome.terminal_status == "succeeded"
+    assert rows[0].filled == []  # fault input untouched
+    assert rows[2].clicked == 0  # Apply button untouched
+    assert rows[4].filled == ["Acme"]
+    assert rows[5].clicked == 1
+    sidecar = json.loads(Path(outcome.model_report_path).read_text(
+        encoding="utf-8"))
+    assert "outside the create-project" in sidecar["calls"][0]["refused"]
+    assert "outside the create-project" in sidecar["calls"][1]["refused"]
+
+
+def test_run_model_rejects_stale_target(tmp_path):
+    """A DOM shift between observation and action refuses the step."""
+
+    class _ShiftingPage(_Page):
+        def __init__(self, rows):
+            super().__init__(rows)
+            self._enumerations = 0
+
+        def locator(self, selector):
+            if "button, input" in selector:
+                self._enumerations += 1
+                if self._enumerations > 1:
+                    # Fault control slides into index 0 after the model
+                    # has already decided to fill index 0.
+                    return _Rows([_rows_with_harness()[0],
+                                  _Row(name="Project Name", value="",
+                                       tag="input"),
+                                  _Row(name="Create Project",
+                                       tag="button")])
+            return super().locator(selector)
+
+    rows = _rows()
+    factory_holder = {}
+
+    def make(pw):
+        page = _ShiftingPage(rows)
+        factory_holder["page"] = page
+        return _Browser(), _Ctx(), page
+
+    client = _client({"action": "fill", "index": 0, "value": "Acme"})
+    outcome = run_model(project_name="Acme", url=URL,
+                        trace_dir=tmp_path, browser_factory=make,
+                        client=client, max_steps=1)
+    assert outcome.terminal_status == "failed"
+    assert rows[0].filled == []  # nothing executed on the wrong target
+    sidecar = json.loads(Path(outcome.model_report_path).read_text(
+        encoding="utf-8"))
+    assert "stale target" in sidecar["calls"][0]["refused"]
 
 
 def test_run_model_recovers_from_non_json(tmp_path):

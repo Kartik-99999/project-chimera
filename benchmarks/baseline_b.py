@@ -11,6 +11,11 @@ Safety shape (mirrors the fixed drivers):
 
 * the model addresses page elements by **index** into a
   harness-enumerated list — it never invents selectors or URLs;
+* a valid index is not enough: ``click``/``fill`` targets must match
+  the workflow's target allowlist (the task form only — fault and
+  harness controls are refused before execution), and each target is
+  revalidated against a fresh enumeration after the model responds,
+  so a shifted DOM cannot redirect an index at act time;
 * ``navigate`` is allowed only to the episode's own URL (a reload);
   anything else is blocked before it executes and recorded;
 * every executed action is observed by the standard recording page
@@ -69,6 +74,19 @@ _ENUMERATE_SELECTOR = (
     "button, input, select, textarea, a[href], [role='button']"
 )
 
+#: Workflow-scoped target allowlist for the create-project task.
+#: An index that merely exists is NOT enough: a click/fill must name
+#: one of these task-form controls. Harness equipment (fault inputs,
+#: Apply/Reset buttons) and anything else on the page is refused
+#: before execution — the system prompt asks the model to stay on the
+#: task form, but this table enforces it. ``name`` matches the
+#: harness-computed accessible name (aria-label/placeholder/value/
+#: title/alt, else text content); ``tag`` is the lowercase tag name.
+CREATE_PROJECT_TARGETS = (
+    {"action": "fill", "tag": "input", "name": "Project Name"},
+    {"action": "click", "tag": "button", "name": "Create Project"},
+)
+
 SYSTEM_PROMPT = """You drive a web browser to complete ONE task. You see the page as a numbered element list. Reply with EXACTLY ONE JSON object per turn, no other text.
 
 Actions:
@@ -111,7 +129,9 @@ def snapshot_elements(page: Any, limit: int = 40
 
     Returns ``(elements, locators)``: JSON-serialisable summaries the
     model sees, and the matching live locators the executor acts on.
-    The list is rebuilt every step, so an index can never go stale.
+    The list is rebuilt every step, but the model answers seconds
+    after enumeration, so a bare index CAN go stale — the loop
+    re-enumerates and calls :func:`revalidate_target` before acting.
     """
     try:
         rows = page.locator(_ENUMERATE_SELECTOR).all()
@@ -147,12 +167,69 @@ def snapshot_elements(page: Any, limit: int = 40
             value = row.input_value(timeout=500)
         except Exception:  # noqa: BLE001 — not a readable field
             value = None
+        try:
+            tag = row.evaluate(
+                "el => (el.tagName || '').toLowerCase()")
+        except Exception:  # noqa: BLE001 — unknown tag
+            tag = None
         elements.append({"index": len(elements),
+                         "tag": tag or None,
                          "name": _truncate(name, 80),
                          "value": _truncate(value, 80)
                          if value is not None else None})
         locators.append(row)
     return elements, locators
+
+
+def _target_identity(element: Mapping[str, Any]) -> Tuple[Any, Any]:
+    """Stable identity used for authorization and staleness checks."""
+    return element.get("tag"), element.get("name")
+
+
+def authorize_target(kind: str, index: int,
+                     elements: List[Dict[str, Any]]
+                     ) -> Optional[str]:
+    """Enforce the workflow target allowlist. ``None`` means allowed.
+
+    ``kind`` is ``click`` or ``fill`` and ``index`` is already known to
+    be in range. Anything not on ``CREATE_PROJECT_TARGETS`` — harness
+    equipment, links, or controls whose tag/name the harness could not
+    read — is refused before anything executes.
+    """
+    if kind not in ("click", "fill"):
+        return None
+    tag, name = _target_identity(elements[index])
+    for rule in CREATE_PROJECT_TARGETS:
+        if (rule["action"] == kind and rule["tag"] == tag
+                and rule["name"] == name):
+            return None
+    allowed = "; ".join(
+        f"{r['action']} {r['tag']} {r['name']!r}"
+        for r in CREATE_PROJECT_TARGETS)
+    return (f"{kind} on element {index} ({tag or 'unknown tag'}, "
+            f"{name!r}) is outside the create-project task form; "
+            f"allowed targets: {allowed}")
+
+
+def revalidate_target(index: int, before: List[Dict[str, Any]],
+                      after: List[Dict[str, Any]]) -> Optional[str]:
+    """Reject a target whose identity changed since it was observed.
+
+    The model answers seconds after enumeration; the DOM may have
+    shifted meanwhile, and a bare index would then act on the wrong
+    element. ``None`` means the target is unchanged.
+    """
+    if not 0 <= index < len(before):
+        return f"stale target: index {index} was never observed"
+    if not 0 <= index < len(after):
+        return (f"stale target: index {index} no longer exists "
+                f"({len(after)} elements now)")
+    if _target_identity(before[index]) != _target_identity(after[index]):
+        return (f"stale target: element {index} changed from "
+                f"{_target_identity(before[index])} to "
+                f"{_target_identity(after[index])} between observation "
+                "and action")
+    return None
 
 
 def validate_action(action: Any, elements: List[Dict[str, Any]],
@@ -174,6 +251,9 @@ def validate_action(action: Any, elements: List[Dict[str, Any]],
             return None, {}, (
                 f"click index {index} is out of range "
                 f"(0-{len(elements) - 1})")
+        denial = authorize_target("click", index, elements)
+        if denial is not None:
+            return None, {}, denial
         return "click", {"index": index}, None
     if kind == "fill":
         index = action.get("index")
@@ -189,6 +269,9 @@ def validate_action(action: Any, elements: List[Dict[str, Any]],
         if len(value) > MAX_FILL_LEN:
             return None, {}, (
                 f"fill value too long ({len(value)} > {MAX_FILL_LEN})")
+        denial = authorize_target("fill", index, elements)
+        if denial is not None:
+            return None, {}, denial
         return "fill", {"index": index, "value": value}, None
     if kind == "wait":
         ms = action.get("ms")
@@ -425,6 +508,25 @@ def run_model(
                             f"action refused repeatedly: {refusal}")
                     return outcome
                 continue
+            if kind in ("click", "fill"):
+                # The model answered seconds after enumeration: confirm
+                # the target is still the same element, and act through
+                # the fresh locator, never the pre-response handle.
+                fresh_elements, fresh_locators = snapshot_elements(page)
+                stale = revalidate_target(params["index"], elements,
+                                          fresh_elements)
+                if stale is not None:
+                    _fail_step(kind, f"action refused: {stale}")
+                    calls[-1]["refused"] = stale
+                    consecutive_failures += 1
+                    last_result = (f"refused ({stale}); re-inspect the "
+                                   "page and propose better.")
+                    if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
+                        _finish("failed",
+                                f"action refused repeatedly: {stale}")
+                        return outcome
+                    continue
+                elements, locators = fresh_elements, fresh_locators
             if kind == "done":
                 recorder.record(
                     "model_done",
