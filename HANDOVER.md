@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `7a9f38e`
+https://github.com/Kartik-99999/project-chimera, HEAD `ca5e955`
 at this writing (verify with `git ls-remote` / `gh run list` —
 a newer CI/local commit may exist; see "Next steps").
 
@@ -112,6 +112,11 @@ Commits (oldest first, all pushed and CI-covered):
   sidecar `boundary_violations`, counted in blocked_attempts).
   Fake-event unit test + real-Chromium probe (window.open +
   example.com) both green. 21 baseline_b tests.
+- `20a789b` HANDOVER refresh; README 910.
+- `ca5e955` contracts-accuracy-v2: crates+steam legs, 9/9 H1–H4
+  PASS (combined 5 contracts / 23 conditions / 12+12 / replay
+  23/23). Runner/analyzer shared with v1 via exp_dir param;
+  v1 data untouched, v1 re-analysis green.
 
 ## Baselines (observed, not claimed)
 
@@ -147,8 +152,8 @@ instances of the sequences resume self-deadlock on pre-fix commits
 - Human audit (Phase H): 0/184 held-out decisions presumed
   unchanged — needs authorized reviewers; research stays
   provisional. Do NOT fabricate adjudications.
-- Test counts: 910 pytest collected (+38 subtests), 93 node
-  (README current).
+- Test counts: 912 pytest collected (+38 subtests), 93 node
+  (README current after this commit).
 
 ## Specialists/agents used
 

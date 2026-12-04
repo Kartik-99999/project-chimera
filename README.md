@@ -196,7 +196,7 @@ and [`artifacts/dev-20261028/ERRATA.md`](artifacts/dev-20261028/ERRATA.md).
 
 ### Tests
 
-At the time of writing there are **910 pytest tests (plus 38 subtests)
+At the time of writing there are **912 pytest tests (plus 38 subtests)
 and 93 Node tests**. The full pytest run takes about 3.5 minutes. These
 tests are a regression suite: they show that specific behaviours still
 work, and no performance figure may be derived from them.
