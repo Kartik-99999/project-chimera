@@ -264,11 +264,21 @@ def test_pause_waits_for_live_step_then_resume_finishes(tmp_path):
         paused = store.get_sequence(sequence_id)
         assert paused["finished_steps"] == 1
         assert paused["status"] == "paused"
+        # The first worker must be fully exited before resume: an
+        # overlap would submit the next step twice.
+        deadline = time.time() + 10
+        while runner.running() and time.time() < deadline:
+            time.sleep(0.01)
+        assert not runner.running()
         # A fresh runner instance resumes from the database.
         runner2 = SequenceRunner(store, fake)
         runner2.resume(sequence_id)
-        for _ in range(2):
-            fake.wait_submitted(len(fake.submitted) + 1)
+        # Absolute counts, never len()+1: the worker may submit the
+        # next step before len() is evaluated, and waiting past it
+        # deadlocks (the finish() that would unblock the worker comes
+        # after the wait). Steps 2 and 3 of 3 remain.
+        for want in (2, 3):
+            fake.wait_submitted(want)
             fake.finish()
         done = _wait_status(store, sequence_id, ("completed",))
         assert done["finished_steps"] == 3
