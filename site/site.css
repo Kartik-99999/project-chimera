@@ -740,15 +740,14 @@ table.data tbody tr:last-child td { border-bottom: none; }
 }
 
 /* Responsive */
-@media (max-width: 1150px) and (min-width: 1024px) {
-  .site-nav { gap: 24px; }
-  .site-ctas { gap: 8px; }
-  .site-ctas .btn-sm { padding: 9px 16px; font-size: 13.5px; }
-}
-@media (max-width: 1023px) {
+/* Header collapses below 1151px: even the squeezed bar needs ~1030px
+ * with wide font metrics (measured under DejaVu Sans). */
+@media (max-width: 1150px) {
   .site-nav { display: none; }
   .site-ctas { margin-left: auto; }
   .menu-btn { display: inline-flex; }
+}
+@media (max-width: 1023px) {
   .portal-controls { grid-template-columns: minmax(0, 1fr); }
   .arch-grid { grid-template-columns: minmax(0, 1fr); gap: 40px; }
 }
@@ -956,7 +955,7 @@ main { transition: opacity var(--dur-xs) ease; }
   .mega-inner { grid-template-columns: 1fr; gap: 24px; }
   .mega-card-art { height: 140px; }
 }
-@media (max-width: 1250px) and (min-width: 1024px) {
+@media (max-width: 1500px) and (min-width: 1024px) {
   .site-nav { gap: 18px; }
   .site-nav > a, .nav-drop > a, .nav-drop > button { font-size: 13.5px; }
   .site-top { padding: 0 16px; }
@@ -1323,10 +1322,11 @@ a.btn, button.btn {
 }
 .spec-card > * { position: relative; z-index: 1; }
 
-/* Squeeze range: the bar compacts so 1024px never overflows. The
- * secondary pill hides here but stays one click away in the
- * Applications dropdown and footer on every page. */
-@media (max-width: 1250px) and (min-width: 1024px) {
+/* Squeeze range: the bar compacts so viewports up to 1500px never
+ * overflow (the full bar needs ~1465px under wide fonts such as
+ * DejaVu Sans). The secondary pill hides here but stays one click
+ * away in the Applications dropdown and footer on every page. */
+@media (max-width: 1500px) and (min-width: 1024px) {
   .site-top { gap: 12px; }
   .brand { font-size: 22px; }
   .brand-mark { width: 22px; height: 22px; }
