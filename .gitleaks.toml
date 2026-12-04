@@ -1,0 +1,12 @@
+# Gitleaks config for Chimera CI secret scanning.
+#
+# The generic-api-key rule fires on the dummy fixture key in
+# tests/test_llm.py. That value ("msk-test-SECRET-0123456789") is a
+# hard-coded test fake — it is never sent anywhere (FakeTransport) and
+# is not a credential — so it is allowlisted by exact value. The rule
+# itself stays enabled for everything else.
+title = "Chimera gitleaks config"
+
+[allowlist]
+description = "Dummy fixture keys in tests; not real credentials."
+regexes = ['''msk-test-SECRET-0123456789''']

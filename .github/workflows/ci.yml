@@ -1,0 +1,96 @@
+# Chimera CI: tests, lint, packaging and supply-chain scans.
+#
+# Ordinary CI only — no credentials, no paid live-model experiments.
+# Credentialed work (Baseline B live runs) must never run here.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Run pytest (includes real-Chromium integration tests)
+        run: python -m pytest -q
+
+  js-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run Node tests
+        run: >
+          node --test research/js/*.test.mjs research/js/viz/*.test.mjs
+          research/js/pages/*.render.test.mjs research/sigil/*.test.mjs
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Ruff check (rules pinned in pyproject.toml)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "ruff==0.8.6"
+          python -m ruff check .
+
+  packaging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Clean install and import check
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+          python -c "import chimera, chimera.safety, chimera.tracing; print('import ok')"
+          python -m pip show chimera
+
+  pip-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Scan dependencies for known vulnerabilities
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pip-audit
+          python -m pip install -r requirements-dev.txt
+          python -m pip_audit --requirement requirements-dev.txt
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
