@@ -1,0 +1,44 @@
+{
+  "experiment": "repro-mb-v1-pilot",
+  "frozen_manifest": "experiments/matched-budget-v1/manifest-mb-v1-pilot.json",
+  "frozen_manifest_sha256": "31718c16424fbfabf3606605250e7b7fb91c48cbcc54002e08a9f2d7bf0f002f",
+  "code_revision": "1ec3414f39e22899b9521f66abce7372d337e7cd",
+  "started_at": "20261204T170201Z",
+  "environment": {
+    "python": "3.9.6",
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "playwright": "1.60.0"
+  },
+  "arms": {
+    "repro-pilot-chimera": {
+      "baseline": "chimera",
+      "budget_ms": null,
+      "episodes": 3,
+      "file": "repro-pilot-chimera.json"
+    },
+    "repro-pilot-replay-100": {
+      "baseline": "baseline-a",
+      "budget_ms": 100,
+      "episodes": 3,
+      "file": "repro-pilot-replay-100.json"
+    },
+    "repro-pilot-replay-1000": {
+      "baseline": "baseline-a",
+      "budget_ms": 1000,
+      "episodes": 3,
+      "file": "repro-pilot-replay-1000.json"
+    },
+    "repro-pilot-replay-2500": {
+      "baseline": "baseline-a",
+      "budget_ms": 2500,
+      "episodes": 3,
+      "file": "repro-pilot-replay-2500.json"
+    },
+    "repro-pilot-replay-5000": {
+      "baseline": "baseline-a",
+      "budget_ms": 5000,
+      "episodes": 3,
+      "file": "repro-pilot-replay-5000.json"
+    }
+  }
+}

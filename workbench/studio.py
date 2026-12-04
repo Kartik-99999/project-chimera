@@ -228,9 +228,10 @@ def _check_url(url: Any, environment: str) -> Optional[str]:
     # Demo Task Manager: only the bundled pages, same directory.
     if url.startswith("{{"):
         return None
-    from chimera.agent import CONTACT_APP_PATH, DEMO_APP_PATH
+    from chimera.agent import demo_asset_path
 
-    allowed = {f"file://{DEMO_APP_PATH}", f"file://{CONTACT_APP_PATH}"}
+    allowed = {f"file://{demo_asset_path('index.html')}",
+               f"file://{demo_asset_path('contact.html')}"}
     base = url.split("?", 1)[0].split("#", 1)[0]
     if base in ("demo", "contact"):
         return None
@@ -767,8 +768,8 @@ def _resolve_navigate_url(url: str, environment: str,
         if url.startswith("/"):
             return sauce_adapter.APPROVED_ORIGIN + url
         return url
-    from chimera.agent import (CONTACT_APP_PATH, DEMO_APP_PATH,
-                               get_contact_url, get_demo_url)
+    from chimera.agent import (demo_asset_path, get_contact_url,
+                               get_demo_url)
 
     params = env_params or {}
     slow = int(params.get("slow_ms") or 0)
@@ -783,10 +784,10 @@ def _resolve_navigate_url(url: str, environment: str,
     if url.startswith("file://"):
         return url
     if url.startswith("/"):
-        demo_dir = DEMO_APP_PATH.parent
+        demo_dir = demo_asset_path("index.html").parent
         target = (demo_dir / url.lstrip("/")).resolve()
-        if target == DEMO_APP_PATH.resolve() \
-                or target == CONTACT_APP_PATH.resolve():
+        if target == demo_asset_path("index.html").resolve() \
+                or target == demo_asset_path("contact.html").resolve():
             return f"file://{target}"
     return url
 
@@ -803,7 +804,7 @@ def _assert_demo_url(url: str) -> str:
     """
     from urllib.parse import unquote, urlsplit
 
-    from chimera.agent import CONTACT_APP_PATH, DEMO_APP_PATH
+    from chimera.agent import demo_asset_path
 
     def _refuse() -> None:
         raise StudioStepError(
@@ -821,7 +822,8 @@ def _assert_demo_url(url: str) -> str:
         target = Path(unquote(parts.path)).resolve()
     except Exception:  # noqa: BLE001 — fail closed
         _refuse()
-    allowed = {DEMO_APP_PATH.resolve(), CONTACT_APP_PATH.resolve()}
+    allowed = {demo_asset_path("index.html").resolve(),
+               demo_asset_path("contact.html").resolve()}
     if target not in allowed:
         _refuse()
     return url

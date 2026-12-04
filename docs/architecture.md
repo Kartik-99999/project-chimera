@@ -5,6 +5,16 @@ foundation). Requirements authority is
 `PROJECT_CHIMERA_SRS.md`. Anything not present in the source tree is labelled
 *planned* and is not a guarantee.
 
+> Note (2026-12-04): this document still describes Milestone 1 only.
+> Since then the tree has grown a benchmark harness (`benchmarks/`,
+> incl. the model-driven Baseline B), per-workflow verification
+> contracts (`benchmarks/contracts.py`), the Workbench app + API
+> (`workbench/`, SQLite-backed), tamper-evident execution seals
+> (`workbench/seal.py`), the Research Console (`research/`), and the
+> multipage site (`site/`, `product/`, `results/`, `evidence/`).
+> Read this doc for the agent-core design; read the module
+> docstrings and `docs/benchmark_design.md` for the rest.
+
 ---
 
 ## 1. Scope of the current system

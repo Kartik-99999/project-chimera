@@ -123,3 +123,24 @@ def test_workflow_registry_and_validation():
         get_workflow("third-party-sites")
     with pytest.raises(WorkflowValidationError):
         get_workflow("do-anything")
+
+
+def test_list_executions_rejects_nonscalar_filters(tmp_path):
+    """Hostile filter shapes fail as ValueError, never InterfaceError."""
+    store = Store(tmp_path / "w.db")
+    try:
+        for filters in ({"status": {"a": 1}},
+                        {"status": [["x"]]},
+                        {"driver": object()},
+                        {"status": [{"x": 1}]}):
+            with pytest.raises(ValueError):
+                store.list_executions(filters=filters)
+        for sort in (None, 123, ""):
+            with pytest.raises(ValueError):
+                store.list_executions(sort=sort)
+        # Scalars still work.
+        assert store.list_executions(
+            filters={"status": ["queued", "running"],
+                     "driver": "chimera"})["total"] == 0
+    finally:
+        store.close()

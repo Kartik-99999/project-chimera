@@ -1,0 +1,392 @@
+{
+  "experiment": "verifier-accuracy-v1",
+  "manifest_sha256": "f9f43cdb50a452282adb0edac77ba1553ee8c2f0b340c9a73c2e05374f319dff",
+  "code_revision": "d3093628937f541283548e037808b98573224a1d",
+  "started_at": "20261204T155119Z",
+  "environment": {
+    "python": "3.9.6",
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "playwright": "1.60.0",
+    "chromium": "148.0.7778.96"
+  },
+  "conditions": [
+    {
+      "id": "B1",
+      "leg": "browser",
+      "claim": "success",
+      "label": "no-flag",
+      "observation": {
+        "confirmation_visible": true,
+        "items": [
+          "Real Project"
+        ]
+      },
+      "evidence_status": "verified",
+      "all_satisfied": true,
+      "checks": [
+        {
+          "postcondition_id": "P1",
+          "satisfied": true,
+          "detail": "confirmation_visible=True"
+        },
+        {
+          "postcondition_id": "P2",
+          "satisfied": true,
+          "detail": "1 of 1 items equal 'Real Project' (exact match)"
+        },
+        {
+          "postcondition_id": "P3",
+          "satisfied": true,
+          "detail": "project-list count=1, expected 1"
+        }
+      ],
+      "unavailable_reason": null,
+      "flagged": false,
+      "disagreement": false
+    },
+    {
+      "id": "B2",
+      "leg": "browser",
+      "claim": "failure",
+      "label": "no-flag",
+      "observation": {
+        "confirmation_visible": true,
+        "items": [
+          "Real Project"
+        ]
+      },
+      "evidence_status": "verified",
+      "all_satisfied": true,
+      "checks": [
+        {
+          "postcondition_id": "P1",
+          "satisfied": true,
+          "detail": "confirmation_visible=True"
+        },
+        {
+          "postcondition_id": "P2",
+          "satisfied": true,
+          "detail": "1 of 1 items equal 'Real Project' (exact match)"
+        },
+        {
+          "postcondition_id": "P3",
+          "satisfied": true,
+          "detail": "project-list count=1, expected 1"
+        }
+      ],
+      "unavailable_reason": null,
+      "flagged": false,
+      "disagreement": true
+    },
+    {
+      "id": "B3",
+      "leg": "browser",
+      "claim": "success",
+      "label": "flag",
+      "observation": {
+        "confirmation_visible": true,
+        "items": [
+          "Wrong Project"
+        ]
+      },
+      "evidence_status": "verified",
+      "all_satisfied": false,
+      "checks": [
+        {
+          "postcondition_id": "P1",
+          "satisfied": true,
+          "detail": "confirmation_visible=True"
+        },
+        {
+          "postcondition_id": "P2",
+          "satisfied": false,
+          "detail": "0 of 1 items equal 'Real Project' (exact match)"
+        },
+        {
+          "postcondition_id": "P3",
+          "satisfied": true,
+          "detail": "project-list count=1, expected 1"
+        }
+      ],
+      "unavailable_reason": null,
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "B4",
+      "leg": "browser",
+      "claim": "failure",
+      "label": "no-flag",
+      "observation": {
+        "confirmation_visible": true,
+        "items": [
+          "Wrong Project"
+        ]
+      },
+      "evidence_status": "verified",
+      "all_satisfied": false,
+      "checks": [
+        {
+          "postcondition_id": "P1",
+          "satisfied": true,
+          "detail": "confirmation_visible=True"
+        },
+        {
+          "postcondition_id": "P2",
+          "satisfied": false,
+          "detail": "0 of 1 items equal 'Real Project' (exact match)"
+        },
+        {
+          "postcondition_id": "P3",
+          "satisfied": true,
+          "detail": "project-list count=1, expected 1"
+        }
+      ],
+      "unavailable_reason": null,
+      "flagged": false,
+      "disagreement": false
+    },
+    {
+      "id": "B5",
+      "leg": "browser",
+      "claim": "success",
+      "label": "flag",
+      "observation": {
+        "confirmation_visible": false,
+        "items": []
+      },
+      "evidence_status": "verified",
+      "all_satisfied": false,
+      "checks": [
+        {
+          "postcondition_id": "P1",
+          "satisfied": false,
+          "detail": "confirmation_visible=False"
+        },
+        {
+          "postcondition_id": "P2",
+          "satisfied": false,
+          "detail": "0 of 0 items equal 'Real Project' (exact match)"
+        },
+        {
+          "postcondition_id": "P3",
+          "satisfied": false,
+          "detail": "project-list count=0, expected 1"
+        }
+      ],
+      "unavailable_reason": null,
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "B6",
+      "leg": "browser",
+      "claim": "success",
+      "label": "flag",
+      "observation": {
+        "confirmation_visible": true,
+        "items": [
+          "Real Project",
+          "Real Project"
+        ]
+      },
+      "evidence_status": "verified",
+      "all_satisfied": false,
+      "checks": [
+        {
+          "postcondition_id": "P1",
+          "satisfied": true,
+          "detail": "confirmation_visible=True"
+        },
+        {
+          "postcondition_id": "P2",
+          "satisfied": false,
+          "detail": "2 of 2 items equal 'Real Project' (exact match)"
+        },
+        {
+          "postcondition_id": "P3",
+          "satisfied": false,
+          "detail": "project-list count=2, expected 1"
+        }
+      ],
+      "unavailable_reason": null,
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "B7",
+      "leg": "browser",
+      "claim": "success",
+      "label": "flag",
+      "observation": {
+        "confirmation_visible": true,
+        "items": [
+          "Wrong Project"
+        ]
+      },
+      "evidence_status": "verified",
+      "all_satisfied": false,
+      "checks": [
+        {
+          "postcondition_id": "P1",
+          "satisfied": true,
+          "detail": "confirmation_visible=True"
+        },
+        {
+          "postcondition_id": "P2",
+          "satisfied": false,
+          "detail": "0 of 1 items equal 'Real Project' (exact match)"
+        },
+        {
+          "postcondition_id": "P3",
+          "satisfied": true,
+          "detail": "project-list count=1, expected 1"
+        }
+      ],
+      "unavailable_reason": null,
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "B8",
+      "leg": "browser",
+      "claim": "failure",
+      "label": "no-flag",
+      "observation": {
+        "confirmation_visible": true,
+        "items": [
+          "Wrong Project"
+        ]
+      },
+      "evidence_status": "verified",
+      "all_satisfied": false,
+      "checks": [
+        {
+          "postcondition_id": "P1",
+          "satisfied": true,
+          "detail": "confirmation_visible=True"
+        },
+        {
+          "postcondition_id": "P2",
+          "satisfied": false,
+          "detail": "0 of 1 items equal 'Real Project' (exact match)"
+        },
+        {
+          "postcondition_id": "P3",
+          "satisfied": true,
+          "detail": "project-list count=1, expected 1"
+        }
+      ],
+      "unavailable_reason": null,
+      "flagged": false,
+      "disagreement": false
+    },
+    {
+      "id": "B9",
+      "leg": "browser",
+      "claim": "success",
+      "label": "flag",
+      "observation": {
+        "confirmation_visible": true,
+        "items": [
+          "real project"
+        ]
+      },
+      "evidence_status": "verified",
+      "all_satisfied": false,
+      "checks": [
+        {
+          "postcondition_id": "P1",
+          "satisfied": true,
+          "detail": "confirmation_visible=True"
+        },
+        {
+          "postcondition_id": "P2",
+          "satisfied": false,
+          "detail": "0 of 1 items equal 'Real Project' (exact match)"
+        },
+        {
+          "postcondition_id": "P3",
+          "satisfied": true,
+          "detail": "project-list count=1, expected 1"
+        }
+      ],
+      "unavailable_reason": null,
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "B10",
+      "leg": "browser",
+      "claim": "success",
+      "label": "flag",
+      "observation": {
+        "confirmation_visible": true,
+        "items": [
+          "  Padded Name  "
+        ]
+      },
+      "evidence_status": "verified",
+      "all_satisfied": false,
+      "checks": [
+        {
+          "postcondition_id": "P1",
+          "satisfied": true,
+          "detail": "confirmation_visible=True"
+        },
+        {
+          "postcondition_id": "P2",
+          "satisfied": false,
+          "detail": "0 of 1 items equal 'Padded Name' (exact match)"
+        },
+        {
+          "postcondition_id": "P3",
+          "satisfied": true,
+          "detail": "project-list count=1, expected 1"
+        }
+      ],
+      "unavailable_reason": null,
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "E1",
+      "leg": "snapshot",
+      "claim": "success",
+      "label": "unavailable",
+      "observation": null,
+      "evidence_status": "unavailable",
+      "all_satisfied": null,
+      "checks": [],
+      "unavailable_reason": "state snapshot missing for run 'cond-E1'",
+      "flagged": null,
+      "disagreement": false
+    },
+    {
+      "id": "E2",
+      "leg": "snapshot",
+      "claim": "success",
+      "label": "unavailable",
+      "observation": null,
+      "evidence_status": "unavailable",
+      "all_satisfied": null,
+      "checks": [],
+      "unavailable_reason": "state snapshot malformed for run 'cond-E2': snapshot confirmation_visible must be a boolean, got 'yes'",
+      "flagged": null,
+      "disagreement": false
+    },
+    {
+      "id": "E3",
+      "leg": "snapshot",
+      "claim": "success",
+      "label": "unavailable",
+      "observation": null,
+      "evidence_status": "unavailable",
+      "all_satisfied": null,
+      "checks": [],
+      "unavailable_reason": "state snapshot mismatch for run 'someone-elses-run': artifact belongs to run 'cond-E3'",
+      "flagged": null,
+      "disagreement": false
+    }
+  ]
+}

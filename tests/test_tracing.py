@@ -11,8 +11,8 @@ Run with::
 """
 
 import json
-import os
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -152,7 +152,7 @@ class TraceArtifactTests(unittest.TestCase):
         self.assertEqual(path.name, f"{self.rec.run_id}.json")
 
     def test_artifact_write_is_atomic_no_tmp_left(self) -> None:
-        path = self.rec.finish("succeeded")
+        self.rec.finish("succeeded")
         # No leftover .tmp file in the trace dir.
         leftovers = list(self.tmpdir.glob("*.tmp"))
         self.assertEqual(leftovers, [])
@@ -259,6 +259,33 @@ class ActionHelperTests(unittest.TestCase):
         # the postcondition itself is attached as an evidence reference.
         self.assertEqual(ev["action_outcome"], "ok")
         self.assertIn("project_in_list", ev["evidence_references"])
+
+
+class TraceThreadSafetyTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmpdir = Path(self._tmp.name)
+        self.rec = TraceRecorder(trace_dir=self.tmpdir)
+
+    def test_concurrent_records_keep_total_and_order(self) -> None:
+        """Playwright event handlers may record off-thread (round-2 n4)."""
+        threads = [
+            threading.Thread(target=lambda: [
+                self.rec.record(f"event-{t}-{i}")
+                for i in range(50)])
+            for t in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=30)
+        self.assertEqual(len(self.rec.events), 400)
+        seqs = sorted(e["sequence_number"] for e in self.rec.events)
+        self.assertEqual(seqs, list(range(1, 401)))
+        path = self.rec.finish("succeeded")
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(doc["event_count"], 401)  # + terminal event
+        self.assertEqual(len(doc["events"]), 401)
 
 
 if __name__ == "__main__":

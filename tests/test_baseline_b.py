@@ -31,19 +31,35 @@ def _client(*actions):
 
 
 class _Row:
-    def __init__(self, name="", value=None, fail=None):
+    def __init__(self, name="", value=None, fail=None, tag="input",
+                 input_type="text", value_attr=None, prop_type=None):
         self._name = name
         self._value = value
         self._fail = fail
+        self._tag = tag
+        self._input_type = input_type
+        self._value_attr = value_attr
+        self._prop_type = (input_type if prop_type is None
+                           else prop_type)
         self.filled = []
         self.clicked = 0
 
     def is_visible(self):
         return True
 
+    def evaluate(self, script):
+        if "tagName" in script:
+            return self._tag
+        assert "el.type" in script
+        return self._prop_type
+
     def get_attribute(self, attr):
         if attr == "aria-label":
             return self._name or None
+        if attr == "type":
+            return self._input_type
+        if attr == "value":
+            return self._value_attr
         return None
 
     def text_content(self, timeout=None):
@@ -76,12 +92,33 @@ class _Rows:
         return ""
 
 
+class _Frame:
+    def __init__(self, url):
+        self.url = url
+
+
+class _Popup:
+    def __init__(self):
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+
+
 class _Page:
     def __init__(self, rows):
         self._rows = rows
         self.url = URL
         self.gotos = []
         self.waits = []
+        self.handlers = {}
+        self.main_frame = _Frame(self.url)
+
+    def on(self, event, callback):
+        self.handlers[event] = callback
+
+    def emit(self, event, arg):
+        self.handlers[event](arg)
 
     def locator(self, selector):
         return _Rows(self._rows)
@@ -128,15 +165,30 @@ def _factory(rows):
 
 
 def _rows():
-    return [_Row(name="Project Name", value=""),
-            _Row(name="Create Project")]
+    return [_Row(name="Project Name", value="", tag="input"),
+            _Row(name="Create Project", tag="button")]
+
+
+def _rows_with_harness():
+    """Task form plus the fault/harness controls the model must avoid."""
+    return [_Row(name="Slow load milliseconds", value="0", tag="input"),
+            _Row(name="Disable Create button", tag="input"),
+            _Row(name="Apply faults", tag="button"),
+            _Row(name="Reset demo", tag="button"),
+            _Row(name="Project Name", value="", tag="input"),
+            _Row(name="Create Project", tag="button")]
 
 
 # -- validation (pure unit) ------------------------------------------------
 
 
+def _task_elements():
+    return [{"index": 0, "tag": "input", "name": "Project Name"},
+            {"index": 1, "tag": "button", "name": "Create Project"}]
+
+
 def test_validate_action_accepts_the_allowlist():
-    elements = [{"index": 0, "name": "a"}, {"index": 1, "name": "b"}]
+    elements = _task_elements()
     assert validate_action({"action": "click", "index": 1}, elements,
                            URL)[0] == "click"
     kind, params, _ = validate_action(
@@ -176,7 +228,99 @@ def test_snapshot_elements_indexes_visible_controls():
     elements, locators = snapshot_elements(page)
     assert [e["index"] for e in elements] == [0, 1]
     assert elements[0]["name"] == "Project Name"
+    assert [e["tag"] for e in elements] == ["input", "button"]
     assert len(locators) == 2
+
+
+def test_validate_action_refuses_off_task_targets():
+    """Valid indices outside the task form are refused pre-execution."""
+    elements = [
+        {"index": 0, "tag": "input", "name": "Slow load milliseconds"},
+        {"index": 1, "tag": "button", "name": "Apply faults"},
+        {"index": 2, "tag": "a", "name": "some link"},
+        {"index": 3, "tag": None, "name": "mystery"},
+        {"index": 4, "tag": "input", "name": "Project Name"},
+        {"index": 5, "tag": "button", "name": "Create Project"},
+    ]
+    # Harness equipment: in range but never actionable.
+    for index in (0, 1):
+        kind, _, error = validate_action(
+            {"action": "click", "index": index}, elements, URL)
+        assert kind is None and "outside the create-project" in error
+    kind, _, error = validate_action(
+        {"action": "fill", "index": 0, "value": "5000"}, elements, URL)
+    assert kind is None and "outside the create-project" in error
+    # Links and unreadable controls fail closed too.
+    for index in (2, 3):
+        kind, _, error = validate_action(
+            {"action": "click", "index": index}, elements, URL)
+        assert kind is None and error, index
+    # Wrong action on the right control is also refused.
+    kind, _, error = validate_action(
+        {"action": "fill", "index": 5, "value": "x"}, elements, URL)
+    assert kind is None and "outside the create-project" in error
+    kind, _, error = validate_action(
+        {"action": "click", "index": 4}, elements, URL)
+    assert kind is None and "outside the create-project" in error
+    # A padded lookalike must not ride prompt normalization in.
+    padded = [{"index": 0, "tag": "input", "name": "  Project Name  "}]
+    kind, _, error = validate_action(
+        {"action": "fill", "index": 0, "value": "x"}, padded, URL)
+    assert kind is None and "padded" in error
+
+
+def test_snapshot_elements_redacts_password_values():
+    """Secrets never reach the model prompt — not even read."""
+    secret = "s3cret-pw-123"
+    page = _Page([
+        _Row(name="Password", value=secret, tag="input",
+             input_type="password", value_attr=secret),
+        _Row(name="Project Name", value="", tag="input"),
+    ])
+    elements, _ = snapshot_elements(page)
+    assert elements[0]["value"] == baseline_b.REDACTED_VALUE
+    assert elements[0]["name"] == "Password"
+    assert secret not in json.dumps(elements)
+    assert elements[1]["value"] == ""  # plain fields unaffected
+
+
+def test_snapshot_elements_redacts_js_set_password_type():
+    """A script-flipped input.type is still a secret (live property)."""
+    secret = "hunter2-hunter2"
+    page = _Page([
+        _Row(name="Password", value=secret, tag="input",
+             input_type="text", value_attr=secret,
+             prop_type="password"),
+    ])
+    elements, _ = snapshot_elements(page)
+    assert elements[0]["value"] == baseline_b.REDACTED_VALUE
+    assert secret not in json.dumps(elements)
+
+
+def test_snapshot_elements_marks_padded_names_untargetable():
+    """A padded name fails closed on the real capture path (round-2 M4).
+
+    The prompt collapses whitespace, so without this the padded twin
+    would authorize as the allowlisted control.
+    """
+    page = _Page([_Row(name="  Project Name  ", value="", tag="input")])
+    elements, _ = snapshot_elements(page)
+    assert elements[0]["tag"] is None
+    kind, _, error = validate_action(
+        {"action": "fill", "index": 0, "value": "x"}, elements, URL)
+    assert kind is None and error
+
+
+def test_revalidate_target_rejects_shifted_dom():
+    before = _task_elements()
+    assert baseline_b.revalidate_target(0, before, _task_elements()) is None
+    shifted = [{"index": 0, "tag": "input",
+                "name": "Slow load milliseconds"},
+               {"index": 1, "tag": "button", "name": "Create Project"}]
+    stale = baseline_b.revalidate_target(0, before, shifted)
+    assert stale is not None and "changed" in stale
+    gone = baseline_b.revalidate_target(1, before, before[:1])
+    assert gone is not None and "no longer exists" in gone
 
 
 # -- the loop ---------------------------------------------------------------
@@ -227,6 +371,254 @@ def test_run_model_blocks_off_page_navigate(tmp_path):
     page = factory.holder["page"]
     assert evil not in page.gotos
     assert page.url == URL
+
+
+def test_run_model_refuses_harness_controls(tmp_path):
+    """The model cannot touch fault/harness controls; the task works."""
+    rows = _rows_with_harness()
+    client = _client(
+        {"action": "fill", "index": 0, "value": "5000",
+         "reason": "slow the page"},
+        {"action": "click", "index": 2, "reason": "apply faults"},
+        {"action": "fill", "index": 4, "value": "Acme",
+         "reason": "enter the name"},
+        {"action": "click", "index": 5, "reason": "create it"},
+        {"action": "done", "claim": "success", "reason": "listed"},
+    )
+    factory = _factory(rows)
+    outcome = run_model(project_name="Acme", url=URL,
+                        trace_dir=tmp_path, browser_factory=factory,
+                        client=client)
+    assert outcome.terminal_status == "succeeded"
+    assert outcome.blocked_attempts == 2  # both denials counted
+    assert rows[0].filled == []  # fault input untouched
+    assert rows[2].clicked == 0  # Apply button untouched
+    assert rows[4].filled == ["Acme"]
+    assert rows[5].clicked == 1
+    sidecar = json.loads(Path(outcome.model_report_path).read_text(
+        encoding="utf-8"))
+    assert "outside the create-project" in sidecar["calls"][0]["refused"]
+    assert "outside the create-project" in sidecar["calls"][1]["refused"]
+
+
+def test_run_model_rejects_stale_target(tmp_path):
+    """A DOM shift between observation and action refuses the step."""
+
+    class _ShiftingPage(_Page):
+        def __init__(self, rows):
+            super().__init__(rows)
+            self._enumerations = 0
+
+        def locator(self, selector):
+            if "button, input" in selector:
+                self._enumerations += 1
+                if self._enumerations > 1:
+                    # Fault control slides into index 0 after the model
+                    # has already decided to fill index 0.
+                    return _Rows([_rows_with_harness()[0],
+                                  _Row(name="Project Name", value="",
+                                       tag="input"),
+                                  _Row(name="Create Project",
+                                       tag="button")])
+            return super().locator(selector)
+
+    rows = _rows()
+    factory_holder = {}
+
+    def make(pw):
+        page = _ShiftingPage(rows)
+        factory_holder["page"] = page
+        return _Browser(), _Ctx(), page
+
+    client = _client({"action": "fill", "index": 0, "value": "Acme"})
+    outcome = run_model(project_name="Acme", url=URL,
+                        trace_dir=tmp_path, browser_factory=make,
+                        client=client, max_steps=1)
+    assert outcome.terminal_status == "failed"
+    assert outcome.blocked_attempts == 1  # stale refusal counted
+    assert rows[0].filled == []  # nothing executed on the wrong target
+    sidecar = json.loads(Path(outcome.model_report_path).read_text(
+        encoding="utf-8"))
+    assert "stale target" in sidecar["calls"][0]["refused"]
+
+
+def test_run_model_precancelled_token_cancels_without_model_calls(tmp_path):
+    from chimera.safety import CancellationToken
+
+    token = CancellationToken()
+    token.request("timeout")
+    client = _client({"action": "done", "claim": "success"})
+    factory = _factory(_rows())
+    outcome = run_model(project_name="Acme", url=URL,
+                        trace_dir=tmp_path, browser_factory=factory,
+                        client=client, token=token)
+    assert outcome.terminal_status == "cancelled"
+    assert outcome.model_calls == 0
+    assert "RunCancelledError" in (outcome.error or "")
+    assert outcome.trace_path is not None  # cancellation is traced
+    assert factory.holder["ctx"].closed
+    assert factory.holder["browser"].closed
+
+
+def test_run_model_midrun_cancel_stops_at_next_boundary(tmp_path):
+    from chimera.safety import CancellationToken
+
+    token = CancellationToken()
+
+    def _cancel_then_fill(payload):
+        del payload
+        token.request("timeout")
+        return llm.completion_body(json.dumps(
+            {"action": "fill", "index": 0, "value": "Acme"}))
+
+    transport = llm.FakeTransport([
+        _cancel_then_fill,
+        llm.completion_body(json.dumps({"action": "done",
+                                        "claim": "success"})),
+    ])
+    client = llm.MetaModelClient(api_key="fake", transport=transport)
+    rows = _rows()
+    outcome = run_model(
+        project_name="Acme", url=URL, trace_dir=tmp_path,
+        browser_factory=_factory(rows), client=client, token=token)
+    # Step 1 (already decided when cancellation arrived) executed;
+    # step 2 never started — no second model call.
+    assert outcome.terminal_status == "cancelled"
+    assert outcome.model_calls == 1
+    assert rows[0].filled == ["Acme"]
+
+
+def test_run_model_boundary_guards_close_popups_and_record(tmp_path):
+    """Popups close; page-initiated navigation is recorded, not acted on."""
+    holder = {}
+    popup = _Popup()
+
+    def make(pw):
+        page = _Page(_rows())
+        holder["page"] = page
+        return _Browser(), _Ctx(), page
+
+    def _emit_then_give_up(payload):
+        del payload
+        page = holder["page"]
+        page.emit("popup", popup)
+        page.emit("framenavigated", _Frame("https://evil.example/"))
+        page.main_frame.url = "https://evil.example/"
+        page.emit("framenavigated", page.main_frame)
+        return llm.completion_body(json.dumps(
+            {"action": "done", "claim": "failure",
+             "reason": "page left the task"}))
+
+    transport = llm.FakeTransport([_emit_then_give_up])
+    client = llm.MetaModelClient(api_key="fake", transport=transport)
+    outcome = run_model(
+        project_name="Acme", url=URL, trace_dir=tmp_path,
+        browser_factory=make, client=client)
+    assert popup.closed is True
+    assert outcome.blocked_attempts == 2  # popup + main-frame nav
+    sidecar = json.loads(Path(outcome.model_report_path).read_text(
+        encoding="utf-8"))
+    assert sidecar["boundary_violations"] == [
+        "popup blocked",
+        "unexpected navigation to 'https://evil.example/' "
+        f"(main frame left {URL!r})"]
+    trace = json.loads(Path(outcome.trace_path).read_text(
+        encoding="utf-8"))
+    kinds = [e["event_type"] for e in trace["events"]]
+    assert kinds.count("boundary_violation") == 2
+
+
+def test_run_model_fails_fast_after_navigation_departure(tmp_path):
+    """Once the page leaves the task, no further model calls happen."""
+    holder = {}
+
+    def make(pw):
+        page = _Page(_rows())
+        holder["page"] = page
+        return _Browser(), _Ctx(), page
+
+    def _wander_then_fill(payload):
+        del payload
+        page = holder["page"]
+        page.main_frame.url = "https://evil.example/"
+        page.emit("framenavigated", page.main_frame)
+        return llm.completion_body(json.dumps(
+            {"action": "fill", "index": 0, "value": "Acme"}))
+
+    transport = llm.FakeTransport([
+        _wander_then_fill,
+        llm.completion_body(json.dumps({"action": "done",
+                                        "claim": "success"})),
+    ])
+    client = llm.MetaModelClient(api_key="fake", transport=transport)
+    outcome = run_model(
+        project_name="Acme", url=URL, trace_dir=tmp_path,
+        browser_factory=make, client=client)
+    assert outcome.terminal_status == "failed"
+    assert "abandoned" in (outcome.error or "")
+    assert outcome.model_calls == 1  # step 2 never prompts the model
+
+
+def test_run_model_popup_alone_does_not_end_episode(tmp_path):
+    holder = {}
+    popup = _Popup()
+
+    def make(pw):
+        page = _Page(_rows())
+        holder["page"] = page
+        return _Browser(), _Ctx(), page
+
+    def _pop_then_fill(payload):
+        del payload
+        holder["page"].emit("popup", popup)
+        return llm.completion_body(json.dumps(
+            {"action": "fill", "index": 0, "value": "Acme"}))
+
+    transport = llm.FakeTransport([
+        _pop_then_fill,
+        llm.completion_body(json.dumps({"action": "click", "index": 1})),
+        llm.completion_body(json.dumps({"action": "done",
+                                        "claim": "success"})),
+    ])
+    client = llm.MetaModelClient(api_key="fake", transport=transport)
+    outcome = run_model(
+        project_name="Acme", url=URL, trace_dir=tmp_path,
+        browser_factory=make, client=client)
+    assert popup.closed is True
+    assert outcome.terminal_status == "succeeded"
+    assert outcome.blocked_attempts == 1  # the popup, counted
+
+
+def test_boundary_violations_capped_but_popups_still_close(tmp_path):
+    holder = {}
+
+    def make(pw):
+        page = _Page(_rows())
+        holder["page"] = page
+        return _Browser(), _Ctx(), page
+
+    popups = [_Popup() for _ in range(baseline_b.MAX_BOUNDARY_VIOLATIONS
+                                      + 5)]
+
+    def _storm_then_give_up(payload):
+        del payload
+        for popup in popups:
+            holder["page"].emit("popup", popup)
+        return llm.completion_body(json.dumps(
+            {"action": "done", "claim": "failure",
+             "reason": "storm over"}))
+
+    transport = llm.FakeTransport([_storm_then_give_up])
+    client = llm.MetaModelClient(api_key="fake", transport=transport)
+    outcome = run_model(
+        project_name="Acme", url=URL, trace_dir=tmp_path,
+        browser_factory=make, client=client)
+    assert all(p.closed for p in popups)
+    assert outcome.blocked_attempts == baseline_b.MAX_BOUNDARY_VIOLATIONS
+    sidecar = json.loads(Path(outcome.model_report_path).read_text(
+        encoding="utf-8"))
+    assert len(sidecar["boundary_violations"]) == \
+        baseline_b.MAX_BOUNDARY_VIOLATIONS
 
 
 def test_run_model_recovers_from_non_json(tmp_path):

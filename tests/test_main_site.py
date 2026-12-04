@@ -336,6 +336,9 @@ def test_portal_stage_inspection(product):
 
 
 def test_dossier_modal_opens_tabs_and_closes(home):
+    # The header dossier pill hides in the ≤1500px squeeze range, so
+    # open this trigger at a full-header viewport.
+    home.set_viewport_size({"width": 1600, "height": 900})
     home.click("[data-open-dossier] >> nth=0")
     home.wait_for_selector("#dossierPane-studies", state="visible", timeout=5000)
     assert home.is_visible("#dossierPane-studies")

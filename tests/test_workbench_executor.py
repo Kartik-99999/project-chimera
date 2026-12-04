@@ -14,6 +14,8 @@ from pathlib import Path
 import pytest
 
 from benchmarks.baseline_a import ReplayOutcome
+from benchmarks.contracts import ContractError
+from benchmarks.observer import ActionLog
 from workbench.executor import Executor, classify_failure
 from workbench.store import Store
 from workbench.workflows import WorkflowValidationError
@@ -392,5 +394,75 @@ def test_concurrent_runs_bounded_by_worker_slots(tmp_path, monkeypatch):
             ex._run_slots.release()
         record = _wait_terminal(store, exec_id)
         assert record["status"] == "succeeded"
+    finally:
+        store.close()
+
+
+def _finish_row(store, **overrides):
+    fields = {"workflow_id": "w", "driver": "chimera",
+              "scenario_id": "s", "status": "running",
+              "verdict": "pending"}
+    fields.update(overrides)
+    return store.create_execution(fields)
+
+
+def test_finish_maps_partial_contract_to_insufficient_evidence(tmp_path):
+    """Round-2 m4: the M4 verdict mapping pinned at the executor."""
+    from benchmarks import contracts as contracts_module
+
+    def _partial(snapshot, stages, expected):
+        return {"status": "verified",
+                "checks": [{"check_id": "K1", "satisfied": True,
+                            "detail": "ran"},
+                           {"check_id": "K2", "satisfied": None,
+                            "detail": "never ran"}]}
+
+    store = Store(tmp_path / "w.db")
+    try:
+        executor = Executor(store, tmp_path / "wb")
+        exec_id = _finish_row(store)
+        contracts_module.register_contract(
+            "pin-partial", _partial, lambda trace: [])
+        try:
+            executor._finish(
+                exec_id, {"status": "succeeded",
+                          "agent_run_id": exec_id},
+                time.monotonic(), {}, ActionLog(run_id=exec_id),
+                "http://x/", {"verify": "pin-partial",
+                              "expected": {}})
+        finally:
+            contracts_module._REGISTRY.pop("pin-partial", None)
+        record = store.get_execution(exec_id)
+        assert record["verdict"] == "insufficient-evidence"
+        assert record["status"] == "succeeded"
+    finally:
+        store.close()
+
+
+def test_finish_propagates_judge_crash_loudly(tmp_path):
+    """Round-2 m5: judge bugs escape _finish (the _run catch-all
+    records them as status=error + executor-error; see its code)."""
+    from benchmarks import contracts as contracts_module
+
+    def _boom(snapshot, stages, expected):
+        raise RuntimeError("judge bug")
+
+    store = Store(tmp_path / "w.db")
+    try:
+        executor = Executor(store, tmp_path / "wb")
+        exec_id = _finish_row(store)
+        contracts_module.register_contract(
+            "pin-boom", _boom, lambda trace: [])
+        try:
+            with pytest.raises(ContractError, match="judge crashed"):
+                executor._finish(
+                    exec_id, {"status": "succeeded",
+                              "agent_run_id": exec_id,
+                              "observation": {"snapshot": {"x": 1}}},
+                    time.monotonic(), {}, ActionLog(run_id=exec_id),
+                    "http://x/", {"verify": "pin-boom",
+                                  "expected": {}})
+        finally:
+            contracts_module._REGISTRY.pop("pin-boom", None)
     finally:
         store.close()

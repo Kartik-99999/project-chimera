@@ -26,11 +26,12 @@ Design constraints (from the SRS and this session's brief):
 from __future__ import annotations
 
 import json
+import threading
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, List, Optional
+from typing import Any, List, Optional
 
 
 TRACE_SCHEMA_VERSION = 1
@@ -73,6 +74,11 @@ class TraceRecorder:
     artifact_path: Optional[Path] = None
     _sequence: int = 0
     _finished: bool = False
+    # Playwright event handlers (boundary guards) may record off the
+    # calling thread, so all mutation is serialized. RLock: finish()
+    # records its terminal event through record().
+    _lock: threading.RLock = field(
+        default_factory=threading.RLock, compare=False, repr=False)
 
     def record(
         self,
@@ -84,19 +90,20 @@ class TraceRecorder:
         evidence: Optional[List[str]] = None,
     ) -> None:
         """Append one event to the trace. No-op after :meth:`finish`."""
-        if self._finished:
-            return
-        self._sequence += 1
-        event = {
-            "sequence_number": self._sequence,
-            "event_type": event_type,
-            "timestamp": _now_utc_iso(),
-            "action_type": action_type,
-            "action_outcome": outcome,
-            "error_details": error_details,
-            "evidence_references": list(evidence) if evidence else [],
-        }
-        self.events.append(event)
+        with self._lock:
+            if self._finished:
+                return
+            self._sequence += 1
+            event = {
+                "sequence_number": self._sequence,
+                "event_type": event_type,
+                "timestamp": _now_utc_iso(),
+                "action_type": action_type,
+                "action_outcome": outcome,
+                "error_details": error_details,
+                "evidence_references": list(evidence) if evidence else [],
+            }
+            self.events.append(event)
 
     def finish(
         self,
@@ -114,52 +121,54 @@ class TraceRecorder:
         sets :attr:`write_error` and raises :class:`TraceWriteError`.
         The caller MUST treat the run as failed in that case (FR-034).
         """
-        if self._finished:
-            return self.artifact_path  # type: ignore[return-value]
-        self.completed_at = _now_utc_iso()
-        self.terminal_status = terminal_status
-        if terminal_status == "succeeded":
-            outcome = "ok"
-        elif terminal_status == "cancelled":
-            outcome = "cancelled"
-        else:
-            outcome = "failure"
-        self.record(
-            f"run_{terminal_status}",
-            outcome=outcome,
-            error_details=error_details,
-        )
-
-        artifact = {
-            "schema_version": TRACE_SCHEMA_VERSION,
-            "run_id": self.run_id,
-            "agent_version": AGENT_VERSION,
-            "started_at": self.started_at,
-            "completed_at": self.completed_at,
-            "terminal_status": terminal_status,
-            "event_count": len(self.events),
-            "events": self.events,
-        }
-
-        path = self._artifact_path()
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            # Write to a temp file in the same dir then atomically rename,
-            # so a partial write never leaves a corrupted artifact.
-            tmp = path.with_suffix(path.suffix + ".tmp")
-            with tmp.open("w", encoding="utf-8") as fh:
-                json.dump(artifact, fh, indent=2, sort_keys=True)
-            tmp.replace(path)
-        except OSError as exc:
-            self.write_error = (
-                f"trace_write_failed: {type(exc).__name__}: {exc}"
+        with self._lock:
+            if self._finished:
+                return self.artifact_path  # type: ignore[return-value]
+            self.completed_at = _now_utc_iso()
+            self.terminal_status = terminal_status
+            if terminal_status == "succeeded":
+                outcome = "ok"
+            elif terminal_status == "cancelled":
+                outcome = "cancelled"
+            else:
+                outcome = "failure"
+            self.record(
+                f"run_{terminal_status}",
+                outcome=outcome,
+                error_details=error_details,
             )
-            self._finished = True
-            raise TraceWriteError(self.write_error) from exc
 
-        self.artifact_path = path
-        self._finished = True
-        return path
+            artifact = {
+                "schema_version": TRACE_SCHEMA_VERSION,
+                "run_id": self.run_id,
+                "agent_version": AGENT_VERSION,
+                "started_at": self.started_at,
+                "completed_at": self.completed_at,
+                "terminal_status": terminal_status,
+                "event_count": len(self.events),
+                "events": list(self.events),
+            }
+
+            path = self._artifact_path()
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                # Write to a temp file in the same dir then atomically
+                # rename, so a partial write never leaves a corrupted
+                # artifact.
+                tmp = path.with_suffix(path.suffix + ".tmp")
+                with tmp.open("w", encoding="utf-8") as fh:
+                    json.dump(artifact, fh, indent=2, sort_keys=True)
+                tmp.replace(path)
+            except OSError as exc:
+                self.write_error = (
+                    f"trace_write_failed: {type(exc).__name__}: {exc}"
+                )
+                self._finished = True
+                raise TraceWriteError(self.write_error) from exc
+
+            self.artifact_path = path
+            self._finished = True
+            return path
 
     def _artifact_path(self) -> Path:
         return Path(self.trace_dir) / f"{self.run_id}.json"

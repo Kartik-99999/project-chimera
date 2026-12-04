@@ -120,7 +120,7 @@ def fig_outcomes(res):
     W, H, padL, padB, padT = 720, 360, 120, 80, 30
     plotW, plotH = W - padL - 20, H - padT - padB
     s = [_svg_open(W, H, "Successes out of 5 trials by scenario and arm")]
-    s.append(f'<text x="12" y="20" fill="#e8ecf3" font-size="13" font-weight="bold">Successes / 5 trials by scenario and arm</text>')
+    s.append('<text x="12" y="20" fill="#e8ecf3" font-size="13" font-weight="bold">Successes / 5 trials by scenario and arm</text>')
     gw = plotW / len(SCENS)
     bw = min(34, (gw - 30) / len(ARMS))
     for i, sc in enumerate(SCENS):
@@ -151,7 +151,9 @@ def fig_budget_response(res):
     s.append('<text x="12" y="20" fill="#e8ecf3" font-size="13" font-weight="bold">Replay success rate vs per-action budget (fault: slow 2100 ms)</text>')
     plotW, plotH = W - padL - 30, H - padT - padB
     import math as _m
-    lx = lambda b: padL + plotW * (_m.log10(b) - 2) / (_m.log10(5000) - 2)
+
+    def lx(b):
+        return padL + plotW * (_m.log10(b) - 2) / (_m.log10(5000) - 2)
     for f in (0, 0.5, 1.0):
         y = padT + plotH * (1 - f)
         s.append(f'<line x1="{padL}" y1="{y:.0f}" x2="{W - 30}" y2="{y:.0f}" stroke="#20293d"/>'

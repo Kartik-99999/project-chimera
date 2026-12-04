@@ -5,7 +5,6 @@ guards, session labeling, and the sessions CLI. All profile paths
 are redirected to tmp dirs; nothing touches the real home.
 """
 
-import os
 import sqlite3
 import stat
 import time
@@ -90,6 +89,7 @@ def test_list_prepare_remove_roundtrip(profiles_home):
     path = sessions_module.prepare_profile_dir("me")
     assert path.is_dir()
     assert stat.S_IMODE(path.stat().st_mode) == 0o700
+    assert stat.S_IMODE(profiles_home.stat().st_mode) == 0o700
     assert sessions_module.list_profiles() == ["me"]
     assert sessions_module.remove_profile("me") is True
     assert sessions_module.remove_profile("me") is False
@@ -150,10 +150,30 @@ def test_submit_profile_requires_existing_profile(tmp_path, profiles_home):
         ex = Executor(store, tmp_path / "wb")
         with pytest.raises(ProfileMissingError):
             ex.submit("stackoverflow-search", "chimera",
-                      {"query": "q"}, profile="ghost")
+                      {"query": "q"}, profile="ghost",
+                      confirm_profile=True)
         with pytest.raises(ProfileNameError):
             ex.submit("stackoverflow-search", "chimera",
-                      {"query": "q"}, profile="../evil")
+                      {"query": "q"}, profile="../evil",
+                      confirm_profile=True)
+    finally:
+        store.close()
+
+
+def test_submit_profile_requires_confirmation(tmp_path, profiles_home):
+    sessions_module.prepare_profile_dir("me")
+    store = Store(tmp_path / "w.db")
+    try:
+        ex = Executor(store, tmp_path / "wb")
+        for flag in ({}, {"confirm_profile": False}):
+            with pytest.raises(WorkflowValidationError,
+                               match="confirm_profile=true"):
+                ex.submit("stackoverflow-search", "chimera",
+                          {"query": "q"}, profile="me", **flag)
+        with pytest.raises(WorkflowValidationError, match="non-empty"):
+            ex.submit("stackoverflow-search", "chimera",
+                      {"query": "q"}, profile="",
+                      confirm_profile=True)
     finally:
         store.close()
 
@@ -165,7 +185,8 @@ def test_submit_profile_labels_run_and_uses_fake(tmp_path, profiles_home):
         ex = Executor(store, tmp_path / "wb",
                       chimera_factory=_fake_factory(FakeSoPage()))
         exec_id = ex.submit("stackoverflow-search", "chimera",
-                            {"query": "pytest"}, profile="me")
+                            {"query": "pytest"}, profile="me",
+                            confirm_profile=True)
         record = _wait_terminal(store, exec_id)
         assert record["session"] == "user:me"
         assert record["verdict"] == "verified-success"

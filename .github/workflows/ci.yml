@@ -1,0 +1,128 @@
+# Chimera CI: tests, lint, packaging and supply-chain scans.
+#
+# Ordinary CI only — no credentials, no paid live-model experiments.
+# Credentialed work (Baseline B live runs) must never run here.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 3.9 is EOL and setup-python no longer ships it for the
+          # newest runners; pin that leg to 24.04 to keep the signal.
+          - os: ubuntu-24.04
+            python-version: "3.9"
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.12"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c constraints-ci.txt \
+            -r requirements-dev.txt
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Run pytest (includes real-Chromium integration tests)
+        run: python -m pytest -q
+
+  js-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run Node tests
+        run: >
+          node --test research/js/*.test.mjs research/js/viz/*.test.mjs
+          research/js/pages/*.render.test.mjs research/sigil/*.test.mjs
+          workbench/web/js/*.test.mjs
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Ruff check (rules pinned in pyproject.toml)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c constraints-ci.txt ruff
+          python -m ruff check .
+
+  packaging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Clean install and import check
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+          python -c "import chimera, chimera.safety, chimera.tracing; print('import ok')"
+          python -m pip show chimera
+
+  pip-audit:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Both pinned resolutions are scanned (markers pick the
+          # per-interpreter pins). PYSEC-2026-1845 is waived below:
+          # it affects only the 3.9-only pytest 8.4.2 pin (pytest 9
+          # needs >=3.10) and is a local-/tmp-only issue — accepted
+          # residual, documented in requirements-dev.txt. Every other
+          # finding fails the gate.
+          - os: ubuntu-24.04
+            python-version: "3.9"
+          - os: ubuntu-latest
+            python-version: "3.11"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Scan dependencies for known vulnerabilities
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c constraints-ci.txt pip-audit
+          python -m pip install -c constraints-ci.txt \
+            -r requirements-dev.txt
+          # Audit our dependency closure (playwright/pytest +
+          # transitives, resolved per interpreter) - not the
+          # runner's preinstalled packages, and not the scanner's
+          # own closure (pip-audit/ruff stay out of the audited
+          # file). The waiver below covers only the accepted 3.9
+          # residual; every other finding fails the gate.
+          python -m pip_audit --requirement requirements-dev.txt \
+            --ignore-vuln PYSEC-2026-1845
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

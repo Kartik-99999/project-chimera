@@ -13,18 +13,17 @@ from __future__ import annotations
 import functools
 import http.server
 import json
-import threading
 import urllib.parse
 from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional
 
 from workbench import analytics
+from workbench import seal as seal_module
 from workbench.executor import Executor
 from workbench.import_history import default_run_files, import_paths
 from workbench.store import Store
 from workbench.workflows import (
     WorkflowValidationError,
-    get_workflow,
     list_workflows,
 )
 
@@ -109,6 +108,19 @@ def _filters(query: Mapping[str, list]) -> Dict[str, Any]:
 class Handler(http.server.SimpleHTTPRequestHandler):
     state: WorkbenchState  # set by serve()
 
+    #: Per-request socket bound (seconds). Every API/static response
+    #: is single-shot, so anything slower is a stuck or hostile
+    #: client; without this a lying Content-Length parks a handler
+    #: thread forever (ThreadingHTTPServer spawns unboundedly).
+    REQUEST_TIMEOUT = 30.0
+
+    def handle_one_request(self) -> None:  # noqa: N802 — stdlib naming
+        try:
+            self.connection.settimeout(self.REQUEST_TIMEOUT)
+        except OSError:  # noqa: BLE001 — race with a closing peer
+            pass
+        super().handle_one_request()
+
     def log_message(self, *args: Any) -> None:  # quieter than default
         pass
 
@@ -145,6 +157,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not self._boundary_ok():
             return
         parsed = urllib.parse.urlparse(self.path)
+        if parsed.path in ("/workbench", "/workbench/"):
+            return self._redirect("/workbench/web/")
         if parsed.path.startswith(API_PREFIX + "/") \
                 or not self._static_allowed(parsed.path):
             self.send_response(404)
@@ -158,16 +172,98 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return None
 
     @staticmethod
-    def _static_allowed(path: str) -> bool:
-        if path in _STATIC_EXACT or path.startswith(_STATIC_PREFIXES):
-            for segment in path.split("/"):
-                if segment.startswith("."):
-                    return False
-            lowered = path.lower()
+    def _resolved_denied(candidate: Path, static_root: Path) -> bool:
+        """Deny dotfiles, databases, and hardlinks by RESOLVED path.
+
+        Every component of the resolved path (relative to the static
+        root) is checked, so a symlink cannot launder a denied name
+        at any depth (``docs/x`` → ``docs/y.db``, or ``docs/link``
+        → ``docs/.secret/``). Multi-link regular files are refused
+        outright: a hardlink launders content with no name trace at
+        all, and no legitimate served asset is hardlinked.
+        """
+        try:
+            rel = candidate.relative_to(static_root)
+        except ValueError:
+            return True
+        for part in rel.parts:
+            lowered = part.lower()
+            if part.startswith("."):
+                return True
             if lowered.endswith((".db", ".db-wal", ".db-shm",
                                  ".db-journal")):
-                return False
+                return True
+        try:
+            if candidate.is_file() and candidate.stat().st_nlink > 1:
+                return True
+        except OSError:
             return True
+        return False
+
+    def _static_allowed(self, path: str) -> bool:
+        """Authorize a static request against canonical filesystem paths.
+
+        The raw URL path is percent-decoded FIRST (exactly once, matching
+        ``SimpleHTTPRequestHandler.translate_path``), then checked against
+        the allowlist and resolved — symlinks included — against the
+        static directory. Authorizing the raw path while serving the
+        decoded path allowed ``/docs/%2e%2e/...`` to escape the allowlist.
+
+        Residual: the check and the handler's ``open()`` are not atomic
+        (a symlink swapped between them needs local write access plus
+        exact timing); containment + resolved-name denial bound what any
+        single resolution can serve.
+        """
+        try:
+            decoded = urllib.parse.unquote(path)
+        except Exception:  # noqa: BLE001 — fail closed on bad escapes
+            return False
+        if "\x00" in decoded:
+            return False
+        if decoded in _STATIC_EXACT:
+            kind: Optional[str] = "exact"
+        elif decoded.startswith(_STATIC_PREFIXES):
+            kind = "prefix"
+        else:
+            return False
+        segments = decoded.split("/")
+        for segment in segments:
+            if segment.startswith("."):
+                return False
+        if ".." in segments:
+            return False
+        lowered = decoded.lower()
+        if lowered.endswith((".db", ".db-wal", ".db-shm", ".db-journal")):
+            return False
+        # Filesystem containment: the resolved target must stay inside
+        # the static root and, for prefix entries, inside the specific
+        # allowed directory. The resolved path is re-checked too, so a
+        # planted symlink cannot launder a dotfile or database name.
+        try:
+            static_root = Path(self.directory).resolve()
+            candidate = (static_root / decoded.lstrip("/")).resolve()
+            candidate.relative_to(static_root)
+        except (OSError, ValueError):
+            return False
+        if self._resolved_denied(candidate, static_root):
+            return False
+        if kind == "exact":
+            # Exact entries name one file: any symlink in the chain
+            # re-targets the entry, so refuse unless resolution is a
+            # no-op. (Prefix entries instead re-verify containment in
+            # the specific allowed directory below.)
+            lexical = static_root / decoded.lstrip("/")
+            return candidate == lexical
+        for prefix in _STATIC_PREFIXES:
+            if decoded.startswith(prefix):
+                allowed = (static_root / prefix.strip("/")).resolve()
+                if candidate == allowed:
+                    return True
+                try:
+                    candidate.relative_to(allowed)
+                except ValueError:
+                    continue
+                return True
         return False
 
     def do_POST(self) -> None:  # noqa: N802
@@ -232,6 +328,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._send(404, {"error": "unknown execution"})
             record["stages_available"] = self._has_stages(record)
             record["steps_available"] = self._has_steps(record)
+            record["seal"] = seal_module.verify_seal(
+                record.get("seal_path"), self.state.root,
+                expected={"trace": record.get("trace_path"),
+                          "snapshot": record.get("snapshot_path"),
+                          "actions": record.get("actions_path"),
+                          "screenshot": record.get("screenshot_path")})
             return self._send(200, {"execution": record})
         if len(parts) == 3 and parts[0] == "executions" \
                 and parts[2] == "artifact":
@@ -319,7 +421,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     body.get("workflow_id", ""),
                     body.get("driver", ""),
                     body.get("params", {}),
-                    profile=body.get("profile"))
+                    profile=body.get("profile"),
+                    confirm_profile=body.get("confirm_profile") is True)
             except WorkflowValidationError as exc:
                 return self._send(400, {"error": str(exc)})
             return self._send(201, {"id": exec_id})
@@ -632,6 +735,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except ValueError:
             length = 0
         if length < 0 or length > 1_000_000:
+            # Drain a bounded prefix so the client receives the 400
+            # instead of a reset connection; the cap bounds the drain
+            # against lying Content-Length values.
+            remaining = min(max(length, 0), 8_000_000)
+            while remaining > 0:
+                chunk = self.rfile.read(min(65536, remaining))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
             raise ValueError("request body too large")
         raw = self.rfile.read(length) if length else b"{}"
         try:

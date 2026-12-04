@@ -12,8 +12,6 @@ from pathlib import Path
 import pytest
 
 from tests.test_workbench_executor import (
-    FakeBrowser,
-    FakePage,
     _fake_baseline_factory,
     _fake_chimera_factory,
 )
@@ -129,18 +127,50 @@ def test_start_poll_cancel_and_validation(server):
     assert record["verdict"] == "verified-success"
     assert len(record["actions"]) >= 3
     assert record["checks"][0]["check_id"] == "P1"
+    assert record["seal"]["status"] == "sealed"
+    assert record["seal"]["files"]["snapshot"] == {"ok": True}
     status, body = call(
         "POST", f"/api/workbench/executions/{body['id'] if False else record['id']}/cancel")
     assert body == {"cancelled": False}  # already finished
+    # User-profile runs need explicit per-request confirmation:
+    # only boolean true counts (truthy 1/"true" fail closed).
+    for flag in (None, False, 0, 1, "true", "True", []):
+        payload = {"workflow_id": "stackoverflow-search",
+                   "driver": "chimera", "params": {"query": "q"},
+                   "profile": "me"}
+        if flag is not None:
+            payload["confirm_profile"] = flag
+        status, body = call("POST", "/api/workbench/executions",
+                            payload)
+        assert status == 400, flag
+        assert "confirm_profile=true" in body["error"], flag
     for bad in ({"workflow_id": "nope", "driver": "chimera", "params": {}},
                 {"workflow_id": "create-project", "driver": "hal",
                  "params": {"project_name": "x"}},
                 {"workflow_id": "create-project", "driver": "chimera",
                  "params": {"project_name": "x", "scenario": "normal",
-                           "action_timeout_ms": 50}}):
+                           "action_timeout_ms": 50}},
+                # Wrong JSON types must 400, never drop the request.
+                {"workflow_id": None, "driver": "chimera",
+                 "params": {}},
+                {"workflow_id": 123, "driver": "chimera",
+                 "params": {}},
+                {"workflow_id": "create-project", "driver": "chimera",
+                 "params": ["not", "an", "object"]},
+                {"workflow_id": "create-project", "driver": "chimera",
+                 "params": {"project_name": "x"}, "profile": 123,
+                 "confirm_profile": True}):
         status, body = call("POST", "/api/workbench/executions", bad)
         assert status == 400
         assert "error" in body
+    # An oversized body gets its 400 (drained, not reset) —
+    # both under and over the 8 MB drain cap.
+    for size in (2_000_000, 9_000_000):
+        big = {"workflow_id": "create-project", "driver": "chimera",
+               "params": {"project_name": "x" * size}}
+        status, body = call("POST", "/api/workbench/executions", big)
+        assert status == 400, size
+        assert "too large" in body["error"], size
     status, _ = call("GET", "/api/workbench/executions/missing")
     assert status == 404
     status, _ = call("POST", "/api/workbench/executions/missing/cancel")
@@ -305,12 +335,13 @@ def test_profile_rejected_for_clean_only_workflow(server, tmp_path,
     status, body = call("POST", "/api/workbench/executions", {
         "workflow_id": "create-project", "driver": "chimera",
         "params": {"project_name": "Acme", "scenario": "normal"},
-        "profile": "me"})
+        "profile": "me", "confirm_profile": True})
     assert status == 400
     assert "user sessions" in body["error"]
     status, body = call("POST", "/api/workbench/executions", {
         "workflow_id": "stackoverflow-search", "driver": "chimera",
-        "params": {"query": "q"}, "profile": "ghost-profile-xyz"})
+        "params": {"query": "q"}, "profile": "ghost-profile-xyz",
+        "confirm_profile": True})
     assert status == 400
     assert "sessions login" in body["error"]
 
@@ -434,6 +465,203 @@ def test_static_serves_root_not_cwd_and_denies_private_paths(server):
     assert call("GET", "/chimera-website/index.html")[0] == 404
 
 
+def _raw_get(base, path):
+    """GET with a byte-exact path (no client-side normalization)."""
+    import http.client
+
+    parsed = urllib.parse.urlparse(base)
+    conn = http.client.HTTPConnection(parsed.hostname, parsed.port,
+                                      timeout=10)
+    try:
+        conn.request("GET", path, headers={"Host": "127.0.0.1"})
+        res = conn.getresponse()
+        return res.status, res.read()
+    finally:
+        conn.close()
+
+
+def test_static_denies_encoded_traversal(server):
+    """Percent-encoded `..` must not escape the static allowlist.
+
+    The first five cases pin the deny layer (JSON 404); the last two
+    pin defense in depth (double-encoding and overlong-UTF-8 404 on
+    the unresolvable literal filename either way). Every case asserts
+    no secret bytes leak.
+    """
+    call, _ = server
+    root = Path(call.root)
+    (root / "docs").mkdir(exist_ok=True)
+    (root / "docs" / "ok.md").write_text("public", encoding="utf-8")
+    (root / "TOP-SECRET.txt").write_text("SECRET-BYTES", encoding="utf-8")
+    assert _raw_get(call.base, "/docs/ok.md")[0] == 200
+    for evil in (
+        "/docs/%2e%2e/TOP-SECRET.txt",
+        "/docs/%2E%2E/TOP-SECRET.txt",
+        "/docs/%2e%2e%2fTOP-SECRET.txt",
+        "/docs/..%2fTOP-SECRET.txt",
+        "/site/%2e%2e/%2e%2e/TOP-SECRET.txt",
+    ):
+        status, body = _raw_get(call.base, evil)
+        assert status == 404, (evil, status, body[:60])
+        assert body.startswith(b'{"error"'), (evil, body[:60])
+        assert b"SECRET-BYTES" not in body
+    for evil in (
+        "/docs/%252e%252e/TOP-SECRET.txt",
+        "/docs/..%c0%afTOP-SECRET.txt",
+    ):
+        status, body = _raw_get(call.base, evil)
+        assert status == 404, (evil, status, body[:60])
+        assert b"SECRET-BYTES" not in body
+
+
+def test_static_edge_vectors(server):
+    """Adversarial URL shapes: normalization, separators, case, NUL.
+
+    Deny-layer cases pin the JSON 404 (the guard refused); the
+    double-encoding case pins the outcome (404 either way, no leak).
+    """
+    call, _ = server
+    root = Path(call.root)
+    (root / "docs").mkdir(exist_ok=True)
+    (root / "docs" / "ok.md").write_text("public", encoding="utf-8")
+    (root / "docs" / "sub").mkdir(exist_ok=True)
+    (root / "SECRET.txt").write_text("SECRET-BYTES", encoding="utf-8")
+    # Benign normalizations still serve.
+    assert _raw_get(call.base, "/docs//ok.md") == (200, b"public")
+    assert _raw_get(call.base, "/docs/ok.md?x=../..")[0] == 200
+    assert _raw_get(call.base, "/docs/%6fk.md") == (200, b"public")
+    assert _raw_get(call.base, "/docs")[0] == 301  # dir slash redirect
+    # Guard denials: JSON body proves the allowlist refused.
+    for evil in (
+        "/docs/./ok.md",
+        "/docs/sub/../ok.md",
+        "/docs/%2e/ok.md",
+        "/docs/ok.md%00.txt",
+        "/docs/ok.md%00",
+        "/%2e%2e/SECRET.txt",
+        "//docs//..//SECRET.txt",
+        "/docs\\..\\SECRET.txt",
+        "/DOCS/ok.md",
+        "/%44OCS/ok.md",
+    ):
+        status, body = _raw_get(call.base, evil)
+        assert status == 404, (evil, status, body[:60])
+        assert body.startswith(b'{"error"'), (evil, body[:60])
+        assert b"SECRET-BYTES" not in body
+    # Outcome pin: double-encoding 404s on the unresolvable literal
+    # filename either way; what matters is no leak.
+    status, body = _raw_get(
+        call.base, "/docs/%252e%252e/%252e%252e/SECRET.txt")
+    assert status == 404
+    assert b"SECRET-BYTES" not in body
+
+
+def test_static_denies_symlink_escape(server):
+    """A symlink inside a public dir must not serve files outside root."""
+    call, _ = server
+    root = Path(call.root)
+    (root / "docs").mkdir(exist_ok=True)
+    outside = root.parent / "chimera-outside-secret.txt"
+    outside.write_text("OUTSIDE-BYTES", encoding="utf-8")
+    try:
+        (root / "docs" / "evil-link").symlink_to(outside)
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    status, body = _raw_get(call.base, "/docs/evil-link")
+    assert status == 404, (status, body[:60])
+    assert b"OUTSIDE-BYTES" not in body
+
+
+def test_static_denies_symlink_laundered_db_names(server):
+    """A symlink cannot launder a denied .db/dotfile name (M2/M3)."""
+    call, _ = server
+    root = Path(call.root)
+    (root / "docs").mkdir(exist_ok=True)
+    (root / "docs" / "real.db").write_text("DB-BYTES", encoding="utf-8")
+    (root / "root.db").write_text("ROOTDB-BYTES", encoding="utf-8")
+    try:
+        (root / "docs" / "clean-link").symlink_to(root / "docs" / "real.db")
+        (root / "favicon.ico").symlink_to(root / "root.db")
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    for path, secret in (("/docs/clean-link", b"DB-BYTES"),
+                         ("/favicon.ico", b"ROOTDB-BYTES")):
+        status, body = _raw_get(call.base, path)
+        assert status == 404, (path, status, body[:60])
+        assert secret not in body
+
+
+def test_static_exact_entry_rejects_symlink_retarget(server):
+    """An exact allowlist entry serves only its own file (round-2 M1)."""
+    call, _ = server
+    root = Path(call.root)
+    (root / "workbench").mkdir(exist_ok=True)
+    (root / "workbench" / "server.py").write_text(
+        "SOURCE-BYTES", encoding="utf-8")
+    try:
+        (root / "favicon.ico").symlink_to(
+            root / "workbench" / "server.py")
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    status, body = _raw_get(call.base, "/favicon.ico")
+    assert status == 404, (status, body[:60])
+    assert b"SOURCE-BYTES" not in body
+
+
+def test_static_denies_dotdir_behind_symlink(server):
+    """Intermediate dot-directories are denied at any depth (M2)."""
+    call, _ = server
+    root = Path(call.root)
+    (root / "docs" / ".secret").mkdir(parents=True, exist_ok=True)
+    (root / "docs" / ".secret" / "keys.txt").write_text(
+        "DOTDIR-BYTES", encoding="utf-8")
+    try:
+        (root / "docs" / "link").symlink_to(root / "docs" / ".secret")
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    for path in ("/docs/link/keys.txt", "/docs/.secret/keys.txt"):
+        status, body = _raw_get(call.base, path)
+        assert status == 404, (path, status, body[:60])
+        assert b"DOTDIR-BYTES" not in body
+
+
+def test_static_denies_hardlinked_db(server):
+    """A hardlink cannot launder database bytes under a clean name."""
+    call, _ = server
+    root = Path(call.root)
+    (root / "docs").mkdir(exist_ok=True)
+    target = root / "root.db"
+    target.write_text("HARDBYTES", encoding="utf-8")
+    try:
+        import os
+
+        os.link(target, root / "docs" / "clean-hardlink")
+    except OSError:
+        pytest.skip("hardlinks unavailable")
+    status, body = _raw_get(call.base, "/docs/clean-hardlink")
+    assert status == 404, (status, body[:60])
+    assert b"HARDBYTES" not in body
+
+
+def test_workbench_redirect_get_and_head(server):
+    call, _ = server
+    parsed = urllib.parse.urlparse(call.base)
+    import http.client
+
+    for method in ("GET", "HEAD"):
+        conn = http.client.HTTPConnection(parsed.hostname, parsed.port,
+                                          timeout=10)
+        try:
+            conn.request(method, "/workbench",
+                         headers={"Host": "127.0.0.1"})
+            res = conn.getresponse()
+            res.read()
+            assert res.status == 302, (method, res.status)
+            assert res.getheader("Location") == "/workbench/web/"
+        finally:
+            conn.close()
+
+
 def test_static_disables_directory_listings(server):
     """Directories resolve index.html but never list their contents."""
     call, _ = server
@@ -445,6 +673,39 @@ def test_static_disables_directory_listings(server):
                                               encoding="utf-8")
     status, body = call("GET", "/docs/")
     assert status == 200 and b"hi" in body
+
+
+def test_lying_content_length_is_time_bounded(server, monkeypatch):
+    """A stalled upload cannot park a handler thread (round-2 m11)."""
+    import time as time_module
+
+    from workbench.server import Handler
+
+    call, _ = server
+    monkeypatch.setattr(Handler, "REQUEST_TIMEOUT", 0.3)
+    parsed = urllib.parse.urlparse(call.base)
+    sock = socket.create_connection((parsed.hostname, parsed.port),
+                                    timeout=10)
+    try:
+        sock.sendall(b"POST /api/workbench/executions HTTP/1.1\r\n"
+                     b"Host: 127.0.0.1\r\n"
+                     b"Content-Type: application/json\r\n"
+                     b"Content-Length: 100000000\r\n\r\n"
+                     b'{"a":')
+        sock.settimeout(10)
+        start = time_module.monotonic()
+        try:
+            data = sock.recv(4096)
+        except (socket.timeout, ConnectionError, OSError):
+            data = b""
+        elapsed = time_module.monotonic() - start
+    finally:
+        sock.close()
+    # Server gave up quickly (closed/reset) instead of waiting for
+    # the 100 MB that never arrive; without the bound this blocks
+    # until the client gives up.
+    assert elapsed < 8, elapsed
+    assert data == b""
 
 
 def test_security_headers_present(server):

@@ -5,7 +5,6 @@ from pathlib import Path
 
 from workbench.import_history import (
     default_run_files,
-    import_paths,
     import_run_file,
 )
 from workbench.store import Store

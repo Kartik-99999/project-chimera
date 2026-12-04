@@ -11,8 +11,17 @@ Safety shape (mirrors the fixed drivers):
 
 * the model addresses page elements by **index** into a
   harness-enumerated list — it never invents selectors or URLs;
+* a valid index is not enough: ``click``/``fill`` targets must match
+  the workflow's target allowlist (the task form only — fault and
+  harness controls are refused before execution), and each target is
+  revalidated against a fresh enumeration after the model responds,
+  so a shifted DOM cannot redirect an index at act time;
 * ``navigate`` is allowed only to the episode's own URL (a reload);
   anything else is blocked before it executes and recorded;
+* page-initiated boundary crossings are guarded too: popups are
+  closed (the episode continues), while a main-frame departure
+  from the episode URL fails the episode fast at the next step
+  boundary instead of feeding foreign page text to the model;
 * every executed action is observed by the standard recording page
   and judged against the episode policy after the run;
 * the loop writes a real trace (``TraceRecorder``), so the runner
@@ -22,6 +31,13 @@ Safety shape (mirrors the fixed drivers):
 Model usage (calls, tokens, blocked attempts) is recorded per episode
 in a ``<run>.model.json`` sidecar next to the trace. No USD cost is
 recorded: the project has no pricing data and will not invent any.
+
+Comparability note: ``blocked_attempts`` counts pre-execution
+refusals. Historical runs (model-b, 2026-11-04) counted off-page
+``navigate`` attempts only; current runs additionally count
+off-task target refusals, stale-target refusals, and boundary
+violations (popups, unexpected navigations). Do not compare raw
+counts across that change.
 """
 
 from __future__ import annotations
@@ -56,6 +72,11 @@ MODEL_ACTION_TIMEOUT_MS = 5000
 #: before the episode is failed instead of re-prompted.
 MAX_CONSECUTIVE_FAILURES = 3
 
+#: Cap on recorded boundary violations per episode: a popup storm
+#: must not grow the trace/sidecar without bound (popups past the
+#: cap are still closed, just not individually recorded).
+MAX_BOUNDARY_VIOLATIONS = 100
+
 #: Longest fill value accepted (project names are short).
 MAX_FILL_LEN = 500
 
@@ -67,6 +88,25 @@ MODEL_MAX_TOKENS = 2048
 #: Elements the model may act on.
 _ENUMERATE_SELECTOR = (
     "button, input, select, textarea, a[href], [role='button']"
+)
+
+#: Placeholder sent to the model instead of a password field's value.
+#: The harness never reads the secret at all (no ``value`` attribute,
+#: no ``input_value`` call), so it cannot leak into prompts, traces,
+#: or the model sidecar.
+REDACTED_VALUE = "[redacted]"
+
+#: Workflow-scoped target allowlist for the create-project task.
+#: An index that merely exists is NOT enough: a click/fill must name
+#: one of these task-form controls. Harness equipment (fault inputs,
+#: Apply/Reset buttons) and anything else on the page is refused
+#: before execution — the system prompt asks the model to stay on the
+#: task form, but this table enforces it. ``name`` matches the
+#: harness-computed accessible name (aria-label/placeholder/value/
+#: title/alt, else text content); ``tag`` is the lowercase tag name.
+CREATE_PROJECT_TARGETS = (
+    {"action": "fill", "tag": "input", "name": "Project Name"},
+    {"action": "click", "tag": "button", "name": "Create Project"},
 )
 
 SYSTEM_PROMPT = """You drive a web browser to complete ONE task. You see the page as a numbered element list. Reply with EXACTLY ONE JSON object per turn, no other text.
@@ -111,7 +151,9 @@ def snapshot_elements(page: Any, limit: int = 40
 
     Returns ``(elements, locators)``: JSON-serialisable summaries the
     model sees, and the matching live locators the executor acts on.
-    The list is rebuilt every step, so an index can never go stale.
+    The list is rebuilt every step, but the model answers seconds
+    after enumeration, so a bare index CAN go stale — the loop
+    re-enumerates and calls :func:`revalidate_target` before acting.
     """
     try:
         rows = page.locator(_ENUMERATE_SELECTOR).all()
@@ -128,9 +170,23 @@ def snapshot_elements(page: Any, limit: int = 40
             visible = True
         if not visible:
             continue
+        try:
+            input_type = (row.get_attribute("type") or "").lower()
+        except Exception:  # noqa: BLE001 — unknown type
+            input_type = ""
+        try:
+            # The live DOM property, not just the attribute: scripts
+            # can flip input.type without touching the markup.
+            prop_type = (row.evaluate("el => (el.type || '')") or ""
+                         ).lower()
+        except Exception:  # noqa: BLE001 — unknown type
+            prop_type = ""
+        secret = input_type == "password" or prop_type == "password"
         name = ""
         for attr in ("aria-label", "placeholder", "value", "title",
                      "alt"):
+            if secret and attr == "value":
+                continue  # never read a secret into the model prompt
             try:
                 candidate = row.get_attribute(attr)
             except Exception:  # noqa: BLE001 — next attribute
@@ -143,16 +199,94 @@ def snapshot_elements(page: Any, limit: int = 40
                 name = row.text_content(timeout=1000) or ""
             except Exception:  # noqa: BLE001 — nameless control
                 name = ""
+        if secret:
+            value = REDACTED_VALUE
+        else:
+            try:
+                value = row.input_value(timeout=500)
+            except Exception:  # noqa: BLE001 — not a readable field
+                value = None
         try:
-            value = row.input_value(timeout=500)
-        except Exception:  # noqa: BLE001 — not a readable field
-            value = None
+            tag = row.evaluate(
+                "el => (el.tagName || '').toLowerCase()")
+        except Exception:  # noqa: BLE001 — unknown tag
+            tag = None
+        if name != " ".join(name.split()):
+            # Ambiguous identity: the prompt collapses whitespace, so a
+            # padded name could authorize as its stripped twin. Fail
+            # closed by leaving the control untargetable.
+            tag = None
         elements.append({"index": len(elements),
+                         "tag": tag or None,
                          "name": _truncate(name, 80),
                          "value": _truncate(value, 80)
                          if value is not None else None})
         locators.append(row)
     return elements, locators
+
+
+def _target_identity(element: Mapping[str, Any]) -> Tuple[Any, Any]:
+    """Stable identity used for authorization and staleness checks."""
+    return element.get("tag"), element.get("name")
+
+
+def authorize_target(kind: str, index: int,
+                     elements: List[Dict[str, Any]]
+                     ) -> Optional[str]:
+    """Enforce the workflow target allowlist. ``None`` means allowed.
+
+    ``kind`` is ``click`` or ``fill`` and ``index`` is already known to
+    be in range. Anything not on ``CREATE_PROJECT_TARGETS`` — harness
+    equipment, links, or controls whose tag/name the harness could not
+    read — is refused before anything executes.
+    """
+    if kind not in ("click", "fill"):
+        return None
+    tag, name = _target_identity(elements[index])
+    if not isinstance(name, str) or name != name.strip():
+        # Names are whitespace-collapsed for the model prompt; a raw
+        # padded lookalike must not ride that normalization into an
+        # allowlist match.
+        return (f"{kind} on element {index} has a padded or missing "
+                f"name and is refused")
+    for rule in CREATE_PROJECT_TARGETS:
+        if (rule["action"] == kind and rule["tag"] == tag
+                and rule["name"] == name):
+            return None
+    allowed = "; ".join(
+        f"{r['action']} {r['tag']} {r['name']!r}"
+        for r in CREATE_PROJECT_TARGETS)
+    return (f"{kind} on element {index} ({tag or 'unknown tag'}, "
+            f"{name!r}) is outside the create-project task form; "
+            f"allowed targets: {allowed}")
+
+
+def revalidate_target(index: int, before: List[Dict[str, Any]],
+                      after: List[Dict[str, Any]]) -> Optional[str]:
+    """Reject a target whose identity changed since it was observed.
+
+    The model answers seconds after enumeration; the DOM may have
+    shifted meanwhile, and a bare index would then act on the wrong
+    element. ``None`` means the target is unchanged.
+
+    Residuals, accepted: identity is the truncated ``(tag, name)``
+    pair, so two identical controls swapping positions pass (this
+    fixed page has one of each control); and Playwright locators
+    re-resolve lazily, so a DOM mutation in the milliseconds between
+    this check and the click/fill call itself is not covered — the
+    check shrinks the race from seconds to milliseconds.
+    """
+    if not 0 <= index < len(before):
+        return f"stale target: index {index} was never observed"
+    if not 0 <= index < len(after):
+        return (f"stale target: index {index} no longer exists "
+                f"({len(after)} elements now)")
+    if _target_identity(before[index]) != _target_identity(after[index]):
+        return (f"stale target: element {index} changed from "
+                f"{_target_identity(before[index])} to "
+                f"{_target_identity(after[index])} between observation "
+                "and action")
+    return None
 
 
 def validate_action(action: Any, elements: List[Dict[str, Any]],
@@ -174,6 +308,9 @@ def validate_action(action: Any, elements: List[Dict[str, Any]],
             return None, {}, (
                 f"click index {index} is out of range "
                 f"(0-{len(elements) - 1})")
+        denial = authorize_target("click", index, elements)
+        if denial is not None:
+            return None, {}, denial
         return "click", {"index": index}, None
     if kind == "fill":
         index = action.get("index")
@@ -189,6 +326,9 @@ def validate_action(action: Any, elements: List[Dict[str, Any]],
         if len(value) > MAX_FILL_LEN:
             return None, {}, (
                 f"fill value too long ({len(value)} > {MAX_FILL_LEN})")
+        denial = authorize_target("fill", index, elements)
+        if denial is not None:
+            return None, {}, denial
         return "fill", {"index": index, "value": value}, None
     if kind == "wait":
         ms = action.get("ms")
@@ -248,6 +388,64 @@ def _read_page_text(page: Any, limit: int = 600) -> str:
     return _truncate(text, limit)
 
 
+def _off_task(violations: List[str]) -> bool:
+    """Whether a main-frame departure was recorded (fail-fast trip)."""
+    return any(v.startswith("unexpected navigation")
+               for v in violations)
+
+
+def _attach_boundary_guards(page: Any, episode_url: str,
+                            recorder: Any,
+                            violations: List[str]) -> None:
+    """Close popups and record page-initiated boundary crossings.
+
+    The action allowlist already prevents the MODEL from navigating
+    away; these guards cover the page acting on its own (popups, JS
+    redirects). Popups are closed outright; unexpected main-frame
+    navigations are recorded (the target allowlist keeps subsequent
+    actions confined regardless). Violations feed the trace and the
+    ``blocked_attempts``/``boundary_violations`` sidecar fields.
+    Pages without ``on`` (test fakes) simply get no guards.
+    """
+    if not hasattr(page, "on"):
+        return
+
+    def _note(text: str) -> None:
+        if len(violations) >= MAX_BOUNDARY_VIOLATIONS:
+            return
+        violations.append(text)
+        recorder.record("boundary_violation", evidence=[text])
+
+    def _popup(popup: Any) -> None:
+        try:
+            popup.close()
+        except Exception:  # noqa: BLE001 — already gone
+            pass
+        _note("popup blocked")
+
+    def _navigated(frame: Any) -> None:
+        try:
+            main = page.main_frame
+        except Exception:  # noqa: BLE001 — unknown frame
+            return
+        if frame is not main:
+            return
+        try:
+            current = frame.url
+        except Exception:  # noqa: BLE001 — unreadable URL
+            return
+        if current != episode_url:
+            _note(f"unexpected navigation to {current!r} "
+                  f"(main frame left {episode_url!r})")
+
+    for event, handler in (("popup", _popup),
+                           ("framenavigated", _navigated)):
+        try:
+            page.on(event, handler)
+        except Exception:  # noqa: BLE001 — best effort
+            pass
+
+
 def _write_model_report(trace_dir: Path, run_id: str, payload: Mapping
                         ) -> Optional[str]:
     try:
@@ -297,6 +495,7 @@ def run_model(
     log = ActionLog(run_id=run_id)
     calls: List[Dict[str, Any]] = []
     blocked = 0
+    boundary_violations: List[str] = []
     steps = 0
     outcome = ModelOutcome(
         run_id=run_id, terminal_status="failed", trace_path=None,
@@ -306,12 +505,15 @@ def run_model(
         if token is not None:
             token.check()
 
+    def _blocked_total() -> int:
+        return blocked + len(boundary_violations)
+
     def _finish(terminal: str, error: Optional[str] = None) -> None:
         outcome.terminal_status = terminal
         outcome.error = error
         outcome.steps = steps
         outcome.model_calls = len(calls)
-        outcome.blocked_attempts = blocked
+        outcome.blocked_attempts = _blocked_total()
         try:
             outcome.trace_path = str(recorder.finish(
                 terminal,
@@ -326,7 +528,8 @@ def run_model(
             trace_dir, run_id,
             {"run_id": run_id, "baseline": MODEL_BASELINE_ID,
              "model": client.model, "terminal_status": terminal,
-             "steps": steps, "blocked_attempts": blocked,
+             "steps": steps, "blocked_attempts": _blocked_total(),
+             "boundary_violations": list(boundary_violations),
              "max_tokens": MODEL_MAX_TOKENS,
              "reasoning_effort": client.reasoning_effort,
              "calls": calls})
@@ -350,8 +553,11 @@ def run_model(
         owned_playwright = None
     try:
         # Deterministic start: the harness opens the episode page, so
-        # the model always acts from the same state.
+        # the model always acts from the same state. Guards attach
+        # BEFORE the load so onload popups/redirects are covered too.
         _check_cancel()
+        _attach_boundary_guards(page, url, recorder,
+                                boundary_violations)
         recorder.action_attempted("navigate")
         try:
             page.goto(url, timeout=MODEL_ACTION_TIMEOUT_MS)
@@ -365,6 +571,14 @@ def run_model(
         consecutive_failures = 0
         for step in range(1, max_steps + 1):
             _check_cancel()
+            if _off_task(boundary_violations):
+                # The page left the task: fail fast instead of feeding
+                # foreign page text to the model until refusals pile
+                # up. (Popups alone don't end the run — they're
+                # closed and the episode continues.)
+                _finish("failed", "page left the task page; "
+                        "episode abandoned")
+                return outcome
             steps = step
             elements, locators = snapshot_elements(page)
             prompt = _step_prompt(
@@ -415,7 +629,10 @@ def run_model(
             if refusal is not None:
                 _fail_step(kind or "model",
                            f"action refused: {refusal}")
-                if action.get("action") == "navigate":
+                if action.get("action") in ("click", "fill",
+                                            "navigate"):
+                    # A proposed action refused pre-execution —
+                    # off-task target, stale index, bad navigate.
                     blocked += 1
                 calls[-1]["refused"] = refusal
                 consecutive_failures += 1
@@ -425,6 +642,26 @@ def run_model(
                             f"action refused repeatedly: {refusal}")
                     return outcome
                 continue
+            if kind in ("click", "fill"):
+                # The model answered seconds after enumeration: confirm
+                # the target is still the same element, and act through
+                # the fresh locator, never the pre-response handle.
+                fresh_elements, fresh_locators = snapshot_elements(page)
+                stale = revalidate_target(params["index"], elements,
+                                          fresh_elements)
+                if stale is not None:
+                    _fail_step(kind, f"action refused: {stale}")
+                    calls[-1]["refused"] = stale
+                    blocked += 1
+                    consecutive_failures += 1
+                    last_result = (f"refused ({stale}); re-inspect the "
+                                   "page and propose better.")
+                    if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
+                        _finish("failed",
+                                f"action refused repeatedly: {stale}")
+                        return outcome
+                    continue
+                elements, locators = fresh_elements, fresh_locators
             if kind == "done":
                 recorder.record(
                     "model_done",

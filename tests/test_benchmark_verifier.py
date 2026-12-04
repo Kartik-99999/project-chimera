@@ -281,7 +281,6 @@ class ClassificationTests(unittest.TestCase):
     def test_false_success_formula(self) -> None:
         yes = _verified(False)
         no = _verified(True)
-        missing = VerificationEvidence.not_yet_verified("no snapshot")
         # (agent reported "succeeded") AND NOT (P1 AND P2 AND P3).
         self.assertIs(classify_false_success("succeeded", yes), True)
         self.assertIs(classify_false_success("succeeded", no), False)

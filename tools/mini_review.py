@@ -46,7 +46,7 @@ if str(PROJECT_DIR) not in sys.path:
     sys.path.insert(0, str(PROJECT_DIR))
 
 from benchmarks.audit import AuditError, load_plan  # noqa: E402
-from benchmarks.manifest import load_manifest  # noqa: E402
+from benchmarks.manifest import Manifest, load_manifest  # noqa: E402
 
 DEFAULT_MANIFEST = "benchmarks/manifests/eval-v1.json"
 DEFAULT_PAIRS = (
@@ -354,7 +354,6 @@ def build_packet(plan_run_pairs: List[Tuple[Path, Path]], manifest_path: Path,
             f"({len(plan_run_pairs)} pairs, "
             f"{len(populations)} labels)")
     primary_manifest: Optional[Manifest] = None
-    primary_sha = ""
     manifest_blocks: List[Dict[str, str]] = []
     manifest_refs: List[Dict[str, str]] = []
     for manifest_path_i in manifest_paths:
@@ -365,7 +364,7 @@ def build_packet(plan_run_pairs: List[Tuple[Path, Path]], manifest_path: Path,
         manifest_blocks.append(ref)
         manifest_refs.append(ref)
         if primary_manifest is None:
-            primary_manifest, primary_sha = manifest, manifest.sha256()
+            primary_manifest = manifest
     assert primary_manifest is not None
     run_ids = [str(_read_json(p).get("run_id")) for p, _ in plan_run_pairs]
     codes = _driver_codes(run_ids) if assign_driver_codes else {}
@@ -1148,8 +1147,8 @@ def _assert_reviewer_safe(node: Any, trail: str = "$") -> None:
                 for gap in value:
                     if "verification status" in str(gap):
                         raise PacketError(
-                            f"reviewer packet gap reveals verifier status — "
-                            f"refusing")
+                            "reviewer packet gap reveals verifier status — "
+                            "refusing")
             _assert_reviewer_safe(value, f"{trail}.{key}")
     elif isinstance(node, list):
         for i, value in enumerate(node):

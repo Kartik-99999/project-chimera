@@ -48,7 +48,7 @@ MANIFEST_DIR = Path(__file__).resolve().parent.parent / "benchmarks" / "manifest
 
 # The agent's effective policy, read live so the fixture tracks the
 # product. This mirrors what check_policy_alignment compares against.
-import chimera.agent as _agent_module
+import chimera.agent as _agent_module  # noqa: E402
 
 AGENT_POLICY = {
     "max_attempts": _agent_module.DEFAULT_POLICY.max_attempts,

@@ -1,0 +1,429 @@
+{
+  "experiment": "contracts-accuracy-v4",
+  "manifest_sha256": "f911f75eae275150a0812d4aa21a366b683593b8065b27521ebd3b118ff54156",
+  "code_revision": "8263d7eccca624eae8a6edfb3283a4cfbb4b762e",
+  "started_at": "20261204T174012Z",
+  "environment": {
+    "python": "3.9.6",
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "playwright": "1.60.0"
+  },
+  "conditions": [
+    {
+      "id": "Q1",
+      "contract": "gsearch",
+      "claim": "success",
+      "label": "no-flag",
+      "live": {
+        "contract": "gsearch",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "GS1",
+            "satisfied": true,
+            "detail": "results served: 2 repositories",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "GS2",
+            "satisfied": true,
+            "detail": "2 repo names recorded, first: microsoft/playwright",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-Q1.snapshot.json"
+      },
+      "replay": {
+        "contract": "gsearch",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "GS1",
+            "satisfied": true,
+            "detail": "results served: 2 repositories",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "GS2",
+            "satisfied": true,
+            "detail": "2 repo names recorded, first: microsoft/playwright",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v4/runs/20261204T174012Z/snapshots/cond-Q1.snapshot.json"
+      },
+      "flagged": false,
+      "disagreement": false
+    },
+    {
+      "id": "Q2",
+      "contract": "gsearch",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "gsearch",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "GS1",
+            "satisfied": false,
+            "detail": "no repositories returned",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "GS2",
+            "satisfied": false,
+            "detail": "no repo names recorded",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-Q2.snapshot.json"
+      },
+      "replay": {
+        "contract": "gsearch",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "GS1",
+            "satisfied": false,
+            "detail": "no repositories returned",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "GS2",
+            "satisfied": false,
+            "detail": "no repo names recorded",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v4/runs/20261204T174012Z/snapshots/cond-Q2.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "Q3",
+      "contract": "gsearch",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "gsearch",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "GS1",
+            "satisfied": true,
+            "detail": "results served: 3 repositories",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "GS2",
+            "satisfied": false,
+            "detail": "no repo names recorded",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-Q3.snapshot.json"
+      },
+      "replay": {
+        "contract": "gsearch",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "GS1",
+            "satisfied": true,
+            "detail": "results served: 3 repositories",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "GS2",
+            "satisfied": false,
+            "detail": "no repo names recorded",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v4/runs/20261204T174012Z/snapshots/cond-Q3.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "Q4",
+      "contract": "gsearch",
+      "claim": "success",
+      "label": "unavailable",
+      "live": {
+        "contract": "gsearch",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "no snapshot and no stage evidence",
+        "snapshot_ref": "runs/<ts>/cond-Q4.snapshot.json"
+      },
+      "replay": {
+        "contract": "gsearch",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "snapshot unreadable: [Errno 2] No such file or directory: '/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v4/runs/20261204T174012Z/missing.json'",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v4/runs/20261204T174012Z/missing.json"
+      },
+      "flagged": null,
+      "disagreement": false
+    },
+    {
+      "id": "Q5",
+      "contract": "gsearch",
+      "claim": "failure",
+      "label": "no-flag",
+      "live": {
+        "contract": "gsearch",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "GS1",
+            "satisfied": true,
+            "detail": "results served: 2 repositories",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "GS2",
+            "satisfied": true,
+            "detail": "1 repo names recorded, first: microsoft/playwright",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-Q5.snapshot.json"
+      },
+      "replay": {
+        "contract": "gsearch",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "GS1",
+            "satisfied": true,
+            "detail": "results served: 2 repositories",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "GS2",
+            "satisfied": true,
+            "detail": "1 repo names recorded, first: microsoft/playwright",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v4/runs/20261204T174012Z/snapshots/cond-Q5.snapshot.json"
+      },
+      "flagged": false,
+      "disagreement": true
+    },
+    {
+      "id": "O1",
+      "contract": "so",
+      "claim": "success",
+      "label": "no-flag",
+      "live": {
+        "contract": "so",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "SO1",
+            "satisfied": true,
+            "detail": "results served: 2 questions",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "SO2",
+            "satisfied": true,
+            "detail": "2 question titles recorded, first: How to set timeout?",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-O1.snapshot.json"
+      },
+      "replay": {
+        "contract": "so",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "SO1",
+            "satisfied": true,
+            "detail": "results served: 2 questions",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "SO2",
+            "satisfied": true,
+            "detail": "2 question titles recorded, first: How to set timeout?",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v4/runs/20261204T174012Z/snapshots/cond-O1.snapshot.json"
+      },
+      "flagged": false,
+      "disagreement": false
+    },
+    {
+      "id": "O2",
+      "contract": "so",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "so",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "SO1",
+            "satisfied": false,
+            "detail": "bot gate detected (Cloudflare challenge): the site refused automation from this session \u2014 log in once via `python -m workbench.sessions login <profile>` and re-run with that profile",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "SO2",
+            "satisfied": false,
+            "detail": "bot gate detected (Cloudflare challenge): the site refused automation from this session \u2014 log in once via `python -m workbench.sessions login <profile>` and re-run with that profile",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-O2.snapshot.json"
+      },
+      "replay": {
+        "contract": "so",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "SO1",
+            "satisfied": false,
+            "detail": "bot gate detected (Cloudflare challenge): the site refused automation from this session \u2014 log in once via `python -m workbench.sessions login <profile>` and re-run with that profile",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "SO2",
+            "satisfied": false,
+            "detail": "bot gate detected (Cloudflare challenge): the site refused automation from this session \u2014 log in once via `python -m workbench.sessions login <profile>` and re-run with that profile",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v4/runs/20261204T174012Z/snapshots/cond-O2.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "O3",
+      "contract": "so",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "so",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "SO1",
+            "satisfied": false,
+            "detail": "no questions returned",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "SO2",
+            "satisfied": false,
+            "detail": "no question titles recorded",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-O3.snapshot.json"
+      },
+      "replay": {
+        "contract": "so",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "SO1",
+            "satisfied": false,
+            "detail": "no questions returned",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "SO2",
+            "satisfied": false,
+            "detail": "no question titles recorded",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v4/runs/20261204T174012Z/snapshots/cond-O3.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "O4",
+      "contract": "so",
+      "claim": "success",
+      "label": "unavailable",
+      "live": {
+        "contract": "so",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "no snapshot and no stage evidence",
+        "snapshot_ref": "runs/<ts>/cond-O4.snapshot.json"
+      },
+      "replay": {
+        "contract": "so",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "snapshot unreadable: [Errno 2] No such file or directory: '/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v4/runs/20261204T174012Z/missing.json'",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v4/runs/20261204T174012Z/missing.json"
+      },
+      "flagged": null,
+      "disagreement": false
+    }
+  ]
+}

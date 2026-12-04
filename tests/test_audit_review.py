@@ -25,8 +25,8 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 if str(PROJECT_DIR) not in sys.path:
     sys.path.insert(0, str(PROJECT_DIR))
 
-from benchmarks.audit import HumanVerdict, load_plan
-from tools.audit_review import ReviewSession, main
+from benchmarks.audit import HumanVerdict, load_plan  # noqa: E402
+from tools.audit_review import ReviewSession, main  # noqa: E402
 
 
 def _sha256(path: Path) -> str:

@@ -1,6 +1,6 @@
 /* Execution detail: what was expected, what happened, the proof. */
 import { api } from '../api.js';
-import { esc, fmtMs, fmtWhen, fmtInt, verdictPill, statusPill, driverLabel, scenarioLabel, sourcePill, originPill, workflowLabel, sessionLabel, banner, emptyState, hero, heroField, navySection } from '../format.js';
+import { esc, fmtMs, fmtWhen, fmtInt, verdictPill, statusPill, driverLabel, scenarioLabel, sourcePill, originPill, workflowLabel, sessionLabel, banner, emptyState, hero, heroField, navySection, sealBadge } from '../format.js';
 import { mountConvergence } from '/research/js/viz/convergence.js';
 
 const STAGES = ['Action', 'Execution', 'Observation', 'Verification', 'Evidence'];
@@ -39,8 +39,6 @@ function waypoints(r, stage, live) {
       + `<span class="wp-name">${name}</span><span class="wp-sub">${esc(subs[i])}</span></li>`;
   }).join('') + `</ol>`;
 }
-
-const SEAL_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 12.5l2.6 2.6L16 9.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 function waterfall(actions, totalMs) {
   if (!actions || !actions.length) {
@@ -276,8 +274,7 @@ export async function viewRun(el, id, badges) {
         + `<p class="caption">Live state, refreshing every second. Actions appear below as the observer records them.</p></div>` : '')
       + `<div class="panel wb-anchor" id="run-result"><h2>Result</h2>`
       + `<div class="kv">`
-      + `<div class="cell"><div class="k">Verdict</div><div class="v">${verdictPill(r.verdict)}`
-      + (r.verdict === 'verified-success' ? ` <span class="seal">${SEAL_SVG}sealed</span>` : '') + `</div></div>`
+      + `<div class="cell"><div class="k">Verdict</div><div class="v">${verdictPill(r.verdict)}${sealBadge(r.seal, live)}</div></div>`
       + `<div class="cell"><div class="k">Workflow</div><div class="v">${esc(workflowLabel(r.workflow_id))}</div></div>`
       + `<div class="cell"><div class="k">Driver</div><div class="v">${esc(driverLabel(r.driver))}</div></div>`
       + `<div class="cell"><div class="k">Session</div><div class="v">${esc(sessionLabel(r.session))}</div></div>`

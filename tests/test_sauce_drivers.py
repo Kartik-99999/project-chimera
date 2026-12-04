@@ -16,7 +16,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import Any, Dict
 
 from adapters import saucedemo as adapter
 from benchmarks.baseline_a import (
