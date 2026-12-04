@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `4567e08`.
+https://github.com/Kartik-99999/project-chimera, HEAD `4d912e9`.
 Draft PR: https://github.com/Kartik-99999/project-chimera/pull/1
 (opened for review; DO NOT merge without explicit authorization).
 at this writing (verify with `git ls-remote` / `gh run list` —
@@ -136,6 +136,11 @@ Commits (oldest first, all pushed and CI-covered):
   judge_contract now converts judge exceptions to ContractError.
   Sweep committed as tests/test_contracts_fuzz.py (21k combos,
   0.4 s); both tests fail pre-fix (stash-verified).
+- `104385b` HANDOVER refresh; README 917.
+- `4d912e9` API input hardening: 40-case probe found 3 request
+  killers (non-str workflow_id crashed submit; oversize bodies
+  reset connections). Typed submit guards + bounded body drain;
+  probe re-run BAD 0. PUT/PATCH stay stdlib 501 (accepted).
 
 ## Baselines (observed, not claimed)
 
