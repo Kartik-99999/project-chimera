@@ -330,16 +330,29 @@ def test_provenance_graph(page, server):
         timeout=15000)
     assert page.query_selector_all(".lineage-node.dimmed").__len__() > 0
     # Search dims non-matching nodes without removing records.
+    # Stamp the pre-search input: the hash updates before the router
+    # re-renders, and the old DOM already satisfies "dimmed +
+    # trial-0001" (the node table lists every node), so a content wait
+    # alone can pass on the stale page while #main then flips to
+    # Loading. The stamped input vanishes exactly when the router
+    # replaces #main's HTML — whether that already happened or lands
+    # during the wait — so the content wait below only ever sees the
+    # post-search render.
+    page.evaluate("document.querySelector('#l-q').dataset.stamp='old'")
     page.fill("#l-q", "trial-0001")
     page.press("#l-q", "Enter")
-    # Poll until the post-navigation render lands: a bare selector
-    # wait can match pre-navigation nodes while #main reloads.
     page.wait_for_function(
         "window.location.hash.includes('q=trial-0001')",
         timeout=15000)
     page.wait_for_function(
+        "!document.querySelector('#l-q[data-stamp=\"old\"]')",
+        timeout=15000)
+    page.wait_for_function(
         "document.querySelector('.lineage-node.dimmed') && "
-        "document.querySelector('#main').textContent.includes('trial-0001')",
+        "document.querySelector('#main').textContent.includes("
+        "'trial-0001') && "
+        "!document.querySelector('#main').textContent.includes("
+        "'Loading')",
         timeout=15000)
     assert "trial-0001" in (page.text_content("#main") or "")
 
