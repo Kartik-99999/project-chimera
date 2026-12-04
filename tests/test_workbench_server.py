@@ -434,6 +434,59 @@ def test_static_serves_root_not_cwd_and_denies_private_paths(server):
     assert call("GET", "/chimera-website/index.html")[0] == 404
 
 
+def _raw_get(base, path):
+    """GET with a byte-exact path (no client-side normalization)."""
+    import http.client
+
+    parsed = urllib.parse.urlparse(base)
+    conn = http.client.HTTPConnection(parsed.hostname, parsed.port,
+                                      timeout=10)
+    try:
+        conn.request("GET", path, headers={"Host": "127.0.0.1"})
+        res = conn.getresponse()
+        return res.status, res.read()
+    finally:
+        conn.close()
+
+
+def test_static_denies_encoded_traversal(server):
+    """Percent-encoded `..` must not escape the static allowlist."""
+    call, _ = server
+    root = Path(call.root)
+    (root / "docs").mkdir(exist_ok=True)
+    (root / "docs" / "ok.md").write_text("public", encoding="utf-8")
+    (root / "TOP-SECRET.txt").write_text("SECRET-BYTES", encoding="utf-8")
+    assert _raw_get(call.base, "/docs/ok.md")[0] == 200
+    for evil in (
+        "/docs/%2e%2e/TOP-SECRET.txt",
+        "/docs/%2E%2E/TOP-SECRET.txt",
+        "/docs/%2e%2e%2fTOP-SECRET.txt",
+        "/docs/..%2fTOP-SECRET.txt",
+        "/site/%2e%2e/%2e%2e/TOP-SECRET.txt",
+        "/docs/%252e%252e/TOP-SECRET.txt",
+        "/docs/..%c0%afTOP-SECRET.txt",
+    ):
+        status, body = _raw_get(call.base, evil)
+        assert status == 404, (evil, status, body[:60])
+        assert b"SECRET-BYTES" not in body
+
+
+def test_static_denies_symlink_escape(server):
+    """A symlink inside a public dir must not serve files outside root."""
+    call, _ = server
+    root = Path(call.root)
+    (root / "docs").mkdir(exist_ok=True)
+    outside = root.parent / "chimera-outside-secret.txt"
+    outside.write_text("OUTSIDE-BYTES", encoding="utf-8")
+    try:
+        (root / "docs" / "evil-link").symlink_to(outside)
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    status, body = _raw_get(call.base, "/docs/evil-link")
+    assert status == 404, (status, body[:60])
+    assert b"OUTSIDE-BYTES" not in body
+
+
 def test_static_disables_directory_listings(server):
     """Directories resolve index.html but never list their contents."""
     call, _ = server

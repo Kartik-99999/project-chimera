@@ -157,17 +157,58 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self._send(404, {"error": "unknown endpoint"})
         return None
 
-    @staticmethod
-    def _static_allowed(path: str) -> bool:
-        if path in _STATIC_EXACT or path.startswith(_STATIC_PREFIXES):
-            for segment in path.split("/"):
-                if segment.startswith("."):
-                    return False
-            lowered = path.lower()
-            if lowered.endswith((".db", ".db-wal", ".db-shm",
-                                 ".db-journal")):
+    def _static_allowed(self, path: str) -> bool:
+        """Authorize a static request against canonical filesystem paths.
+
+        The raw URL path is percent-decoded FIRST (exactly once, matching
+        ``SimpleHTTPRequestHandler.translate_path``), then checked against
+        the allowlist and resolved — symlinks included — against the
+        static directory. Authorizing the raw path while serving the
+        decoded path allowed ``/docs/%2e%2e/...`` to escape the allowlist.
+        """
+        try:
+            decoded = urllib.parse.unquote(path)
+        except Exception:  # noqa: BLE001 — fail closed on bad escapes
+            return False
+        if "\x00" in decoded:
+            return False
+        if decoded in _STATIC_EXACT:
+            kind: Optional[str] = "exact"
+        elif decoded.startswith(_STATIC_PREFIXES):
+            kind = "prefix"
+        else:
+            return False
+        segments = decoded.split("/")
+        for segment in segments:
+            if segment.startswith("."):
                 return False
-            return True
+        if ".." in segments:
+            return False
+        lowered = decoded.lower()
+        if lowered.endswith((".db", ".db-wal", ".db-shm", ".db-journal")):
+            return False
+        # Filesystem containment: the resolved target must stay inside the
+        # specific allowed directory (prefix) or be the exact allowed file.
+        try:
+            static_root = Path(self.directory).resolve()
+            candidate = (static_root / decoded.lstrip("/")).resolve()
+        except (OSError, ValueError):
+            return False
+        if kind == "exact":
+            if decoded == "/":
+                return candidate == static_root
+            target = (static_root / decoded.lstrip("/")).resolve()
+            return candidate == target
+        for prefix in _STATIC_PREFIXES:
+            if decoded.startswith(prefix):
+                allowed = (static_root / prefix.strip("/")).resolve()
+                if candidate == allowed:
+                    return True
+                try:
+                    candidate.relative_to(allowed)
+                except ValueError:
+                    continue
+                return True
         return False
 
     def do_POST(self) -> None:  # noqa: N802
