@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `521ad61`
+https://github.com/Kartik-99999/project-chimera, HEAD `9e77263`
 at this writing (verify with `git ls-remote` / `gh run list` —
 a newer CI/local commit may exist; see "Next steps").
 
@@ -76,6 +76,10 @@ Commits (oldest first, all pushed and CI-covered):
   `wait_submitted(len()+1)` raced the worker (caught via
   timestamped logging); absolute counts + worker-exit poll in
   test_sequences/test_campaigns. 25/25 stress green.
+- `880b8d0` HANDOVER refresh.
+- `9e77263` Reproducible CI constraints (`constraints-ci.txt`,
+  markers for 3.9) + MIT license metadata in pyproject; CI
+  installs via constraints; pip-audit scans installed env.
 
 ## Baselines (observed, not claimed)
 
@@ -110,8 +114,7 @@ newest run covering `7247491`.
 - Human audit (Phase H): 0/184 held-out decisions presumed
   unchanged — needs authorized reviewers; research stays
   provisional. Do NOT fabricate adjudications.
-- Test count is now 896 collected (+9: 2 cancellation, 7 seal);
-  README says 887 — refresh to 896 in the next docs touch.
+- Test count is 898 collected (README current).
 
 ## Specialists/agents used
 
