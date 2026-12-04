@@ -18,7 +18,6 @@ Run with::
     python -m unittest tests.test_faults -v
 """
 
-import re
 import unittest
 from pathlib import Path
 

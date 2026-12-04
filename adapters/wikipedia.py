@@ -273,7 +273,7 @@ def verify_wikipedia_lookup(snapshot: Dict[str, Any] | None,
     checks.append({
         "check_id": "WI1",
         "satisfied": bool(useful),
-        "detail": (f"search redirected straight to the article"
+        "detail": ("search redirected straight to the article"
                    if redirected else
                    f"search returned {len(results)} results; "
                    f"picked #{pick}: "

@@ -13,7 +13,6 @@ from __future__ import annotations
 import functools
 import http.server
 import json
-import threading
 import urllib.parse
 from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional
@@ -24,7 +23,6 @@ from workbench.import_history import default_run_files, import_paths
 from workbench.store import Store
 from workbench.workflows import (
     WorkflowValidationError,
-    get_workflow,
     list_workflows,
 )
 

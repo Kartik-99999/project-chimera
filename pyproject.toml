@@ -37,9 +37,11 @@ dependencies = [
 #     pip install -e ".[dev]"
 # These are NOT needed to import or use `chimera` at runtime.
 #
-# The range below is identical to the one in `requirements-dev.txt`.
+# The ranges below mirror `requirements-dev.txt`, including the
+# pytest>=9.0.3 floor on Python>=3.10 (PYSEC-2026-1845).
 dev = [
-    "pytest>=7.4,<9.0",
+    'pytest>=9.0.3; python_version >= "3.10"',
+    'pytest>=7.4,<9.0; python_version < "3.10"',
 ]
 
 # NOTE: no `license` key is declared. No license has been chosen for this
@@ -62,3 +64,12 @@ packages = ["chimera"]
 # directory pytest is invoked from.
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff]
+# Gated in CI (`ruff check`). Default rule set: pyflakes + a subset of
+# pycodestyle errors. `ruff format` is NOT gated: the tree predates it
+# and a whole-tree reformat would swamp real diffs.
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]

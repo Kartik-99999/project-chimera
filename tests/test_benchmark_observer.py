@@ -36,7 +36,6 @@ from benchmarks.observer import (
     episode_policy,
     evaluate_log,
     judge_log,
-    recording_browser_factory,
 )
 from benchmarks.results import EnvironmentInfo, EpisodeOutcome
 
@@ -762,7 +761,7 @@ class FactorySeamTests(unittest.TestCase):
     def test_instrumentation_does_not_change_the_outcome(self) -> None:
         from chimera.agent import create_project
 
-        plain_state = self._install_fake_playwright()
+        self._install_fake_playwright()
         plain = create_project(
             "Fake Project", url="file://fake",
             trace_dir=self.tmp / "plain")

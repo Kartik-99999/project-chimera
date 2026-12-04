@@ -5,7 +5,6 @@ guards, session labeling, and the sessions CLI. All profile paths
 are redirected to tmp dirs; nothing touches the real home.
 """
 
-import os
 import sqlite3
 import stat
 import time

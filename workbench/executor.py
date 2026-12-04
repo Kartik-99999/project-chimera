@@ -19,9 +19,7 @@ from __future__ import annotations
 import json
 import threading
 import time
-import traceback
-import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
@@ -1316,7 +1314,7 @@ def _run_spec(workflow_id: str, cleaned: Mapping[str, Any],
             "label": f"flipkart:{query}#{pick}",
             "expected": expected,
             "submitted": submitted,
-            "scenario_id": f"flipkart:add-to-cart",
+            "scenario_id": "flipkart:add-to-cart",
             "verify": "flipkart",
             "policy": _flipkart_policy(),
             "snapshot_page": flipkart_adapter.capture_end_snapshot,

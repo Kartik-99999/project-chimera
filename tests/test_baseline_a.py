@@ -12,7 +12,6 @@ performance (``docs/evaluation.md`` §1).
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys

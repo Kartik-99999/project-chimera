@@ -11,7 +11,6 @@ Run with::
 """
 
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -152,7 +151,7 @@ class TraceArtifactTests(unittest.TestCase):
         self.assertEqual(path.name, f"{self.rec.run_id}.json")
 
     def test_artifact_write_is_atomic_no_tmp_left(self) -> None:
-        path = self.rec.finish("succeeded")
+        self.rec.finish("succeeded")
         # No leftover .tmp file in the trace dir.
         leftovers = list(self.tmpdir.glob("*.tmp"))
         self.assertEqual(leftovers, [])

@@ -12,8 +12,6 @@ from pathlib import Path
 import pytest
 
 from tests.test_workbench_executor import (
-    FakeBrowser,
-    FakePage,
     _fake_baseline_factory,
     _fake_chimera_factory,
 )

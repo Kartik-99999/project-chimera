@@ -11,10 +11,7 @@ from pathlib import Path
 import pytest
 
 from tools.mini_review import (
-    AGREEMENTS,
-    ASSESSMENTS,
     DECISIONS_SCHEMA,
-    SUFFICIENCY,
     PacketError,
     build_bundle,
     build_packet,

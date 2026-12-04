@@ -296,7 +296,6 @@ class CampaignRunner:
     # -- worker -----------------------------------------------------------
 
     def _run_campaign(self, campaign_id: str) -> None:
-        import json
 
         try:
             campaign = self._store.get_campaign(campaign_id)
