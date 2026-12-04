@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `8091321`
+https://github.com/Kartik-99999/project-chimera, HEAD `9c93030`
 at this writing (verify with `git ls-remote` / `gh run list` —
 a newer CI/local commit may exist; see "Next steps").
 
@@ -100,6 +100,12 @@ Commits (oldest first, all pushed and CI-covered):
   raises, registry rebinding guard, studio-partial sign-off test,
   blocked telemetry for auth/stale refusals, live-property
   password redaction, TOCTOU docs, padded-name refusal.
+- `1b2e1ed` HANDOVER refresh.
+- `9c93030` pip-audit rescoped to our dependency closure on 3.9+3.11
+  (bare-env scan had failed on runner setuptools; auditing the
+  constraints file pulled in the scanner's own urllib3). 3.9 leg
+  waives only accepted PYSEC-2026-1845; both legs verified green
+  locally (3.9: 1 ignored).
 
 ## Baselines (observed, not claimed)
 
