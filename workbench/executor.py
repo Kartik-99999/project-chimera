@@ -712,74 +712,21 @@ class Executor:
         else:
             snap_path = None
             snapshot_ref = f"workbench:{exec_id}:snapshot"
-        if spec.get("verify") in ("sauce", "sauce-stress", "flipkart",
-                                  "wiki", "wikt", "pypi", "bbc",
-                                  "github", "crates", "weather",
-                                  "gsearch", "steam", "arxiv", "so",
-                                  "amazon"):
-            if spec.get("verify") == "sauce-stress":
-                judge = sauce_adapter.verify_stress_order
-                stages = sauce_adapter.stages_for_trace(trace_path)
-            elif spec.get("verify") == "flipkart":
-                judge = flipkart_adapter.verify_flipkart_cart
-                stages = flipkart_adapter.stages_for_trace(trace_path)
-            elif spec.get("verify") == "wiki":
-                judge = wiki_adapter.verify_wikipedia_lookup
-                stages = wiki_adapter.stages_for_trace(trace_path)
-            elif spec.get("verify") == "wikt":
-                judge = wikt_adapter.verify_wiktionary_lookup
-                stages = wikt_adapter.stages_for_trace(trace_path)
-            elif spec.get("verify") == "pypi":
-                judge = pypi_adapter.verify_pypi_lookup
-                stages = pypi_adapter.stages_for_trace(trace_path)
-            elif spec.get("verify") == "bbc":
-                judge = bbc_adapter.verify_bbc_headlines
-                stages = bbc_adapter.stages_for_trace(trace_path)
-            elif spec.get("verify") == "github":
-                judge = github_adapter.verify_github_profile
-                stages = github_adapter.stages_for_trace(trace_path)
-            elif spec.get("verify") == "crates":
-                judge = crates_adapter.verify_crates_lookup
-                stages = crates_adapter.stages_for_trace(trace_path)
-            elif spec.get("verify") == "weather":
-                judge = weather_adapter.verify_bbc_weather
-                stages = weather_adapter.stages_for_trace(trace_path)
-            elif spec.get("verify") == "gsearch":
-                judge = gsearch_adapter.verify_github_search
-                stages = gsearch_adapter.stages_for_trace(trace_path)
-            elif spec.get("verify") == "steam":
-                judge = steam_adapter.verify_steam_price
-                stages = steam_adapter.stages_for_trace(trace_path)
-            elif spec.get("verify") == "arxiv":
-                judge = arxiv_adapter.verify_arxiv_search
-                stages = arxiv_adapter.stages_for_trace(trace_path)
-            elif spec.get("verify") == "so":
-                judge = so_adapter.verify_so_search
-                stages = so_adapter.stages_for_trace(trace_path)
-            elif spec.get("verify") == "amazon":
-                judge = amazon_adapter.verify_amazon_price
-                stages = amazon_adapter.stages_for_trace(trace_path)
-            else:
-                judge = sauce_adapter.verify_sauce_order
-                stages = sauce_adapter.stages_for_trace(trace_path)
-            sauce = judge(
-                snapshot if isinstance(snapshot, dict) else None,
-                stages,
-                spec["expected"])
-            status, checks = sauce["status"], sauce["checks"]
-            all_satisfied = bool(checks) and all(
-                c.get("satisfied") is True for c in checks)
-        elif spec.get("verify") == "studio":
-            from workbench import studio as studio_module
+        from benchmarks import contracts as contracts_module
 
-            studio_verdict = studio_module.verify_studio_run(
+        contracts_module.default_registry()
+        entry = contracts_module.get_contract(spec.get("verify"))
+        if entry is not None:
+            result = contracts_module.judge_contract(
+                spec["verify"],
                 snapshot if isinstance(snapshot, dict) else None,
-                studio_module.steps_for_trace(trace_path),
-                spec["expected"])
-            status, checks = (studio_verdict["status"],
-                              studio_verdict["checks"])
-            all_satisfied = bool(checks) and all(
-                c.get("satisfied") is True for c in checks)
+                entry.load_stages(trace_path),
+                spec["expected"],
+                run_id=agent_run_id,
+                snapshot_ref=snapshot_ref)
+            status = result.status
+            checks = [c.to_dict() for c in result.checks]
+            all_satisfied = result.all_satisfied
         else:
             evidence = verify_postconditions(
                 snapshot=snapshot,
@@ -793,11 +740,14 @@ class Executor:
             all_satisfied = evidence.all_satisfied
         self._store.replace_verification(exec_id, checks)
 
-        if status == "verified" and all_satisfied:
+        if status == "verified" and all_satisfied is True:
             verdict = "verified-success"
-        elif status == "verified":
+        elif status == "verified" and all_satisfied is False:
             verdict = "verified-failure"
         else:
+            # Unavailable evidence — or an inconclusive aggregate
+            # (no check failed but some check is undecided) — fails
+            # closed: never a success, never a failure.
             verdict = "insufficient-evidence"
 
         # Actions: in-memory judged log first, sibling log file
