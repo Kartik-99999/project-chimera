@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `c620b97`.
+https://github.com/Kartik-99999/project-chimera, HEAD `e2ebfcc`.
 Draft PR: https://github.com/Kartik-99999/project-chimera/pull/1
 (opened for review; DO NOT merge without explicit authorization).
 at this writing (verify with `git ls-remote` / `gh run list` —
@@ -125,6 +125,11 @@ Commits (oldest first, all pushed and CI-covered):
   verified; fallback proven from a sourceless layout; byte-sync
   pinned by test. Source-checkout design documented (only
   `chimera` ships; full runs need the repo).
+- `b644cc3` HANDOVER refresh; README 914; draft PR #1 open.
+- `e2ebfcc` Adversarial static-server sweep (26 vectors, 0 leaks)
+  committed as edge-case regressions; 20/20 macOS+Linux.
+  Provider-neutral model config verified existing (env overrides);
+  live use still blocked on credentials.
 
 ## Baselines (observed, not claimed)
 
@@ -160,8 +165,8 @@ instances of the sequences resume self-deadlock on pre-fix commits
 - Human audit (Phase H): 0/184 held-out decisions presumed
   unchanged — needs authorized reviewers; research stays
   provisional. Do NOT fabricate adjudications.
-- Test counts: 914 pytest collected (+38 subtests), 93 node
-  (README current after this commit).
+- Test counts: 915 pytest collected (+38 subtests), 93 node
+  (README current).
 
 ## Specialists/agents used
 
