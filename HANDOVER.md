@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `0aebb12`.
+https://github.com/Kartik-99999/project-chimera, HEAD `2311e17`.
 Draft PR: https://github.com/Kartik-99999/project-chimera/pull/1
 (opened for review; DO NOT merge without explicit authorization).
 at this writing (verify with `git ls-remote` / `gh run list` —
@@ -165,13 +165,16 @@ Commits (oldest first, all pushed and CI-covered):
   granularity/counts/filter pins, profile='' reject, request
   timeout, seal-catch widen, strict-confirm + asset-name +
   violation-cap + recorder-lock). 185 touched tests green.
+- `9871970` HANDOVER refresh; README 934.
+- `2311e17` Docs: architecture scope note; report-aggregation
+  audit (warmup exclusion, all-or-nothing gating, Wilson refs
+  sound — no code change).
 
 ## Baselines (observed, not claimed)
 
 - Base `1ed94f5`: 847 pytest (838 + 9 browser) + 88 node, all green.
 - Test-count reconciliation: 788 (stale README) → 847 (SUBMISSION)
-  → 887 collected now (+40 mine: 2+4+1+1+17+12+3; +38 subtests).
-  README updated to 887 in a pending commit (see below).
+  → 934 collected (+87 branch tests; +38 subtests). README current.
 - Env: `.venv` (py3.9.6, playwright 1.60.0, pytest 8.4.2),
   /tmp 3.12 venv (pytest 9.2.0, 849 green at the time);
   Chromium 148 (ms-playwright). No `.env`, no `MODEL_API_KEY`:
