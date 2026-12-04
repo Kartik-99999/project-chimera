@@ -43,7 +43,7 @@ def main():
                  / len(flags) if flags else 1.0)
     recall = (sum(1 for c in should if c["flagged"] is True)
               / len(should))
-    s2 = next(c for c in decisive if c["id"] == "S2")
+    s2 = next((c for c in decisive if c["id"] == "S2"), None)
     h1 = precision == 1.0
     h2 = recall == 1.0
     print(f"\nprecision: {precision:.3f} "
@@ -51,10 +51,24 @@ def main():
           f"{len(flags)}); recall: {recall:.3f} "
           f"({sum(1 for c in should if c['flagged'] is True)}/"
           f"{len(should)})")
-    print(f"H1 precision: {'PASS' if h1 else 'FAIL'}; "
-          f"H2 recall: {'PASS' if h2 else 'FAIL'}; "
-          f"S2 disagreement: {'yes' if s2['disagreement'] else 'NO'}")
-    ok = ok and h1 and h2 and s2["disagreement"] is True
+    # Disagreement probe: v1's S2 (failure claim on success); legs
+    # without it assert every no-flag failure-claim instead.
+    if s2 is not None:
+        disag_ok = s2["disagreement"] is True
+        print(f"H1 precision: {'PASS' if h1 else 'FAIL'}; "
+              f"H2 recall: {'PASS' if h2 else 'FAIL'}; "
+              f"S2 disagreement: {'yes' if disag_ok else 'NO'}")
+    else:
+        probes = [c for c in decisive if c["claim"] != "success"
+                  and c["label"] == "no-flag"]
+        disag_ok = bool(probes) and all(
+            c["disagreement"] is True for c in probes)
+        print(f"H1 precision: {'PASS' if h1 else 'FAIL'}; "
+              f"H2 recall: {'PASS' if h2 else 'FAIL'}; "
+              f"disagreement probes: "
+              f"{sum(1 for c in probes if c['disagreement'] is True)}/"
+              f"{len(probes)}")
+    ok = ok and h1 and h2 and disag_ok
 
     h3 = True
     for c in conds:

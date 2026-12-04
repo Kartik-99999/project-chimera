@@ -42,13 +42,20 @@ def _flagged(status, aggregate, claim):
     return aggregate is False
 
 
-def main():
-    manifest = json.loads((HERE / "manifest.json").read_text(
+def main(exp_dir=None):
+    """Run the experiment in ``exp_dir`` (default: this directory).
+
+    Later legs (v2+) reuse this runner by importing it and passing
+    their own directory; v1's manifest, fixtures, and recorded runs
+    are untouched by that sharing.
+    """
+    here = Path(exp_dir) if exp_dir else HERE
+    manifest = json.loads((here / "manifest.json").read_text(
         encoding="utf-8"))
     contracts_module.default_registry()
-    manifest_sha = _sha256(HERE / "manifest.json")
+    manifest_sha = _sha256(here / "manifest.json")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    out_dir = HERE / "runs" / stamp
+    out_dir = here / "runs" / stamp
     snaps = out_dir / "snapshots"
     snaps.mkdir(parents=True, exist_ok=True)
 
