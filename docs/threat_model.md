@@ -339,15 +339,22 @@ ambiguous label.*
 *An artifact is altered after the fact, or an untrusted party writes into
 the trace directory.*
 
-- **Current mitigation:** none. Traces are plain JSON with no signature, no
-  hash chain, and no integrity metadata. The trace directory is writable by
-  anyone with the developer's permissions.
-- **Enforcement point:** none.
-- **Residual risk:** **Medium** for forensic use. Today the trace is a
-  debugging aid, not an audit record. If the trace is ever used to assert
-  that a run was correct, it needs integrity protection and an
-  append-only store. The atomic write (temp file + `replace()`) protects
-  against *partial* reads, not against *modification*.
+- **Current mitigation:** tamper-evident seals (`workbench/seal.py`).
+  Every finished workbench run hashes its trace, snapshot, actions, and
+  screenshot artifacts into a `.seal.json` sidecar; the execution API
+  re-verifies on read (`sealed` / `unsealed` / `broken`). Benchmark
+  review packets additionally bind artifact and manifest hashes
+  (`benchmarks/audit.py`).
+- **Enforcement point:** `Executor._finish` seals; `GET
+  /api/workbench/executions/<id>` reports live seal status.
+- **Residual risk:** **Medium** for forensic use. The seal is a plain
+  sha256 manifest, not a signature: anyone with write access to the
+  trace directory can rewrite artifacts and re-seal them, so it
+  detects accidental modification and corruption — not a malicious
+  writer with the developer's permissions. The atomic write (temp file
+  + `replace()`) protects against *partial* reads, not against
+  *modification*. True audit-grade use still needs signatures and an
+  append-only store.
 
 ### T-13 — Secrets in logs or reports
 

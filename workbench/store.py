@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS executions (
     snapshot_path TEXT,
     screenshot_path TEXT,
     actions_path TEXT,
+    seal_path TEXT,                 -- tamper-evident seal sidecar (nullable)
     progress_json TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_exec_source ON executions(source);
@@ -215,6 +216,13 @@ class Store:
                     "ALTER TABLE executions ADD COLUMN session TEXT "
                     "NOT NULL DEFAULT 'clean'")
                 columns.append("session")
+            # Idempotent migration: tamper-evident seal sidecar.
+            # Nullable: runs finished before this column existed stay
+            # NULL and verify as "unsealed", never as sealed.
+            if "seal_path" not in columns:
+                self._conn.execute(
+                    "ALTER TABLE executions ADD COLUMN seal_path TEXT")
+                columns.append("seal_path")
             self._conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_exec_campaign "
                 "ON executions(campaign_id)")
@@ -281,7 +289,7 @@ class Store:
             "completed_at", "status", "verdict", "duration_ms", "error",
             "error_type", "failure_category", "retries", "actions_count",
             "trace_path", "snapshot_path", "screenshot_path",
-            "actions_path", "progress_json", "project_name",
+            "actions_path", "seal_path", "progress_json", "project_name",
             "stage_timings_json",
         }
         updates = {k: v for k, v in fields.items() if k in allowed}

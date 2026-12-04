@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional
 
 from workbench import analytics
+from workbench import seal as seal_module
 from workbench.executor import Executor
 from workbench.import_history import default_run_files, import_paths
 from workbench.store import Store
@@ -271,6 +272,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._send(404, {"error": "unknown execution"})
             record["stages_available"] = self._has_stages(record)
             record["steps_available"] = self._has_steps(record)
+            record["seal"] = seal_module.verify_seal(
+                record.get("seal_path"), self.state.root)
             return self._send(200, {"execution": record})
         if len(parts) == 3 and parts[0] == "executions" \
                 and parts[2] == "artifact":

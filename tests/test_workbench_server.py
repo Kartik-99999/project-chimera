@@ -127,6 +127,8 @@ def test_start_poll_cancel_and_validation(server):
     assert record["verdict"] == "verified-success"
     assert len(record["actions"]) >= 3
     assert record["checks"][0]["check_id"] == "P1"
+    assert record["seal"]["status"] == "sealed"
+    assert record["seal"]["files"]["snapshot"] == {"ok": True}
     status, body = call(
         "POST", f"/api/workbench/executions/{body['id'] if False else record['id']}/cancel")
     assert body == {"cancelled": False}  # already finished

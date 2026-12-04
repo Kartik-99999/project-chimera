@@ -776,6 +776,21 @@ class Executor:
             status = "failed"
 
         shot = self._shots / _screenshot_name(exec_id)
+        screenshot_path = str(shot) if shot.is_file() else None
+        # Tamper-evident seal over every artifact written above. Sealing
+        # is best-effort: a seal failure must not fail the run, but an
+        # unsealed run must say so (seal_path NULL → "unsealed").
+        from workbench import seal as seal_module
+
+        try:
+            seal_path = seal_module.seal_artifacts(
+                {"trace": trace_path,
+                 "snapshot": str(snap_path) if snap_path else None,
+                 "actions": actions_path,
+                 "screenshot": screenshot_path},
+                seal_module.seal_path_for(self._traces, exec_id))
+        except OSError:
+            seal_path = None
         self._store.update_execution(exec_id, {
             "status": status,
             "verdict": verdict,
@@ -790,8 +805,9 @@ class Executor:
             "actions_count": len(actions) if actions else None,
             "trace_path": trace_path,
             "snapshot_path": str(snap_path) if snap_path else None,
-            "screenshot_path": str(shot) if shot.is_file() else None,
+            "screenshot_path": screenshot_path,
             "actions_path": actions_path,
+            "seal_path": seal_path,
             "progress_json": json.dumps({**progress, "phase": "done"}),
         })
 
