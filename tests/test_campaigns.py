@@ -269,6 +269,9 @@ def test_pause_waits_for_live_trial_then_resume_finishes(tmp_path):
             fake.finish()
         done = _wait_status(store, campaign_id, ("completed",))
         assert done["finished_trials"] == 4
+        # Exactly one submission per trial: no duplicates from a
+        # worker overlap at resume.
+        assert [seq for _, seq in fake.submitted] == [1, 2, 3, 4]
     finally:
         store.close()
 

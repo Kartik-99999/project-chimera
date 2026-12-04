@@ -104,7 +104,8 @@ def _contained(target: Path, root_resolved: Path) -> Optional[Path]:
     try:
         resolved = target.resolve()
         resolved.relative_to(root_resolved)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RuntimeError):
+        # RuntimeError: symlink loop. Never raises by contract.
         return None
     return resolved
 
@@ -117,7 +118,7 @@ def _same_path(left: Any, right: Any) -> bool:
         return False
     try:
         return Path(left).resolve() == Path(right).resolve()
-    except OSError:
+    except (OSError, RuntimeError):
         return False
 
 
@@ -142,7 +143,7 @@ def verify_seal(seal_path: Any, root: Any,
         seal_resolved = Path(seal_path).resolve()
         seal_resolved.relative_to(root_resolved)
         doc = json.loads(seal_resolved.read_text(encoding="utf-8"))
-    except (OSError, ValueError, TypeError) as exc:
+    except (OSError, ValueError, TypeError, RuntimeError) as exc:
         return {"status": "broken",
                 "reason": f"seal unreadable or outside state root: {exc}",
                 "files": {}}

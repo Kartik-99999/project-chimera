@@ -279,6 +279,11 @@ class Executor:
         if profile is not None and not isinstance(profile, str):
             raise WorkflowValidationError(
                 "profile must be a string")
+        if profile == "":
+            raise WorkflowValidationError(
+                "profile must be a non-empty string: an empty "
+                "profile name is refused rather than silently "
+                "downgrading to a clean session")
         if workflow_id.startswith("studio:"):
             if profile:
                 raise WorkflowValidationError(
@@ -810,7 +815,7 @@ class Executor:
                  # seals as absent (a later plant breaks the seal).
                  "screenshot": str(shot)},
                 seal_module.seal_path_for(self._traces, exec_id))
-        except OSError:
+        except Exception:  # noqa: BLE001 — sealing never fails a run
             seal_path = None
         self._store.update_execution(exec_id, {
             "status": status,

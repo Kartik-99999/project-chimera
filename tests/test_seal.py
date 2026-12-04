@@ -4,6 +4,8 @@ import json
 import time
 from pathlib import Path
 
+import pytest
+
 from tests.test_workbench_executor import (
     _fake_baseline_factory,
     _fake_chimera_factory,
@@ -70,6 +72,17 @@ def test_verify_never_raises_on_bad_input(tmp_path):
     assert seal_module.verify_seal(sealed, None)["status"] == "broken"
     assert seal_module.verify_seal(sealed, tmp_path,
                                    expected="nope")["status"] == "broken"
+
+
+def test_symlink_loop_never_raises(tmp_path):
+    """Loops report broken (resolve() raises RuntimeError)."""
+    loop = tmp_path / "loop"
+    try:
+        loop.symlink_to(loop)
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    assert seal_module.verify_seal(str(loop), tmp_path)["status"] \
+        == "broken"
 
 
 def test_empty_seal_is_broken(tmp_path):

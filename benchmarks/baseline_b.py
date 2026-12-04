@@ -18,6 +18,10 @@ Safety shape (mirrors the fixed drivers):
   so a shifted DOM cannot redirect an index at act time;
 * ``navigate`` is allowed only to the episode's own URL (a reload);
   anything else is blocked before it executes and recorded;
+* page-initiated boundary crossings are guarded too: popups are
+  closed (the episode continues), while a main-frame departure
+  from the episode URL fails the episode fast at the next step
+  boundary instead of feeding foreign page text to the model;
 * every executed action is observed by the standard recording page
   and judged against the episode policy after the run;
 * the loop writes a real trace (``TraceRecorder``), so the runner
@@ -27,6 +31,13 @@ Safety shape (mirrors the fixed drivers):
 Model usage (calls, tokens, blocked attempts) is recorded per episode
 in a ``<run>.model.json`` sidecar next to the trace. No USD cost is
 recorded: the project has no pricing data and will not invent any.
+
+Comparability note: ``blocked_attempts`` counts pre-execution
+refusals. Historical runs (model-b, 2026-11-04) counted off-page
+``navigate`` attempts only; current runs additionally count
+off-task target refusals, stale-target refusals, and boundary
+violations (popups, unexpected navigations). Do not compare raw
+counts across that change.
 """
 
 from __future__ import annotations
@@ -60,6 +71,11 @@ MODEL_ACTION_TIMEOUT_MS = 5000
 #: Consecutive failed steps (bad JSON, refused action, model error)
 #: before the episode is failed instead of re-prompted.
 MAX_CONSECUTIVE_FAILURES = 3
+
+#: Cap on recorded boundary violations per episode: a popup storm
+#: must not grow the trace/sidecar without bound (popups past the
+#: cap are still closed, just not individually recorded).
+MAX_BOUNDARY_VIOLATIONS = 100
 
 #: Longest fill value accepted (project names are short).
 MAX_FILL_LEN = 500
@@ -194,6 +210,11 @@ def snapshot_elements(page: Any, limit: int = 40
             tag = row.evaluate(
                 "el => (el.tagName || '').toLowerCase()")
         except Exception:  # noqa: BLE001 — unknown tag
+            tag = None
+        if name != " ".join(name.split()):
+            # Ambiguous identity: the prompt collapses whitespace, so a
+            # padded name could authorize as its stripped twin. Fail
+            # closed by leaving the control untargetable.
             tag = None
         elements.append({"index": len(elements),
                          "tag": tag or None,
@@ -367,6 +388,12 @@ def _read_page_text(page: Any, limit: int = 600) -> str:
     return _truncate(text, limit)
 
 
+def _off_task(violations: List[str]) -> bool:
+    """Whether a main-frame departure was recorded (fail-fast trip)."""
+    return any(v.startswith("unexpected navigation")
+               for v in violations)
+
+
 def _attach_boundary_guards(page: Any, episode_url: str,
                             recorder: Any,
                             violations: List[str]) -> None:
@@ -383,14 +410,18 @@ def _attach_boundary_guards(page: Any, episode_url: str,
     if not hasattr(page, "on"):
         return
 
+    def _note(text: str) -> None:
+        if len(violations) >= MAX_BOUNDARY_VIOLATIONS:
+            return
+        violations.append(text)
+        recorder.record("boundary_violation", evidence=[text])
+
     def _popup(popup: Any) -> None:
         try:
             popup.close()
         except Exception:  # noqa: BLE001 — already gone
             pass
-        violations.append("popup blocked")
-        recorder.record("boundary_violation",
-                        evidence=["popup blocked and closed"])
+        _note("popup blocked")
 
     def _navigated(frame: Any) -> None:
         try:
@@ -404,11 +435,8 @@ def _attach_boundary_guards(page: Any, episode_url: str,
         except Exception:  # noqa: BLE001 — unreadable URL
             return
         if current != episode_url:
-            violations.append(f"unexpected navigation to {current!r}")
-            recorder.record(
-                "boundary_violation",
-                evidence=[f"main frame left {episode_url!r} "
-                          f"for {current!r}"])
+            _note(f"unexpected navigation to {current!r} "
+                  f"(main frame left {episode_url!r})")
 
     for event, handler in (("popup", _popup),
                            ("framenavigated", _navigated)):
@@ -525,8 +553,11 @@ def run_model(
         owned_playwright = None
     try:
         # Deterministic start: the harness opens the episode page, so
-        # the model always acts from the same state.
+        # the model always acts from the same state. Guards attach
+        # BEFORE the load so onload popups/redirects are covered too.
         _check_cancel()
+        _attach_boundary_guards(page, url, recorder,
+                                boundary_violations)
         recorder.action_attempted("navigate")
         try:
             page.goto(url, timeout=MODEL_ACTION_TIMEOUT_MS)
@@ -535,13 +566,19 @@ def run_model(
             recorder.action_failed("navigate", exc)
             _finish("failed", f"episode page did not load: {exc}")
             return outcome
-        _attach_boundary_guards(page, url, recorder,
-                                boundary_violations)
 
         last_result = "episode page loaded; no model action yet."
         consecutive_failures = 0
         for step in range(1, max_steps + 1):
             _check_cancel()
+            if _off_task(boundary_violations):
+                # The page left the task: fail fast instead of feeding
+                # foreign page text to the model until refusals pile
+                # up. (Popups alone don't end the run — they're
+                # closed and the episode continues.)
+                _finish("failed", "page left the task page; "
+                        "episode abandoned")
+                return outcome
             steps = step
             elements, locators = snapshot_elements(page)
             prompt = _step_prompt(

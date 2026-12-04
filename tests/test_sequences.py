@@ -282,6 +282,9 @@ def test_pause_waits_for_live_step_then_resume_finishes(tmp_path):
             fake.finish()
         done = _wait_status(store, sequence_id, ("completed",))
         assert done["finished_steps"] == 3
+        # Exactly one submission per step: no duplicates from a
+        # worker overlap at resume.
+        assert [seq for _, seq in fake.submitted] == [1, 2, 3]
     finally:
         store.close()
 

@@ -392,7 +392,9 @@ def replay_from_disk(
         snapshot_ref = "<unprintable>"
     try:
         raw_text = Path(snapshot_path).read_text(encoding="utf-8")
-    except (OSError, TypeError) as exc:
+    except (OSError, TypeError, ValueError) as exc:
+        # ValueError covers NUL paths and undecodable bytes
+        # (UnicodeDecodeError); every read failure is unavailable.
         return _unavailable(name, f"snapshot unreadable: {exc}",
                             snapshot_ref)
     try:

@@ -188,6 +188,13 @@ def test_replay_never_raises(tmp_path, registry):
     crashed = replay_from_disk("boom", snap, [], {})
     assert crashed.status == "unavailable"
     assert "judge bug" in crashed.unavailable_reason
+    # NUL paths and undecodable bytes are unavailable, not raised.
+    assert replay_from_disk("t", "a\x00b", [], {}).status \
+        == "unavailable"
+    binary = tmp_path / "binary.snapshot.json"
+    binary.write_bytes(b"\xff\xfe{\x00}\x00")
+    assert replay_from_disk("t", binary, [], {}).status \
+        == "unavailable"
 
 
 def test_register_rejects_rebinding(registry):

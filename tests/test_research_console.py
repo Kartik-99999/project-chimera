@@ -355,6 +355,28 @@ def test_provenance_graph(page, server):
         "'Loading')",
         timeout=15000)
     assert "trial-0001" in (page.text_content("#main") or "")
+    # Filter correctness on a fresh render (no selection dimming):
+    # matches stay lit, non-matches dim, records remain.
+    page.goto(f"{server}#/lineage?q=trial-0001",
+              wait_until="networkidle")
+    page.wait_for_selector(".lineage-node", timeout=15000)
+    page.wait_for_function(
+        "document.querySelector('.lineage-node.dimmed')",
+        timeout=15000)
+    counts = page.evaluate(
+        """() => {
+          const nodes = [...document.querySelectorAll('.lineage-node')];
+          const lit = nodes.filter((n) => !n.classList.contains('dimmed'));
+          return {
+            total: nodes.length,
+            dimmed: nodes.length - lit.length,
+            litWithMatch: lit.filter((n) => (n.textContent || '')
+              .toLowerCase().includes('trial-0001')).length,
+          };
+        }""")
+    assert counts["total"] > 15  # nothing removed
+    assert counts["dimmed"] > 0  # non-matches dimmed
+    assert counts["litWithMatch"] > 0  # a real match stays lit
 
 
 def test_motion_toggle_persists(page, server):

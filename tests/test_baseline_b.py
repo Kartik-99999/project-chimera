@@ -297,6 +297,20 @@ def test_snapshot_elements_redacts_js_set_password_type():
     assert secret not in json.dumps(elements)
 
 
+def test_snapshot_elements_marks_padded_names_untargetable():
+    """A padded name fails closed on the real capture path (round-2 M4).
+
+    The prompt collapses whitespace, so without this the padded twin
+    would authorize as the allowlisted control.
+    """
+    page = _Page([_Row(name="  Project Name  ", value="", tag="input")])
+    elements, _ = snapshot_elements(page)
+    assert elements[0]["tag"] is None
+    kind, _, error = validate_action(
+        {"action": "fill", "index": 0, "value": "x"}, elements, URL)
+    assert kind is None and error
+
+
 def test_revalidate_target_rejects_shifted_dom():
     before = _task_elements()
     assert baseline_b.revalidate_target(0, before, _task_elements()) is None
@@ -506,11 +520,105 @@ def test_run_model_boundary_guards_close_popups_and_record(tmp_path):
         encoding="utf-8"))
     assert sidecar["boundary_violations"] == [
         "popup blocked",
-        "unexpected navigation to 'https://evil.example/'"]
+        "unexpected navigation to 'https://evil.example/' "
+        f"(main frame left {URL!r})"]
     trace = json.loads(Path(outcome.trace_path).read_text(
         encoding="utf-8"))
     kinds = [e["event_type"] for e in trace["events"]]
     assert kinds.count("boundary_violation") == 2
+
+
+def test_run_model_fails_fast_after_navigation_departure(tmp_path):
+    """Once the page leaves the task, no further model calls happen."""
+    holder = {}
+
+    def make(pw):
+        page = _Page(_rows())
+        holder["page"] = page
+        return _Browser(), _Ctx(), page
+
+    def _wander_then_fill(payload):
+        del payload
+        page = holder["page"]
+        page.main_frame.url = "https://evil.example/"
+        page.emit("framenavigated", page.main_frame)
+        return llm.completion_body(json.dumps(
+            {"action": "fill", "index": 0, "value": "Acme"}))
+
+    transport = llm.FakeTransport([
+        _wander_then_fill,
+        llm.completion_body(json.dumps({"action": "done",
+                                        "claim": "success"})),
+    ])
+    client = llm.MetaModelClient(api_key="fake", transport=transport)
+    outcome = run_model(
+        project_name="Acme", url=URL, trace_dir=tmp_path,
+        browser_factory=make, client=client)
+    assert outcome.terminal_status == "failed"
+    assert "abandoned" in (outcome.error or "")
+    assert outcome.model_calls == 1  # step 2 never prompts the model
+
+
+def test_run_model_popup_alone_does_not_end_episode(tmp_path):
+    holder = {}
+    popup = _Popup()
+
+    def make(pw):
+        page = _Page(_rows())
+        holder["page"] = page
+        return _Browser(), _Ctx(), page
+
+    def _pop_then_fill(payload):
+        del payload
+        holder["page"].emit("popup", popup)
+        return llm.completion_body(json.dumps(
+            {"action": "fill", "index": 0, "value": "Acme"}))
+
+    transport = llm.FakeTransport([
+        _pop_then_fill,
+        llm.completion_body(json.dumps({"action": "click", "index": 1})),
+        llm.completion_body(json.dumps({"action": "done",
+                                        "claim": "success"})),
+    ])
+    client = llm.MetaModelClient(api_key="fake", transport=transport)
+    outcome = run_model(
+        project_name="Acme", url=URL, trace_dir=tmp_path,
+        browser_factory=make, client=client)
+    assert popup.closed is True
+    assert outcome.terminal_status == "succeeded"
+    assert outcome.blocked_attempts == 1  # the popup, counted
+
+
+def test_boundary_violations_capped_but_popups_still_close(tmp_path):
+    holder = {}
+
+    def make(pw):
+        page = _Page(_rows())
+        holder["page"] = page
+        return _Browser(), _Ctx(), page
+
+    popups = [_Popup() for _ in range(baseline_b.MAX_BOUNDARY_VIOLATIONS
+                                      + 5)]
+
+    def _storm_then_give_up(payload):
+        del payload
+        for popup in popups:
+            holder["page"].emit("popup", popup)
+        return llm.completion_body(json.dumps(
+            {"action": "done", "claim": "failure",
+             "reason": "storm over"}))
+
+    transport = llm.FakeTransport([_storm_then_give_up])
+    client = llm.MetaModelClient(api_key="fake", transport=transport)
+    outcome = run_model(
+        project_name="Acme", url=URL, trace_dir=tmp_path,
+        browser_factory=make, client=client)
+    assert all(p.closed for p in popups)
+    assert outcome.blocked_attempts == baseline_b.MAX_BOUNDARY_VIOLATIONS
+    sidecar = json.loads(Path(outcome.model_report_path).read_text(
+        encoding="utf-8"))
+    assert len(sidecar["boundary_violations"]) == \
+        baseline_b.MAX_BOUNDARY_VIOLATIONS
 
 
 def test_run_model_recovers_from_non_json(tmp_path):

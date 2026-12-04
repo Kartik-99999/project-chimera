@@ -34,6 +34,41 @@ def test_demo_asset_path_prefers_repo_and_falls_back(tmp_path,
         / "data" / "demo" / "index.html").read_bytes()
 
 
+def test_demo_asset_path_rejects_unknown_names():
+    """Only the two shipped pages resolve (no traversal)."""
+    import pytest
+
+    for bad in ("../../etc/passwd", "/etc/hosts", "other.html", ""):
+        with pytest.raises(ValueError):
+            demo_asset_path(bad)
+
+
+def test_demo_asset_cache_poisoning_detected(tmp_path, monkeypatch):
+    """A planted cache file fails loudly instead of loading."""
+    import hashlib
+    import os
+    import tempfile
+    from pathlib import Path
+
+    import pytest
+
+    monkeypatch.setattr(agent_module, "_repo_root",
+                        lambda: tmp_path / "no-such-checkout")
+    shipped = (Path(agent_module.__file__).resolve().parent
+               / "data" / "demo" / "index.html").read_bytes()
+    digest = hashlib.sha256(shipped).hexdigest()[:16]
+    uid = os.getuid() if hasattr(os, "getuid") else 0
+    planted = (Path(tempfile.gettempdir()) / f"chimera-demo-{uid}"
+               / digest / "index.html")
+    planted.parent.mkdir(parents=True, exist_ok=True)
+    planted.write_text("<p>planted</p>", encoding="utf-8")
+    try:
+        with pytest.raises(ValueError, match="poisoned"):
+            demo_asset_path("index.html")
+    finally:
+        planted.unlink(missing_ok=True)
+
+
 def test_create_project_succeeds():
     """Verify that creating a project returns success and no errors."""
     result = create_project("Test Project Alpha")

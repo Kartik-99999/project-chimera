@@ -170,6 +170,10 @@ def test_submit_profile_requires_confirmation(tmp_path, profiles_home):
                                match="confirm_profile=true"):
                 ex.submit("stackoverflow-search", "chimera",
                           {"query": "q"}, profile="me", **flag)
+        with pytest.raises(WorkflowValidationError, match="non-empty"):
+            ex.submit("stackoverflow-search", "chimera",
+                      {"query": "q"}, profile="",
+                      confirm_profile=True)
     finally:
         store.close()
 

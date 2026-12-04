@@ -108,6 +108,19 @@ def _filters(query: Mapping[str, list]) -> Dict[str, Any]:
 class Handler(http.server.SimpleHTTPRequestHandler):
     state: WorkbenchState  # set by serve()
 
+    #: Per-request socket bound (seconds). Every API/static response
+    #: is single-shot, so anything slower is a stuck or hostile
+    #: client; without this a lying Content-Length parks a handler
+    #: thread forever (ThreadingHTTPServer spawns unboundedly).
+    REQUEST_TIMEOUT = 30.0
+
+    def handle_one_request(self) -> None:  # noqa: N802 — stdlib naming
+        try:
+            self.connection.settimeout(self.REQUEST_TIMEOUT)
+        except OSError:  # noqa: BLE001 — race with a closing peer
+            pass
+        super().handle_one_request()
+
     def log_message(self, *args: Any) -> None:  # quieter than default
         pass
 
@@ -159,20 +172,33 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return None
 
     @staticmethod
-    def _resolved_denied(resolved: Path) -> bool:
-        """Deny dotfiles and database files by RESOLVED name.
+    def _resolved_denied(candidate: Path, static_root: Path) -> bool:
+        """Deny dotfiles, databases, and hardlinks by RESOLVED path.
 
-        The URL-level checks catch literal ``.env``/``x.db`` requests;
-        this catches symlinks laundering those names (``docs/x`` →
-        ``docs/y.db``). Applied uniformly to files and directories
-        (fail closed: no legitimate allowlist entry resolves to a
-        dot/``.db`` name).
+        Every component of the resolved path (relative to the static
+        root) is checked, so a symlink cannot launder a denied name
+        at any depth (``docs/x`` → ``docs/y.db``, or ``docs/link``
+        → ``docs/.secret/``). Multi-link regular files are refused
+        outright: a hardlink launders content with no name trace at
+        all, and no legitimate served asset is hardlinked.
         """
-        name = resolved.name.lower()
-        if name.startswith("."):
+        try:
+            rel = candidate.relative_to(static_root)
+        except ValueError:
             return True
-        return name.endswith((".db", ".db-wal", ".db-shm",
-                              ".db-journal"))
+        for part in rel.parts:
+            lowered = part.lower()
+            if part.startswith("."):
+                return True
+            if lowered.endswith((".db", ".db-wal", ".db-shm",
+                                 ".db-journal")):
+                return True
+        try:
+            if candidate.is_file() and candidate.stat().st_nlink > 1:
+                return True
+        except OSError:
+            return True
+        return False
 
     def _static_allowed(self, path: str) -> bool:
         """Authorize a static request against canonical filesystem paths.
@@ -211,7 +237,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return False
         # Filesystem containment: the resolved target must stay inside
         # the static root and, for prefix entries, inside the specific
-        # allowed directory. The resolved NAME is re-checked too, so a
+        # allowed directory. The resolved path is re-checked too, so a
         # planted symlink cannot launder a dotfile or database name.
         try:
             static_root = Path(self.directory).resolve()
@@ -219,10 +245,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             candidate.relative_to(static_root)
         except (OSError, ValueError):
             return False
-        if self._resolved_denied(candidate):
+        if self._resolved_denied(candidate, static_root):
             return False
         if kind == "exact":
-            return True
+            # Exact entries name one file: any symlink in the chain
+            # re-targets the entry, so refuse unless resolution is a
+            # no-op. (Prefix entries instead re-verify containment in
+            # the specific allowed directory below.)
+            lexical = static_root / decoded.lstrip("/")
+            return candidate == lexical
         for prefix in _STATIC_PREFIXES:
             if decoded.startswith(prefix):
                 allowed = (static_root / prefix.strip("/")).resolve()
