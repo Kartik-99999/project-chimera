@@ -52,6 +52,7 @@ jobs:
         run: >
           node --test research/js/*.test.mjs research/js/viz/*.test.mjs
           research/js/pages/*.render.test.mjs research/sigil/*.test.mjs
+          workbench/web/js/*.test.mjs
 
   lint:
     runs-on: ubuntu-latest

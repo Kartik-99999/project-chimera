@@ -64,6 +64,29 @@ export function statusPill(status) {
   return `<span class="pill ${cls}">${icon(ic)}${esc(label)}</span>`;
 }
 
+const SEAL_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 12.5l2.6 2.6L16 9.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+/* Tamper-evident seal badge, driven by the live seal status the API
+ * reports — never decorative. Live runs show nothing (no seal yet);
+ * runs without a seal say "unsealed" instead of borrowing trust. */
+export function sealBadge(seal, live) {
+  if (live) return '';
+  const status = seal && seal.status;
+  if (status === 'sealed') {
+    const files = (seal && seal.files) || {};
+    const names = Object.keys(files);
+    const ok = names.filter((k) => files[k] && files[k].ok).length;
+    const tip = names.length
+      ? names.map((k) => `${k}: ${files[k] && files[k].ok ? 'ok' : 'BAD'}`).join(', ')
+      : 'no files listed';
+    return ` <span class="seal" title="${esc(`artifacts verified — ${tip}`)}">${SEAL_SVG}sealed ${ok}/${names.length}</span>`;
+  }
+  if (status === 'broken') {
+    return ` <span class="pill bad" title="${esc((seal && seal.reason) || 'seal mismatch')}">${icon('st-fail')}seal broken</span>`;
+  }
+  return ` <span class="dim" title="no tamper-evident seal recorded (pre-seal run or benchmark history)">unsealed</span>`;
+}
+
 const DRIVERS = {
   'chimera': 'Chimera',
   'baseline-a': 'Baseline A',
