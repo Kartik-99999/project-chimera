@@ -167,6 +167,56 @@ def test_replay_from_disk_unavailable_paths(tmp_path, registry):
     assert replay_from_disk("t", arr, [], {}).status == "unavailable"
 
 
+def test_replay_never_raises(tmp_path, registry):
+    """Every replay failure mode is unavailable, never an exception."""
+    register_contract("t", _judge_ok, _stages)
+    snap = tmp_path / "run-1.snapshot.json"
+    snap.write_text('{"run_id": "run-1"}', encoding="utf-8")
+    assert replay_from_disk(
+        "nope", snap, [], {}).status == "unavailable"
+    assert replay_from_disk(
+        "t", None, [], {}).status == "unavailable"
+    assert replay_from_disk(
+        "t", snap, {"not": "a-list"}, {}).status == "unavailable"
+    assert replay_from_disk(
+        "t", snap, [], ["nope"]).status == "unavailable"
+
+    def _crashing(snapshot, stages, expected):
+        raise RuntimeError("judge bug")
+
+    register_contract("boom", _crashing, _stages)
+    crashed = replay_from_disk("boom", snap, [], {})
+    assert crashed.status == "unavailable"
+    assert "judge bug" in crashed.unavailable_reason
+
+
+def test_register_rejects_rebinding(registry):
+    def _other(snapshot, stages, expected):
+        return {"status": "verified", "checks": []}
+
+    register_contract("t", _judge_ok, _stages)
+    register_contract("t", _judge_ok, _stages)  # identical: no-op
+    with pytest.raises(ContractError):
+        register_contract("t", _other, _stages)
+
+
+def test_studio_partial_run_is_inconclusive_not_failure(registry):
+    """Sign-off (M4): a flow that stopped early is unverified work,
+    not a verified failure. The old inline aggregate labeled it
+    verified-failure; the contract aggregate says insufficient
+    evidence instead — explicitly, here."""
+    default_registry()
+    result = judge_contract(
+        "studio", {"run_id": "r"},
+        [{"order": 1, "satisfied": True, "detail": "ok"}],
+        {"steps": [{"order": 1, "type": "click", "label": "a"},
+                   {"order": 2, "type": "fill", "label": "b"}]},
+        run_id="r")
+    assert result.status == "verified"
+    assert [c.satisfied for c in result.checks] == [True, None]
+    assert result.all_satisfied is None
+
+
 def test_replay_from_disk_runs_the_live_code_path(tmp_path, registry):
     """Replay feeds the stored snapshot to the real judge fn."""
     seen = {}

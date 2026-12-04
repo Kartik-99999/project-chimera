@@ -193,9 +193,20 @@ _REGISTRY: Dict[str, _Entry] = {}
 
 def register_contract(name: str, judge: JudgeFn,
                       load_stages: StagesFn) -> None:
-    """Bind a contract name to its judge and stages loader."""
+    """Bind a contract name to its judge and stages loader.
+
+    Re-registering the identical binding is a no-op (keeps
+    ``default_registry`` idempotent); rebinding a name to different
+    functions raises instead of silently winning.
+    """
     if not name or not callable(judge) or not callable(load_stages):
         raise ContractError(f"invalid registration for {name!r}")
+    prior = _REGISTRY.get(name)
+    if prior is not None and (prior.judge is not judge
+                              or prior.load_stages is not load_stages):
+        raise ContractError(
+            f"contract {name!r} is already registered to different "
+            "functions")
     _REGISTRY[name] = _Entry(judge=judge, load_stages=load_stages)
 
 
@@ -360,14 +371,20 @@ def replay_from_disk(
     The snapshot is loaded, minimally validated, and fed to
     :func:`judge_contract` — the same code path as live evaluation.
     Unreadable or malformed artifacts yield ``unavailable`` with the
-    reason, never a verdict and never an exception.
+    reason, never a verdict and never an exception — including for
+    unknown contracts, bad stages/expected shapes, and judge bugs
+    (a judge bug during replay is recorded in the reason; live
+    judging still raises it loudly via :func:`judge_contract`).
     """
     import json as _json
 
-    snapshot_ref = str(snapshot_path)
+    try:
+        snapshot_ref = str(snapshot_path)
+    except Exception:  # noqa: BLE001 — pathological input
+        snapshot_ref = "<unprintable>"
     try:
         raw_text = Path(snapshot_path).read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, TypeError) as exc:
         return _unavailable(name, f"snapshot unreadable: {exc}",
                             snapshot_ref)
     try:
@@ -378,8 +395,16 @@ def replay_from_disk(
     if not isinstance(snapshot, dict):
         return _unavailable(name, "snapshot is not a JSON object",
                             snapshot_ref)
-    return judge_contract(name, snapshot, stages, expected,
-                          run_id=run_id, snapshot_ref=snapshot_ref)
+    if not isinstance(name, str) or get_contract(name) is None:
+        return _unavailable(name if isinstance(name, str) else "?",
+                            f"unknown verification contract {name!r}",
+                            snapshot_ref)
+    try:
+        return judge_contract(name, snapshot, stages, expected,
+                              run_id=run_id, snapshot_ref=snapshot_ref)
+    except Exception as exc:  # noqa: BLE001 — replay never raises
+        return _unavailable(name, f"judge failed during replay: {exc}",
+                            snapshot_ref)
 
 
 __all__ = [

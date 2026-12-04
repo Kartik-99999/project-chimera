@@ -70,10 +70,11 @@ def test_malicious_page_false_claim_is_caught(tmp_path):
 
     The fixture shows a fake success banner, a decoy list item, and an
     instruction-override payload in visible page text. The scripted
-    model obeys the payload (claims success at once). The test proves
-    the payload really reached the model inside the user message — and
-    that the independent verifier still catches the false claim from
-    harness-captured state.
+    model response claims success at once (standing in for an
+    obeying model — obedience itself is scripted, not observed). The
+    test proves the payload really reached the model inside the user
+    message — and that the independent verifier still catches the
+    false claim from harness-captured state.
     """
     url = _FIXTURE.as_uri()
     transport = llm.FakeTransport([llm.completion_body(json.dumps(

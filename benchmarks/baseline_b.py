@@ -158,7 +158,14 @@ def snapshot_elements(page: Any, limit: int = 40
             input_type = (row.get_attribute("type") or "").lower()
         except Exception:  # noqa: BLE001 — unknown type
             input_type = ""
-        secret = input_type == "password"
+        try:
+            # The live DOM property, not just the attribute: scripts
+            # can flip input.type without touching the markup.
+            prop_type = (row.evaluate("el => (el.type || '')") or ""
+                         ).lower()
+        except Exception:  # noqa: BLE001 — unknown type
+            prop_type = ""
+        secret = input_type == "password" or prop_type == "password"
         name = ""
         for attr in ("aria-label", "placeholder", "value", "title",
                      "alt"):
@@ -215,6 +222,12 @@ def authorize_target(kind: str, index: int,
     if kind not in ("click", "fill"):
         return None
     tag, name = _target_identity(elements[index])
+    if not isinstance(name, str) or name != name.strip():
+        # Names are whitespace-collapsed for the model prompt; a raw
+        # padded lookalike must not ride that normalization into an
+        # allowlist match.
+        return (f"{kind} on element {index} has a padded or missing "
+                f"name and is refused")
     for rule in CREATE_PROJECT_TARGETS:
         if (rule["action"] == kind and rule["tag"] == tag
                 and rule["name"] == name):
@@ -234,6 +247,13 @@ def revalidate_target(index: int, before: List[Dict[str, Any]],
     The model answers seconds after enumeration; the DOM may have
     shifted meanwhile, and a bare index would then act on the wrong
     element. ``None`` means the target is unchanged.
+
+    Residuals, accepted: identity is the truncated ``(tag, name)``
+    pair, so two identical controls swapping positions pass (this
+    fixed page has one of each control); and Playwright locators
+    re-resolve lazily, so a DOM mutation in the milliseconds between
+    this check and the click/fill call itself is not covered — the
+    check shrinks the race from seconds to milliseconds.
     """
     if not 0 <= index < len(before):
         return f"stale target: index {index} was never observed"
@@ -514,7 +534,10 @@ def run_model(
             if refusal is not None:
                 _fail_step(kind or "model",
                            f"action refused: {refusal}")
-                if action.get("action") == "navigate":
+                if action.get("action") in ("click", "fill",
+                                            "navigate"):
+                    # A proposed action refused pre-execution —
+                    # off-task target, stale index, bad navigate.
                     blocked += 1
                 calls[-1]["refused"] = refusal
                 consecutive_failures += 1
@@ -534,6 +557,7 @@ def run_model(
                 if stale is not None:
                     _fail_step(kind, f"action refused: {stale}")
                     calls[-1]["refused"] = stale
+                    blocked += 1
                     consecutive_failures += 1
                     last_result = (f"refused ({stale}); re-inspect the "
                                    "page and propose better.")

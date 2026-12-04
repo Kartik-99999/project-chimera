@@ -32,13 +32,15 @@ def _client(*actions):
 
 class _Row:
     def __init__(self, name="", value=None, fail=None, tag="input",
-                 input_type="text", value_attr=None):
+                 input_type="text", value_attr=None, prop_type=None):
         self._name = name
         self._value = value
         self._fail = fail
         self._tag = tag
         self._input_type = input_type
         self._value_attr = value_attr
+        self._prop_type = (input_type if prop_type is None
+                           else prop_type)
         self.filled = []
         self.clicked = 0
 
@@ -46,8 +48,10 @@ class _Row:
         return True
 
     def evaluate(self, script):
-        assert "tagName" in script
-        return self._tag
+        if "tagName" in script:
+            return self._tag
+        assert "el.type" in script
+        return self._prop_type
 
     def get_attribute(self, attr):
         if attr == "aria-label":
@@ -237,6 +241,11 @@ def test_validate_action_refuses_off_task_targets():
     kind, _, error = validate_action(
         {"action": "click", "index": 4}, elements, URL)
     assert kind is None and "outside the create-project" in error
+    # A padded lookalike must not ride prompt normalization in.
+    padded = [{"index": 0, "tag": "input", "name": "  Project Name  "}]
+    kind, _, error = validate_action(
+        {"action": "fill", "index": 0, "value": "x"}, padded, URL)
+    assert kind is None and "padded" in error
 
 
 def test_snapshot_elements_redacts_password_values():
@@ -252,6 +261,19 @@ def test_snapshot_elements_redacts_password_values():
     assert elements[0]["name"] == "Password"
     assert secret not in json.dumps(elements)
     assert elements[1]["value"] == ""  # plain fields unaffected
+
+
+def test_snapshot_elements_redacts_js_set_password_type():
+    """A script-flipped input.type is still a secret (live property)."""
+    secret = "hunter2-hunter2"
+    page = _Page([
+        _Row(name="Password", value=secret, tag="input",
+             input_type="text", value_attr=secret,
+             prop_type="password"),
+    ])
+    elements, _ = snapshot_elements(page)
+    assert elements[0]["value"] == baseline_b.REDACTED_VALUE
+    assert secret not in json.dumps(elements)
 
 
 def test_revalidate_target_rejects_shifted_dom():
@@ -333,6 +355,7 @@ def test_run_model_refuses_harness_controls(tmp_path):
                         trace_dir=tmp_path, browser_factory=factory,
                         client=client)
     assert outcome.terminal_status == "succeeded"
+    assert outcome.blocked_attempts == 2  # both denials counted
     assert rows[0].filled == []  # fault input untouched
     assert rows[2].clicked == 0  # Apply button untouched
     assert rows[4].filled == ["Acme"]
@@ -377,6 +400,7 @@ def test_run_model_rejects_stale_target(tmp_path):
                         trace_dir=tmp_path, browser_factory=make,
                         client=client, max_steps=1)
     assert outcome.terminal_status == "failed"
+    assert outcome.blocked_attempts == 1  # stale refusal counted
     assert rows[0].filled == []  # nothing executed on the wrong target
     sidecar = json.loads(Path(outcome.model_report_path).read_text(
         encoding="utf-8"))

@@ -209,6 +209,9 @@ class Executor:
         self._tokens: Dict[str, CancellationToken] = {}
         self._lock = threading.Lock()
         self._reap_orphaned_runs()
+        from benchmarks import contracts as contracts_module
+
+        contracts_module.default_registry()
 
     def _reap_orphaned_runs(self) -> int:
         """Fail runs left behind by a dead server.
@@ -720,7 +723,6 @@ class Executor:
             snapshot_ref = f"workbench:{exec_id}:snapshot"
         from benchmarks import contracts as contracts_module
 
-        contracts_module.default_registry()
         entry = contracts_module.get_contract(spec.get("verify"))
         if entry is not None:
             result = contracts_module.judge_contract(

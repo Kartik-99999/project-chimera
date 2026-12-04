@@ -457,7 +457,13 @@ def _raw_get(base, path):
 
 
 def test_static_denies_encoded_traversal(server):
-    """Percent-encoded `..` must not escape the static allowlist."""
+    """Percent-encoded `..` must not escape the static allowlist.
+
+    The first five cases pin the deny layer (JSON 404); the last two
+    pin defense in depth (double-encoding and overlong-UTF-8 404 on
+    the unresolvable literal filename either way). Every case asserts
+    no secret bytes leak.
+    """
     call, _ = server
     root = Path(call.root)
     (root / "docs").mkdir(exist_ok=True)
@@ -470,6 +476,12 @@ def test_static_denies_encoded_traversal(server):
         "/docs/%2e%2e%2fTOP-SECRET.txt",
         "/docs/..%2fTOP-SECRET.txt",
         "/site/%2e%2e/%2e%2e/TOP-SECRET.txt",
+    ):
+        status, body = _raw_get(call.base, evil)
+        assert status == 404, (evil, status, body[:60])
+        assert body.startswith(b'{"error"'), (evil, body[:60])
+        assert b"SECRET-BYTES" not in body
+    for evil in (
         "/docs/%252e%252e/TOP-SECRET.txt",
         "/docs/..%c0%afTOP-SECRET.txt",
     ):
