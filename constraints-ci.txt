@@ -1,0 +1,13 @@
+# Pinned CI/dev constraints: reproducible installs for the versions
+# actually verified green (full suite + audit clean, 2026-12-04).
+# Usage: pip install -c constraints-ci.txt -r requirements-dev.txt
+# Bump a pin only together with a green full-suite + pip-audit run,
+# and record the verification in the commit message.
+playwright==1.65.3; python_version >= "3.10"
+playwright==1.60.0; python_version < "3.10"
+pytest==9.2.0; python_version >= "3.10"
+# 3.9 cannot use pytest>=9 (needs >=3.10); 8.4.2 carries
+# PYSEC-2026-1845 (local /tmp issue only; see requirements-dev.txt).
+pytest==8.4.2; python_version < "3.10"
+ruff==0.8.6
+pip-audit==2.10.1

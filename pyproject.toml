@@ -9,9 +9,11 @@ description = "Algorithm-first, deterministic browser automation agent with exec
 readme = "README.md"
 requires-python = ">=3.9"
 keywords = ["browser-automation", "playwright", "deterministic", "tracing"]
+license = { text = "MIT" }
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
@@ -44,10 +46,6 @@ dev = [
     'pytest>=7.4,<9.0; python_version < "3.10"',
 ]
 
-# NOTE: no `license` key is declared. No license has been chosen for this
-# project yet, and inventing one here would be a claim the repository
-# does not support. Add it alongside a LICENSE file.
-#
 # NOTE: no `[project.scripts]` entry point. `chimera/agent.py` has a
 # `__main__` block but no importable `main()` function; adding a console
 # script would require changing application code.
