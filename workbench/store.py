@@ -634,6 +634,8 @@ class Store:
         where, params = self._where(filters or {})
         total = self._conn.execute(
             f"SELECT COUNT(*) FROM executions {where}", params).fetchone()[0]
+        if not isinstance(sort, str) or not sort:
+            raise ValueError(f"cannot sort by {sort!r}")
         column = sort.lstrip("+-")
         if column not in LIST_COLUMNS:
             raise ValueError(f"cannot sort by {column!r}")
@@ -697,6 +699,11 @@ class Store:
             values = [v for v in values if v is not None]
             if not values:
                 continue
+            for item in values:
+                if not isinstance(item, (str, int, float, bool)):
+                    raise ValueError(
+                        f"cannot filter by {key!r}: unsupported "
+                        f"value {item!r}")
             clauses.append(
                 f"{key} IN ({', '.join('?' for _ in values)})")
             params.extend(values)
