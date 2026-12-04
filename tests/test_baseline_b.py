@@ -383,6 +383,52 @@ def test_run_model_rejects_stale_target(tmp_path):
     assert "stale target" in sidecar["calls"][0]["refused"]
 
 
+def test_run_model_precancelled_token_cancels_without_model_calls(tmp_path):
+    from chimera.safety import CancellationToken
+
+    token = CancellationToken()
+    token.request("timeout")
+    client = _client({"action": "done", "claim": "success"})
+    factory = _factory(_rows())
+    outcome = run_model(project_name="Acme", url=URL,
+                        trace_dir=tmp_path, browser_factory=factory,
+                        client=client, token=token)
+    assert outcome.terminal_status == "cancelled"
+    assert outcome.model_calls == 0
+    assert "RunCancelledError" in (outcome.error or "")
+    assert outcome.trace_path is not None  # cancellation is traced
+    assert factory.holder["ctx"].closed
+    assert factory.holder["browser"].closed
+
+
+def test_run_model_midrun_cancel_stops_at_next_boundary(tmp_path):
+    from chimera.safety import CancellationToken
+
+    token = CancellationToken()
+
+    def _cancel_then_fill(payload):
+        del payload
+        token.request("timeout")
+        return llm.completion_body(json.dumps(
+            {"action": "fill", "index": 0, "value": "Acme"}))
+
+    transport = llm.FakeTransport([
+        _cancel_then_fill,
+        llm.completion_body(json.dumps({"action": "done",
+                                        "claim": "success"})),
+    ])
+    client = llm.MetaModelClient(api_key="fake", transport=transport)
+    rows = _rows()
+    outcome = run_model(
+        project_name="Acme", url=URL, trace_dir=tmp_path,
+        browser_factory=_factory(rows), client=client, token=token)
+    # Step 1 (already decided when cancellation arrived) executed;
+    # step 2 never started — no second model call.
+    assert outcome.terminal_status == "cancelled"
+    assert outcome.model_calls == 1
+    assert rows[0].filled == ["Acme"]
+
+
 def test_run_model_recovers_from_non_json(tmp_path):
     transport = llm.FakeTransport([
         llm.completion_body("I will now fill the form…"),
