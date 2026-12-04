@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `4162f94`.
+https://github.com/Kartik-99999/project-chimera, HEAD `301a5f7`.
 Draft PR: https://github.com/Kartik-99999/project-chimera/pull/1
 (opened for review; DO NOT merge without explicit authorization).
 at this writing (verify with `git ls-remote` / `gh run list` —
@@ -179,6 +179,10 @@ Commits (oldest first, all pushed and CI-covered):
 - `2110a6d` HANDOVER refresh; README 936.
 - `4162f94` Campaign/sequence spec fuzz committed (12 hostile
   shapes x both runners, all WorkflowValidationError, 0.02 s).
+- `8263d7e` HANDOVER refresh; README 938.
+- `301a5f7` contracts-accuracy-v4: gsearch+so legs, 9/9 H1–H4
+  PASS (combined 9 contracts / 41 conditions / 20+20 / replay
+  41/41). Search-task category now covered.
 
 ## Baselines (observed, not claimed)
 
@@ -213,7 +217,7 @@ instances of the sequences resume self-deadlock on pre-fix commits
 - Human audit (Phase H): 0/184 held-out decisions presumed
   unchanged — needs authorized reviewers; research stays
   provisional. Do NOT fabricate adjudications.
-- Test counts: 938 pytest collected (+38 subtests), 93 node
+- Test counts: 940 pytest collected (+38 subtests), 93 node
   (README current after this commit).
 
 ## Specialists/agents used
