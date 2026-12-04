@@ -10,4 +10,5 @@ pytest==9.2.0; python_version >= "3.10"
 # PYSEC-2026-1845 (local /tmp issue only; see requirements-dev.txt).
 pytest==8.4.2; python_version < "3.10"
 ruff==0.8.6
-pip-audit==2.10.1
+pip-audit==2.10.1; python_version >= "3.10"
+pip-audit==2.9.0; python_version < "3.10"
