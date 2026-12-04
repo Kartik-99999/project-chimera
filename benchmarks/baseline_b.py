@@ -74,6 +74,12 @@ _ENUMERATE_SELECTOR = (
     "button, input, select, textarea, a[href], [role='button']"
 )
 
+#: Placeholder sent to the model instead of a password field's value.
+#: The harness never reads the secret at all (no ``value`` attribute,
+#: no ``input_value`` call), so it cannot leak into prompts, traces,
+#: or the model sidecar.
+REDACTED_VALUE = "[redacted]"
+
 #: Workflow-scoped target allowlist for the create-project task.
 #: An index that merely exists is NOT enough: a click/fill must name
 #: one of these task-form controls. Harness equipment (fault inputs,
@@ -148,9 +154,16 @@ def snapshot_elements(page: Any, limit: int = 40
             visible = True
         if not visible:
             continue
+        try:
+            input_type = (row.get_attribute("type") or "").lower()
+        except Exception:  # noqa: BLE001 — unknown type
+            input_type = ""
+        secret = input_type == "password"
         name = ""
         for attr in ("aria-label", "placeholder", "value", "title",
                      "alt"):
+            if secret and attr == "value":
+                continue  # never read a secret into the model prompt
             try:
                 candidate = row.get_attribute(attr)
             except Exception:  # noqa: BLE001 — next attribute
@@ -163,10 +176,13 @@ def snapshot_elements(page: Any, limit: int = 40
                 name = row.text_content(timeout=1000) or ""
             except Exception:  # noqa: BLE001 — nameless control
                 name = ""
-        try:
-            value = row.input_value(timeout=500)
-        except Exception:  # noqa: BLE001 — not a readable field
-            value = None
+        if secret:
+            value = REDACTED_VALUE
+        else:
+            try:
+                value = row.input_value(timeout=500)
+            except Exception:  # noqa: BLE001 — not a readable field
+                value = None
         try:
             tag = row.evaluate(
                 "el => (el.tagName || '').toLowerCase()")

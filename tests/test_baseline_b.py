@@ -31,11 +31,14 @@ def _client(*actions):
 
 
 class _Row:
-    def __init__(self, name="", value=None, fail=None, tag="input"):
+    def __init__(self, name="", value=None, fail=None, tag="input",
+                 input_type="text", value_attr=None):
         self._name = name
         self._value = value
         self._fail = fail
         self._tag = tag
+        self._input_type = input_type
+        self._value_attr = value_attr
         self.filled = []
         self.clicked = 0
 
@@ -49,6 +52,10 @@ class _Row:
     def get_attribute(self, attr):
         if attr == "aria-label":
             return self._name or None
+        if attr == "type":
+            return self._input_type
+        if attr == "value":
+            return self._value_attr
         return None
 
     def text_content(self, timeout=None):
@@ -230,6 +237,21 @@ def test_validate_action_refuses_off_task_targets():
     kind, _, error = validate_action(
         {"action": "click", "index": 4}, elements, URL)
     assert kind is None and "outside the create-project" in error
+
+
+def test_snapshot_elements_redacts_password_values():
+    """Secrets never reach the model prompt — not even read."""
+    secret = "s3cret-pw-123"
+    page = _Page([
+        _Row(name="Password", value=secret, tag="input",
+             input_type="password", value_attr=secret),
+        _Row(name="Project Name", value="", tag="input"),
+    ])
+    elements, _ = snapshot_elements(page)
+    assert elements[0]["value"] == baseline_b.REDACTED_VALUE
+    assert elements[0]["name"] == "Password"
+    assert secret not in json.dumps(elements)
+    assert elements[1]["value"] == ""  # plain fields unaffected
 
 
 def test_revalidate_target_rejects_shifted_dom():
