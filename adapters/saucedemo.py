@@ -592,8 +592,9 @@ def verify_stress_order(snapshot: Optional[Dict[str, Any]],
             states.get("cart_after_remove", {}), list(remaining), "T5"))
 
     complete = states.get("complete", {})
-    done = complete.get("confirmation_visible") is True
     header = complete.get("confirmation_text")
+    done = (complete.get("confirmation_visible") is True
+            and header == COMPLETE_HEADER)
     if done:
         detail = f"order confirmed: {header!r}"
     else:

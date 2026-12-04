@@ -122,7 +122,7 @@ class VerificationResult:
         if not isinstance(contract, str) or not contract:
             raise ContractError("verification result needs a contract "
                                 "name")
-        if version != CONTRACT_VERSION:
+        if type(version) is not int or version != CONTRACT_VERSION:
             raise ContractError(
                 f"unsupported contract version {version!r} "
                 f"(this reader: {CONTRACT_VERSION})")
@@ -137,6 +137,12 @@ class VerificationResult:
         if not isinstance(raw_checks, list):
             raise ContractError("checks must be a list")
         checks = tuple(CheckResult.from_dict(c) for c in raw_checks)
+        if status == "verified" and all_satisfied != _aggregate(list(checks)):
+            raise ContractError(
+                "verified result aggregate does not match its checks")
+        if status == "unavailable" and all_satisfied is not None:
+            raise ContractError(
+                "unavailable result must have a null aggregate")
         reason = data.get("unavailable_reason", "")
         if not isinstance(reason, str):
             raise ContractError("unavailable_reason must be a string")

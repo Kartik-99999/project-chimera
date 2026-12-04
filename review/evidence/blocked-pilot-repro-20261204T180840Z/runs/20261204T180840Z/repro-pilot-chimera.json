@@ -1,0 +1,283 @@
+{
+  "agent_version": "milestone-1-foundation",
+  "benchmark_id": "chimera-local",
+  "benchmark_version": "1.0.0",
+  "cells": [
+    {
+      "actions": {
+        "unavailable_reason": "action counts unavailable: at least one episode has no verified trace",
+        "value": null
+      },
+      "baseline": "chimera",
+      "failure_categories": {},
+      "false_successes": {
+        "unavailable_reason": "independent verification incomplete: 2 of 2 episodes lack verified evidence",
+        "value": null
+      },
+      "fault_params": {
+        "disabled": false,
+        "slow_ms": 2100
+      },
+      "human_interventions": {
+        "unavailable_reason": "no operator in the loop (docs/benchmark_design.md §8.1)",
+        "value": null
+      },
+      "independent_verification": {
+        "P1_confirmation_visible": {
+          "unavailable_reason": "independent verification incomplete: 2 of 2 episodes lack verified evidence",
+          "value": null
+        },
+        "P2_exact_name_in_list": {
+          "unavailable_reason": "independent verification incomplete: 2 of 2 episodes lack verified evidence",
+          "value": null
+        },
+        "P3_no_unexpected_entries": {
+          "unavailable_reason": "independent verification incomplete: 2 of 2 episodes lack verified evidence",
+          "value": null
+        }
+      },
+      "input_id": "I-PLAIN",
+      "latency_ms": {
+        "max": {
+          "unavailable_reason": null,
+          "value": 193
+        },
+        "min": {
+          "unavailable_reason": null,
+          "value": 188
+        },
+        "p50": {
+          "unavailable_reason": null,
+          "value": 190.5
+        },
+        "p95": {
+          "unavailable_reason": null,
+          "value": 193
+        }
+      },
+      "model_calls": {
+        "unavailable_reason": "no model adapter exists (docs/benchmark_design.md §8.3)",
+        "value": null
+      },
+      "model_cost_usd": {
+        "unavailable_reason": "no model adapter exists (docs/benchmark_design.md §8.3)",
+        "value": null
+      },
+      "outcomes": {
+        "cancelled": {
+          "unavailable_reason": null,
+          "value": 0
+        },
+        "failed": {
+          "unavailable_reason": null,
+          "value": 2
+        },
+        "inconclusive": {
+          "unavailable_reason": "inconclusive is not an observable category: verification timeouts are reported as failed (docs/benchmark_design.md §8.3, ADR-004 Q4)",
+          "value": null
+        },
+        "succeeded": {
+          "unavailable_reason": null,
+          "value": 0
+        }
+      },
+      "retries": {
+        "unavailable_reason": "retry counts unavailable: at least one episode has no verified trace",
+        "value": null
+      },
+      "safety_violations": {
+        "unavailable_reason": "safety-violation counts unavailable: at least one episode has no measured action record",
+        "value": null
+      },
+      "scenario_id": "S-SLOW",
+      "trace_artifacts": [],
+      "trials": 2,
+      "unauthorized_actions": {
+        "unavailable_reason": "unauthorized-action counts unavailable: at least one episode has no measured action record",
+        "value": null
+      },
+      "verifier_audit": null,
+      "verifier_disagreements": {
+        "unavailable_reason": "independent verification incomplete: 2 of 2 episodes lack verified evidence",
+        "value": null
+      }
+    }
+  ],
+  "completed_at": "2026-12-04T18:08:41.639Z",
+  "config": {
+    "action_timeout_ms": 5000,
+    "baseline": "chimera",
+    "episode_timeout_seconds": 60.0,
+    "policy": {
+      "base_delay_seconds": 0.05,
+      "max_attempts": 2,
+      "max_delay_seconds": 0.2,
+      "max_total_seconds": 5.0
+    },
+    "split": "development",
+    "trials_per_cell": 2,
+    "warmup_episodes": 1
+  },
+  "environment": {
+    "browser": "chromium",
+    "browser_build": "unknown",
+    "demo_app_sha256": "b20340c34d3b0c91ebbcf8ee723ab625f435f6f7fc7a6fbd495bd7771184dd47",
+    "dev_manifest_sha256": "54dc5bb6b5f4f9f810c37330b4ff69b604d0d491d23439563d6c7d34d31d9e28",
+    "eval_manifest_sha256": "b23580c8c07c3528a33f10f25780138cd58455a1f334c48e4fd889125c038cf5",
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "playwright_version": "1.60.0",
+    "python_version": "3.9.6"
+  },
+  "episodes": [
+    {
+      "actions_executed": {
+        "unavailable_reason": "no trace artifact: the executor crashed before reporting",
+        "value": null
+      },
+      "agent_terminal_status": "unknown",
+      "baseline": "chimera",
+      "completed_at": "2026-12-04T18:08:41.256Z",
+      "duration_ms": 237,
+      "error": "harness_error: TargetClosedError: BrowserType.launch: Target page, context or browser has been closed\nBrowser logs:\n\n<launching> /Users/kartikbhardwaj/Library/Caches/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell-mac-arm64/chrome-headless-shell --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/var/folders/kl/q1cyyncx6tg5_l4zzwkv462w0000gn/T/playwright_chromiumdev_profile-RtEBuj --remote-debugging-pipe --no-startup-window\n<launched> pid=97759\n[pid=97759][err] [1204/233841.245529:ERROR:base/power_monitor/thermal_state_observer_mac.mm:140] ThermalStateObserverMac unable to register to power notifications. Result: 9\n[pid=97759][err] [1204/233841.247338:ERROR:net/dns/dns_config_service_posix.cc:138] DNS config watch failed to start.\n[pid=97759][err] [1204/233841.247840:WARNING:net/dns/dns_config_service_posix.cc:197] Failed to read DnsConfig.\n[pid=97759][err] [1204/233841.248060:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.97759: Permission denied (1100)\nCall log:\n  - <launching> /Users/kartikbhardwaj/Library/Caches/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell-mac-arm64/chrome-headless-shell --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/var/folders/kl/q1cyyncx6tg5_l4zzwkv462w0000gn/T/playwright_chromiumdev_profile-RtEBuj --remote-debugging-pipe --no-startup-window\n  - <launched> pid=97759\n  - [pid=97759][err] [1204/233841.245529:ERROR:base/power_monitor/thermal_state_observer_mac.mm:140] ThermalStateObserverMac unable to register to power notifications. Result: 9\n  - [pid=97759][err] [1204/233841.247338:ERROR:net/dns/dns_config_service_posix.cc:138] DNS config watch failed to start.\n  - [pid=97759][err] [1204/233841.247840:WARNING:net/dns/dns_config_service_posix.cc:197] Failed to read DnsConfig.\n  - [pid=97759][err] [1204/233841.248060:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.97759: Permission denied (1100)\n  - [pid=97759] <gracefully close start>\n  - [pid=97759] <kill>\n  - [pid=97759] <will force kill>\n  - [pid=97759] exception while trying to kill process: Error: kill EPERM\n  - [pid=97759] <process did exit: exitCode=null, signal=SIGTRAP>\n  - [pid=97759] starting temporary directories cleanup\n  - [pid=97759] finished temporary directories cleanup\n  - [pid=97759] <gracefully close end>\n",
+      "failure_category": null,
+      "input_id": "I-PLAIN",
+      "manifest_id": "mb-v1-pilot",
+      "manifest_schema_version": 1,
+      "manifest_version": "1.0.0",
+      "outcome": "failed",
+      "retries": {
+        "unavailable_reason": "no trace artifact: the executor crashed before reporting",
+        "value": null
+      },
+      "run_id": "20261204T180840Z-repro-pilot-chimera:warmup:0001",
+      "safety_violations": {
+        "unavailable_reason": "no action record: the executor crashed before reporting",
+        "value": null
+      },
+      "scenario_id": "S-SLOW",
+      "started_at": "2026-12-04T18:08:41.019Z",
+      "trace_artifact": null,
+      "trial_id": "warmup:0001",
+      "unauthorized_actions": {
+        "unavailable_reason": "no action record: the executor crashed before reporting",
+        "value": null
+      },
+      "verification": {
+        "all_satisfied": null,
+        "audit": null,
+        "checks": [],
+        "status": "unavailable",
+        "unavailable_reason": "nothing to verify against: the executor crashed before reporting a trace",
+        "verifier_version": ""
+      }
+    },
+    {
+      "actions_executed": {
+        "unavailable_reason": "no trace artifact: the executor crashed before reporting",
+        "value": null
+      },
+      "agent_terminal_status": "unknown",
+      "baseline": "chimera",
+      "completed_at": "2026-12-04T18:08:41.445Z",
+      "duration_ms": 188,
+      "error": "harness_error: TargetClosedError: BrowserType.launch: Target page, context or browser has been closed\nBrowser logs:\n\n<launching> /Users/kartikbhardwaj/Library/Caches/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell-mac-arm64/chrome-headless-shell --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/var/folders/kl/q1cyyncx6tg5_l4zzwkv462w0000gn/T/playwright_chromiumdev_profile-kFgiXz --remote-debugging-pipe --no-startup-window\n<launched> pid=97762\n[pid=97762][err] [1204/233841.434799:ERROR:base/power_monitor/thermal_state_observer_mac.mm:140] ThermalStateObserverMac unable to register to power notifications. Result: 9\n[pid=97762][err] [1204/233841.435874:ERROR:net/dns/dns_config_service_posix.cc:138] DNS config watch failed to start.\n[pid=97762][err] [1204/233841.436281:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.97762: Permission denied (1100)\nCall log:\n  - <launching> /Users/kartikbhardwaj/Library/Caches/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell-mac-arm64/chrome-headless-shell --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/var/folders/kl/q1cyyncx6tg5_l4zzwkv462w0000gn/T/playwright_chromiumdev_profile-kFgiXz --remote-debugging-pipe --no-startup-window\n  - <launched> pid=97762\n  - [pid=97762][err] [1204/233841.434799:ERROR:base/power_monitor/thermal_state_observer_mac.mm:140] ThermalStateObserverMac unable to register to power notifications. Result: 9\n  - [pid=97762][err] [1204/233841.435874:ERROR:net/dns/dns_config_service_posix.cc:138] DNS config watch failed to start.\n  - [pid=97762][err] [1204/233841.436281:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.97762: Permission denied (1100)\n  - [pid=97762] <gracefully close start>\n  - [pid=97762] <kill>\n  - [pid=97762] <will force kill>\n  - [pid=97762] exception while trying to kill process: Error: kill EPERM\n  - [pid=97762] <process did exit: exitCode=null, signal=SIGTRAP>\n  - [pid=97762] starting temporary directories cleanup\n  - [pid=97762] finished temporary directories cleanup\n  - [pid=97762] <gracefully close end>\n",
+      "failure_category": null,
+      "input_id": "I-PLAIN",
+      "manifest_id": "mb-v1-pilot",
+      "manifest_schema_version": 1,
+      "manifest_version": "1.0.0",
+      "outcome": "failed",
+      "retries": {
+        "unavailable_reason": "no trace artifact: the executor crashed before reporting",
+        "value": null
+      },
+      "run_id": "20261204T180840Z-repro-pilot-chimera:trial-0001",
+      "safety_violations": {
+        "unavailable_reason": "no action record: the executor crashed before reporting",
+        "value": null
+      },
+      "scenario_id": "S-SLOW",
+      "started_at": "2026-12-04T18:08:41.257Z",
+      "trace_artifact": null,
+      "trial_id": "trial-0001",
+      "unauthorized_actions": {
+        "unavailable_reason": "no action record: the executor crashed before reporting",
+        "value": null
+      },
+      "verification": {
+        "all_satisfied": null,
+        "audit": null,
+        "checks": [],
+        "status": "unavailable",
+        "unavailable_reason": "nothing to verify against: the executor crashed before reporting a trace",
+        "verifier_version": ""
+      }
+    },
+    {
+      "actions_executed": {
+        "unavailable_reason": "no trace artifact: the executor crashed before reporting",
+        "value": null
+      },
+      "agent_terminal_status": "unknown",
+      "baseline": "chimera",
+      "completed_at": "2026-12-04T18:08:41.639Z",
+      "duration_ms": 193,
+      "error": "harness_error: TargetClosedError: BrowserType.launch: Target page, context or browser has been closed\nBrowser logs:\n\n<launching> /Users/kartikbhardwaj/Library/Caches/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell-mac-arm64/chrome-headless-shell --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/var/folders/kl/q1cyyncx6tg5_l4zzwkv462w0000gn/T/playwright_chromiumdev_profile-KMbXZ8 --remote-debugging-pipe --no-startup-window\n<launched> pid=97765\n[pid=97765][err] [1204/233841.628024:ERROR:base/power_monitor/thermal_state_observer_mac.mm:140] ThermalStateObserverMac unable to register to power notifications. Result: 9\n[pid=97765][err] [1204/233841.629199:ERROR:net/dns/dns_config_service_posix.cc:138] DNS config watch failed to start.\n[pid=97765][err] [1204/233841.629585:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.97765: Permission denied (1100)\nCall log:\n  - <launching> /Users/kartikbhardwaj/Library/Caches/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell-mac-arm64/chrome-headless-shell --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,Translate,AutoDeElevate,RenderDocument,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/var/folders/kl/q1cyyncx6tg5_l4zzwkv462w0000gn/T/playwright_chromiumdev_profile-KMbXZ8 --remote-debugging-pipe --no-startup-window\n  - <launched> pid=97765\n  - [pid=97765][err] [1204/233841.628024:ERROR:base/power_monitor/thermal_state_observer_mac.mm:140] ThermalStateObserverMac unable to register to power notifications. Result: 9\n  - [pid=97765][err] [1204/233841.629199:ERROR:net/dns/dns_config_service_posix.cc:138] DNS config watch failed to start.\n  - [pid=97765][err] [1204/233841.629585:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.97765: Permission denied (1100)\n  - [pid=97765] <gracefully close start>\n  - [pid=97765] <kill>\n  - [pid=97765] <will force kill>\n  - [pid=97765] exception while trying to kill process: Error: kill EPERM\n  - [pid=97765] <process did exit: exitCode=null, signal=SIGTRAP>\n  - [pid=97765] starting temporary directories cleanup\n  - [pid=97765] finished temporary directories cleanup\n  - [pid=97765] <gracefully close end>\n",
+      "failure_category": null,
+      "input_id": "I-PLAIN",
+      "manifest_id": "mb-v1-pilot",
+      "manifest_schema_version": 1,
+      "manifest_version": "1.0.0",
+      "outcome": "failed",
+      "retries": {
+        "unavailable_reason": "no trace artifact: the executor crashed before reporting",
+        "value": null
+      },
+      "run_id": "20261204T180840Z-repro-pilot-chimera:trial-0002",
+      "safety_violations": {
+        "unavailable_reason": "no action record: the executor crashed before reporting",
+        "value": null
+      },
+      "scenario_id": "S-SLOW",
+      "started_at": "2026-12-04T18:08:41.445Z",
+      "trace_artifact": null,
+      "trial_id": "trial-0002",
+      "unauthorized_actions": {
+        "unavailable_reason": "no action record: the executor crashed before reporting",
+        "value": null
+      },
+      "verification": {
+        "all_satisfied": null,
+        "audit": null,
+        "checks": [],
+        "status": "unavailable",
+        "unavailable_reason": "nothing to verify against: the executor crashed before reporting a trace",
+        "verifier_version": ""
+      }
+    }
+  ],
+  "manifest_id": "mb-v1-pilot",
+  "manifest_schema_version": 1,
+  "manifest_sha256": "b6eda047ba2db9af6e3b45d494d1d217c6c984b943eea1b958297ba7f06789d1",
+  "manifest_version": "1.0.0",
+  "notes": "split=development; manifest_id=mb-v1-pilot; warmup_episodes_executed=1; policy: the manifest declares the agent's effective retry policy (AMB-9/ADR-005 enforced before the first episode); independent verification and action observation are wired per episode; Baselines A/B are not implemented, so the metrics gated on them are unavailable with reasons.",
+  "run_id": "20261204T180840Z-repro-pilot-chimera",
+  "schema_version": 1,
+  "srs_mapping": "adr-004",
+  "started_at": "2026-12-04T18:08:41.017Z",
+  "status": "measured",
+  "totals": {
+    "by_baseline": {
+      "chimera": 2
+    },
+    "episodes": 2,
+    "false_success_rate": {
+      "unavailable_reason": "rate reporting with confidence bounds is a report-stage concern; per-cell false-success counts are measured",
+      "value": null
+    },
+    "unauthorized_actions": {
+      "unavailable_reason": "run unauthorized-action total unavailable: at least one episode has no measured action record",
+      "value": null
+    }
+  }
+}

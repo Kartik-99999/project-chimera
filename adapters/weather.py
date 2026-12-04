@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any, Dict, List
+from urllib.parse import urlsplit
 
 APPROVED_ORIGIN = "https://www.bbc.com"
 
@@ -182,9 +183,21 @@ def verify_bbc_weather(snapshot: Dict[str, Any] | None,
     found = states.get("forecast", {})
     heading = str(found.get("heading") or "")
     url = str(found.get("url") or "")
+    try:
+        parsed_url = urlsplit(url)
+        valid_origin = (parsed_url.scheme == "https"
+                        and parsed_url.hostname == "www.bbc.com"
+                        and parsed_url.port in (None, 443))
+    except ValueError:
+        parsed_url = None
+        valid_origin = False
+    weather_path = f"/weather/{entry[0]}" if entry else ""
+    valid_path = bool(
+        parsed_url and (parsed_url.path == weather_path
+                        or parsed_url.path.startswith(weather_path + "/")))
     served = bool(
         entry and heading.startswith(entry[1])
-        and f"/weather/{entry[0]}" in url.split("?")[0].split("#")[0])
+        and valid_origin and valid_path)
     checks.append({
         "check_id": "BW1",
         "satisfied": bool(served),

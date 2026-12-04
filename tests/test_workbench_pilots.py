@@ -167,6 +167,33 @@ def test_so_verify_failures():
         None, [], {"query": "x"})["status"] == "unavailable"
 
 
+def test_so_verify_rejects_results_for_another_query():
+    report = so.verify_so_search(
+        None, _so_stages(search={
+            "url": "https://stackoverflow.com/search?q=unrelated",
+            "gate": False, "count": 2,
+            "titles": ["Unrelated question"]}),
+        {"query": "requested topic"})
+    assert [c["satisfied"] for c in report["checks"]] == [False, False]
+
+
+def test_so_verify_rejects_matching_query_on_unapproved_url():
+    report = so.verify_so_search(
+        None, _so_stages(search={
+            "url": "https://attacker.example/search?q=requested+topic",
+            "gate": False, "count": 2, "titles": ["question"]}),
+        {"query": "requested topic"})
+    assert [c["satisfied"] for c in report["checks"]] == [False, False]
+
+
+def test_so_verify_marks_missing_search_url_unavailable():
+    report = so.verify_so_search(
+        None, _so_stages(search={
+            "gate": False, "count": 2, "titles": ["question"]}),
+        {"query": "requested topic"})
+    assert report == {"status": "unavailable", "checks": []}
+
+
 def test_so_verify_gate_diagnosed():
     report = so.verify_so_search(
         {"url": "x"}, _so_stages(

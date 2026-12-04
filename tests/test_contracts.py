@@ -154,6 +154,36 @@ def test_result_round_trips_and_rejects_versions():
         VerificationResult.from_dict({"contract": "t"})
 
 
+@pytest.mark.parametrize("mutate", [
+    lambda raw: raw.update(contract_version=True),
+    lambda raw: raw.update(all_satisfied=False),
+])
+def test_result_rejects_bool_version_and_inconsistent_aggregate(mutate):
+    result = VerificationResult(
+        contract="t", contract_version=CONTRACT_VERSION,
+        status="verified", all_satisfied=True,
+        checks=(CheckResult(check_id="K1", satisfied=True),))
+    raw = result.to_dict()
+    mutate(raw)
+    with pytest.raises(ContractError):
+        VerificationResult.from_dict(raw)
+
+
+def test_result_rejects_aggregate_that_ignores_a_failed_check():
+    with pytest.raises(ContractError):
+        VerificationResult.from_dict({
+            "contract": "t", "contract_version": CONTRACT_VERSION,
+            "status": "verified", "all_satisfied": True,
+            "checks": [{"check_id": "K1", "satisfied": False}],
+        })
+    with pytest.raises(ContractError):
+        VerificationResult.from_dict({
+            "contract": "t", "contract_version": CONTRACT_VERSION,
+            "status": "unavailable", "all_satisfied": True,
+            "checks": [],
+        })
+
+
 def test_replay_from_disk_unavailable_paths(tmp_path, registry):
     register_contract("t", _judge_ok, _stages)
     missing = replay_from_disk("t", tmp_path / "nope.json", [], {})

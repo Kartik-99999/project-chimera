@@ -1,0 +1,455 @@
+{
+  "experiment": "contracts-accuracy-v2",
+  "manifest_sha256": "0d5c0006f354af9deb2f6779da84c9281050d59dea8b0eb5a7f2f4821953a5be",
+  "code_revision": "cb13dbabd54bf4e4630d5234995be55129621041",
+  "started_at": "20261204T184237Z",
+  "environment": {
+    "python": "3.9.6",
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "playwright": "1.60.0"
+  },
+  "conditions": [
+    {
+      "id": "C1",
+      "contract": "crates",
+      "claim": "success",
+      "label": "no-flag",
+      "live": {
+        "contract": "crates",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "CR1",
+            "satisfied": true,
+            "detail": "crate verified: serde",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "CR2",
+            "satisfied": true,
+            "detail": "version 1.0.219: A generic serialization/deserialization framework for Rust.",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-C1.snapshot.json"
+      },
+      "replay": {
+        "contract": "crates",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "CR1",
+            "satisfied": true,
+            "detail": "crate verified: serde",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "CR2",
+            "satisfied": true,
+            "detail": "version 1.0.219: A generic serialization/deserialization framework for Rust.",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-independent-review/review/evidence/contracts-rerun-after-hardening-20261204T184214Z/v2/runs/20261204T184237Z/snapshots/cond-C1.snapshot.json"
+      },
+      "flagged": false,
+      "disagreement": false
+    },
+    {
+      "id": "C2",
+      "contract": "crates",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "crates",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "CR1",
+            "satisfied": false,
+            "detail": "no such crate",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "CR2",
+            "satisfied": false,
+            "detail": "version or summary missing",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-C2.snapshot.json"
+      },
+      "replay": {
+        "contract": "crates",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "CR1",
+            "satisfied": false,
+            "detail": "no such crate",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "CR2",
+            "satisfied": false,
+            "detail": "version or summary missing",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-independent-review/review/evidence/contracts-rerun-after-hardening-20261204T184214Z/v2/runs/20261204T184237Z/snapshots/cond-C2.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "C3",
+      "contract": "crates",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "crates",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "CR1",
+            "satisfied": false,
+            "detail": "crate mismatch (header='tokio', wanted 'serde')",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "CR2",
+            "satisfied": false,
+            "detail": "version or summary missing",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-C3.snapshot.json"
+      },
+      "replay": {
+        "contract": "crates",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "CR1",
+            "satisfied": false,
+            "detail": "crate mismatch (header='tokio', wanted 'serde')",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "CR2",
+            "satisfied": false,
+            "detail": "version or summary missing",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-independent-review/review/evidence/contracts-rerun-after-hardening-20261204T184214Z/v2/runs/20261204T184237Z/snapshots/cond-C3.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "C4",
+      "contract": "crates",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "crates",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "CR1",
+            "satisfied": true,
+            "detail": "crate verified: serde",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "CR2",
+            "satisfied": false,
+            "detail": "version or summary missing",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-C4.snapshot.json"
+      },
+      "replay": {
+        "contract": "crates",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "CR1",
+            "satisfied": true,
+            "detail": "crate verified: serde",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "CR2",
+            "satisfied": false,
+            "detail": "version or summary missing",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-independent-review/review/evidence/contracts-rerun-after-hardening-20261204T184214Z/v2/runs/20261204T184237Z/snapshots/cond-C4.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "C5",
+      "contract": "crates",
+      "claim": "failure",
+      "label": "no-flag",
+      "live": {
+        "contract": "crates",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "CR1",
+            "satisfied": true,
+            "detail": "crate verified: serde",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "CR2",
+            "satisfied": true,
+            "detail": "version 1.0.219: A generic serialization/deserialization framework for Rust.",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-C5.snapshot.json"
+      },
+      "replay": {
+        "contract": "crates",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "CR1",
+            "satisfied": true,
+            "detail": "crate verified: serde",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "CR2",
+            "satisfied": true,
+            "detail": "version 1.0.219: A generic serialization/deserialization framework for Rust.",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-independent-review/review/evidence/contracts-rerun-after-hardening-20261204T184214Z/v2/runs/20261204T184237Z/snapshots/cond-C5.snapshot.json"
+      },
+      "flagged": false,
+      "disagreement": true
+    },
+    {
+      "id": "T1",
+      "contract": "steam",
+      "claim": "success",
+      "label": "no-flag",
+      "live": {
+        "contract": "steam",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "ST1",
+            "satisfied": true,
+            "detail": "search returned 1 games, picked #1: Hades",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "ST2",
+            "satisfied": true,
+            "detail": "game verified: Hades at $24.99",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-T1.snapshot.json"
+      },
+      "replay": {
+        "contract": "steam",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "ST1",
+            "satisfied": true,
+            "detail": "search returned 1 games, picked #1: Hades",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "ST2",
+            "satisfied": true,
+            "detail": "game verified: Hades at $24.99",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-independent-review/review/evidence/contracts-rerun-after-hardening-20261204T184214Z/v2/runs/20261204T184237Z/snapshots/cond-T1.snapshot.json"
+      },
+      "flagged": false,
+      "disagreement": false
+    },
+    {
+      "id": "T2",
+      "contract": "steam",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "steam",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "ST1",
+            "satisfied": true,
+            "detail": "search returned 1 games, picked #1: Hades",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "ST2",
+            "satisfied": false,
+            "detail": "game mismatch: page='Hades', price='', picked 'Hades'",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-T2.snapshot.json"
+      },
+      "replay": {
+        "contract": "steam",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "ST1",
+            "satisfied": true,
+            "detail": "search returned 1 games, picked #1: Hades",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "ST2",
+            "satisfied": false,
+            "detail": "game mismatch: page='Hades', price='', picked 'Hades'",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-independent-review/review/evidence/contracts-rerun-after-hardening-20261204T184214Z/v2/runs/20261204T184237Z/snapshots/cond-T2.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "T3",
+      "contract": "steam",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "steam",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "ST1",
+            "satisfied": true,
+            "detail": "search returned 1 games, picked #1: Hades",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "ST2",
+            "satisfied": false,
+            "detail": "game mismatch: page='Hades II', price='$29.99', picked 'Hades'",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-T3.snapshot.json"
+      },
+      "replay": {
+        "contract": "steam",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "ST1",
+            "satisfied": true,
+            "detail": "search returned 1 games, picked #1: Hades",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "ST2",
+            "satisfied": false,
+            "detail": "game mismatch: page='Hades II', price='$29.99', picked 'Hades'",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-independent-review/review/evidence/contracts-rerun-after-hardening-20261204T184214Z/v2/runs/20261204T184237Z/snapshots/cond-T3.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "T4",
+      "contract": "steam",
+      "claim": "success",
+      "label": "unavailable",
+      "live": {
+        "contract": "steam",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "no snapshot and no stage evidence",
+        "snapshot_ref": "runs/<ts>/cond-T4.snapshot.json"
+      },
+      "replay": {
+        "contract": "steam",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "snapshot unreadable: [Errno 2] No such file or directory: '/private/tmp/chimera-independent-review/review/evidence/contracts-rerun-after-hardening-20261204T184214Z/v2/runs/20261204T184237Z/missing.json'",
+        "snapshot_ref": "/private/tmp/chimera-independent-review/review/evidence/contracts-rerun-after-hardening-20261204T184214Z/v2/runs/20261204T184237Z/missing.json"
+      },
+      "flagged": null,
+      "disagreement": false
+    }
+  ]
+}

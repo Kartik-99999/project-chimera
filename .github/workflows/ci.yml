@@ -88,11 +88,10 @@ jobs:
       matrix:
         include:
           # Both pinned resolutions are scanned (markers pick the
-          # per-interpreter pins). PYSEC-2026-1845 is waived below:
-          # it affects only the 3.9-only pytest 8.4.2 pin (pytest 9
-          # needs >=3.10) and is a local-/tmp-only issue — accepted
-          # residual, documented in requirements-dev.txt. Every other
-          # finding fails the gate.
+          # per-interpreter pins). PYSEC-2026-1845 affects only the
+          # 3.9-only pytest 8.4.2 pin (pytest 9 needs >=3.10) and is a
+          # local-/tmp-only issue — accepted residual, documented in
+          # requirements-dev.txt. The waiver is limited to Python 3.9.
           - os: ubuntu-24.04
             python-version: "3.9"
           - os: ubuntu-latest
@@ -108,14 +107,16 @@ jobs:
           python -m pip install -c constraints-ci.txt pip-audit
           python -m pip install -c constraints-ci.txt \
             -r requirements-dev.txt
-          # Audit our dependency closure (playwright/pytest +
-          # transitives, resolved per interpreter) - not the
-          # runner's preinstalled packages, and not the scanner's
-          # own closure (pip-audit/ruff stay out of the audited
-          # file). The waiver below covers only the accepted 3.9
-          # residual; every other finding fails the gate.
-          python -m pip_audit --requirement requirements-dev.txt \
-            --ignore-vuln PYSEC-2026-1845
+          # pip-audit resolves this requirements file in an isolated
+          # environment. Its included constraints file therefore pins
+          # the same Playwright/pytest closure as the test jobs, while
+          # keeping pip-audit and ruff outside the audited dependency set.
+          if [[ "${{ matrix.python-version }}" == "3.9" ]]; then
+            python -m pip_audit --requirement requirements-audit.txt \
+              --ignore-vuln PYSEC-2026-1845
+          else
+            python -m pip_audit --requirement requirements-audit.txt
+          fi
 
   gitleaks:
     runs-on: ubuntu-latest
