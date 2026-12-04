@@ -54,7 +54,16 @@ dev = [
 # Explicit package list. The repository is a flat layout and also contains
 # `tests/` (which has an `__init__.py`), so setuptools' automatic
 # discovery would fail with "multiple top-level packages discovered".
+# NOTE: only `chimera` ships. Full runs (workbench, benchmarks,
+# adapters) execute from a source checkout by design — see
+# `demo_asset_path` for the one asset the installed core needs.
 packages = ["chimera"]
+
+[tool.setuptools.package-data]
+# Byte-identical copies of demo_app/index.html + contact.html (pinned
+# by test_demo_assets_match_repo) so get_demo_url()/get_contact_url()
+# resolve without the source tree.
+chimera = ["data/demo/*.html"]
 
 [tool.pytest.ini_options]
 # Rootdir is now the project root, because this file is the pytest

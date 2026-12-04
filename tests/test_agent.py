@@ -1,8 +1,37 @@
 """Tests for the Chimera agent's browser automation."""
 
-from chimera.agent import (create_project, run_github_profile,
-                           run_github_search)
+import chimera.agent as agent_module
+from chimera.agent import (create_project, demo_asset_path,
+                           run_github_profile, run_github_search)
 from workbench.executor import _ShotOnClose
+
+
+def test_demo_assets_match_repo(tmp_path):
+    """Shipped demo copies are byte-identical to demo_app/ (no rot)."""
+    from pathlib import Path
+
+    repo = Path(agent_module.__file__).resolve().parent.parent
+    for name in ("index.html", "contact.html"):
+        shipped = (Path(agent_module.__file__).resolve().parent
+                   / "data" / "demo" / name)
+        assert shipped.read_bytes() == (repo / "demo_app" / name
+                                        ).read_bytes(), name
+
+
+def test_demo_asset_path_prefers_repo_and_falls_back(tmp_path,
+                                                     monkeypatch):
+    """Repo copy wins in source checkouts; installs unpack a cache."""
+    from pathlib import Path
+
+    assert demo_asset_path("index.html").name == "index.html"
+    assert "chimera-demo-" not in str(demo_asset_path("index.html"))
+    monkeypatch.setattr(agent_module, "_repo_root",
+                        lambda: tmp_path / "no-such-checkout")
+    cached = demo_asset_path("index.html")
+    assert "chimera-demo-" in str(cached)
+    assert cached.read_bytes() == (
+        Path(agent_module.__file__).resolve().parent
+        / "data" / "demo" / "index.html").read_bytes()
 
 
 def test_create_project_succeeds():

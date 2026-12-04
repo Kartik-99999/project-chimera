@@ -39,6 +39,38 @@ PROJECT_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 DEFAULT_TRACE_DIR = PROJECT_DATA_DIR / "traces"
 DEFAULT_SCREENSHOT_DIR = PROJECT_DATA_DIR / "screenshots"
 
+
+def _repo_root() -> Path:
+    """Repository root when running from source (indirect for tests)."""
+    return Path(__file__).resolve().parent.parent
+
+
+def demo_asset_path(name: str) -> Path:
+    """Resolve a ``demo_app`` page to a loadable file.
+
+    Prefers the source-tree copy (stable ``file://`` URLs for every
+    existing trace and test); falls back to the copy shipped inside
+    the installed ``chimera`` package (unpacked to a content-hashed
+    cache dir) when running without the source tree. The two copies
+    are pinned byte-identical by ``test_demo_assets_match_repo``.
+    """
+    repo = _repo_root() / "demo_app" / name
+    if repo.is_file():
+        return repo
+    import hashlib
+    import tempfile
+
+    from importlib import resources as _resources
+
+    data = (_resources.files("chimera") / "data" / "demo" / name
+            ).read_bytes()
+    digest = hashlib.sha256(data).hexdigest()[:16]
+    cached = Path(tempfile.gettempdir()) / f"chimera-demo-{digest}" / name
+    if not cached.is_file():
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        cached.write_bytes(data)
+    return cached
+
 # Conservative policy for a local demo app. Real runs will tighten this.
 DEFAULT_POLICY = RetryPolicy(
     max_attempts=2,
@@ -90,7 +122,7 @@ def _close_browser(context: Any, browser: Any, trace_dir: Any,
 
 def get_demo_url() -> str:
     """Return a file:// URL for the local demo app (no fault params)."""
-    return f"file://{DEMO_APP_PATH}"
+    return f"file://{demo_asset_path('index.html')}"
 
 
 def get_demo_url_with_faults(
@@ -483,7 +515,7 @@ def create_project_with_faults(
 
 def get_contact_url() -> str:
     """Return a file:// URL for the local contact-form page."""
-    return f"file://{CONTACT_APP_PATH}"
+    return f"file://{demo_asset_path('contact.html')}"
 
 
 def get_contact_url_with_faults(
