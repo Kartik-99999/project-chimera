@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `9c93030`
+https://github.com/Kartik-99999/project-chimera, HEAD `7a9f38e`
 at this writing (verify with `git ls-remote` / `gh run list` —
 a newer CI/local commit may exist; see "Next steps").
 
@@ -106,6 +106,12 @@ Commits (oldest first, all pushed and CI-covered):
   constraints file pulled in the scanner's own urllib3). 3.9 leg
   waives only accepted PYSEC-2026-1845; both legs verified green
   locally (3.9: 1 ignored).
+- `1d949ff` HANDOVER refresh.
+- `7a9f38e` Popup/navigation boundary guards for Baseline B
+  (auto-close popups, record main-frame departures in trace +
+  sidecar `boundary_violations`, counted in blocked_attempts).
+  Fake-event unit test + real-Chromium probe (window.open +
+  example.com) both green. 21 baseline_b tests.
 
 ## Baselines (observed, not claimed)
 
@@ -122,13 +128,14 @@ Commits (oldest first, all pushed and CI-covered):
 
 ## CI status
 
-`051efd1` run fully green (incl. hardened provenance test). Later
-runs queued; `d309362` 3.9 leg flaked once on
-`test_pause_waits_for_live_step_then_resume_finishes` ("step never
-submitted") — thread-timing flake in `test_sequences.py`, a file my
-diff does not touch (5/5 green locally); failed job re-run via
-`gh run rerun --failed`. Confirm the queue drains green, esp. the
-newest run covering `7247491`.
+GREEN: runs for `9c93030` and `1d949ff` completed success on every
+job (pytest 3.9/3.11/3.12, node incl. new workbench tests, ruff,
+packaging, both pip-audit legs, gitleaks). Earlier failures along
+the way were diagnosed, never waived: DejaVu-font overflow (fixed
+in CSS), setuptools-runner-cruft audit scope (rescoped), two
+instances of the sequences resume self-deadlock on pre-fix commits
+(root-caused and fixed in `521ad61`). Newest run covering
+`7a9f38e` was queued at handover time — confirm it lands green.
 
 ## Known risks / follow-ups
 
@@ -140,7 +147,7 @@ newest run covering `7247491`.
 - Human audit (Phase H): 0/184 held-out decisions presumed
   unchanged — needs authorized reviewers; research stays
   provisional. Do NOT fabricate adjudications.
-- Test counts: 898 pytest collected (+38 subtests), 93 node
+- Test counts: 910 pytest collected (+38 subtests), 93 node
   (README current).
 
 ## Specialists/agents used
