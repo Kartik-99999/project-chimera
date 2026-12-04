@@ -132,6 +132,12 @@ def test_start_poll_cancel_and_validation(server):
     status, body = call(
         "POST", f"/api/workbench/executions/{body['id'] if False else record['id']}/cancel")
     assert body == {"cancelled": False}  # already finished
+    # User-profile runs need explicit per-request confirmation.
+    status, body = call("POST", "/api/workbench/executions", {
+        "workflow_id": "stackoverflow-search", "driver": "chimera",
+        "params": {"query": "q"}, "profile": "me"})
+    assert status == 400
+    assert "confirm_profile=true" in body["error"]
     for bad in ({"workflow_id": "nope", "driver": "chimera", "params": {}},
                 {"workflow_id": "create-project", "driver": "hal",
                  "params": {"project_name": "x"}},
@@ -305,12 +311,13 @@ def test_profile_rejected_for_clean_only_workflow(server, tmp_path,
     status, body = call("POST", "/api/workbench/executions", {
         "workflow_id": "create-project", "driver": "chimera",
         "params": {"project_name": "Acme", "scenario": "normal"},
-        "profile": "me"})
+        "profile": "me", "confirm_profile": True})
     assert status == 400
     assert "user sessions" in body["error"]
     status, body = call("POST", "/api/workbench/executions", {
         "workflow_id": "stackoverflow-search", "driver": "chimera",
-        "params": {"query": "q"}, "profile": "ghost-profile-xyz"})
+        "params": {"query": "q"}, "profile": "ghost-profile-xyz",
+        "confirm_profile": True})
     assert status == 400
     assert "sessions login" in body["error"]
 

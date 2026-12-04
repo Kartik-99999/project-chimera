@@ -361,7 +361,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     body.get("workflow_id", ""),
                     body.get("driver", ""),
                     body.get("params", {}),
-                    profile=body.get("profile"))
+                    profile=body.get("profile"),
+                    confirm_profile=body.get("confirm_profile") is True)
             except WorkflowValidationError as exc:
                 return self._send(400, {"error": str(exc)})
             return self._send(201, {"id": exec_id})

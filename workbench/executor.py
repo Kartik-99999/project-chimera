@@ -257,8 +257,14 @@ class Executor:
              trial_seq: Optional[int] = None,
              trial_kind: Optional[str] = None,
              profile: Optional[str] = None,
+             confirm_profile: bool = False,
              sequence_id: Optional[str] = None,
              step_seq: Optional[int] = None) -> str:
+        if profile and not confirm_profile:
+            raise WorkflowValidationError(
+                "user-profile runs drive your logged-in browser and "
+                "need explicit per-request confirmation "
+                "(confirm_profile=true)")
         if workflow_id.startswith("studio:"):
             if profile:
                 raise WorkflowValidationError(

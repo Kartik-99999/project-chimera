@@ -149,10 +149,26 @@ def test_submit_profile_requires_existing_profile(tmp_path, profiles_home):
         ex = Executor(store, tmp_path / "wb")
         with pytest.raises(ProfileMissingError):
             ex.submit("stackoverflow-search", "chimera",
-                      {"query": "q"}, profile="ghost")
+                      {"query": "q"}, profile="ghost",
+                      confirm_profile=True)
         with pytest.raises(ProfileNameError):
             ex.submit("stackoverflow-search", "chimera",
-                      {"query": "q"}, profile="../evil")
+                      {"query": "q"}, profile="../evil",
+                      confirm_profile=True)
+    finally:
+        store.close()
+
+
+def test_submit_profile_requires_confirmation(tmp_path, profiles_home):
+    sessions_module.prepare_profile_dir("me")
+    store = Store(tmp_path / "w.db")
+    try:
+        ex = Executor(store, tmp_path / "wb")
+        for flag in ({}, {"confirm_profile": False}):
+            with pytest.raises(WorkflowValidationError,
+                               match="confirm_profile=true"):
+                ex.submit("stackoverflow-search", "chimera",
+                          {"query": "q"}, profile="me", **flag)
     finally:
         store.close()
 
@@ -164,7 +180,8 @@ def test_submit_profile_labels_run_and_uses_fake(tmp_path, profiles_home):
         ex = Executor(store, tmp_path / "wb",
                       chimera_factory=_fake_factory(FakeSoPage()))
         exec_id = ex.submit("stackoverflow-search", "chimera",
-                            {"query": "pytest"}, profile="me")
+                            {"query": "pytest"}, profile="me",
+                            confirm_profile=True)
         record = _wait_terminal(store, exec_id)
         assert record["session"] == "user:me"
         assert record["verdict"] == "verified-success"
