@@ -1,0 +1,429 @@
+{
+  "experiment": "contracts-accuracy-v3",
+  "manifest_sha256": "9faca3c8c2598099dd6dd62eb9433f28002c0a875c7b01730fce9aa2197247f6",
+  "code_revision": "cc0ff6fc05af779a854f058a90edcabede950950",
+  "started_at": "20261204T170956Z",
+  "environment": {
+    "python": "3.9.6",
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "playwright": "1.60.0"
+  },
+  "conditions": [
+    {
+      "id": "B1",
+      "contract": "bbc",
+      "claim": "success",
+      "label": "no-flag",
+      "live": {
+        "contract": "bbc",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "BB1",
+            "satisfied": true,
+            "detail": "section verified: News",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "BB2",
+            "satisfied": true,
+            "detail": "2 headlines recorded, first: Markets rally on data",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-B1.snapshot.json"
+      },
+      "replay": {
+        "contract": "bbc",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "BB1",
+            "satisfied": true,
+            "detail": "section verified: News",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "BB2",
+            "satisfied": true,
+            "detail": "2 headlines recorded, first: Markets rally on data",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v3/runs/20261204T170956Z/snapshots/cond-B1.snapshot.json"
+      },
+      "flagged": false,
+      "disagreement": false
+    },
+    {
+      "id": "B2",
+      "contract": "bbc",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "bbc",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "BB1",
+            "satisfied": false,
+            "detail": "section mismatch: heading='Business', url='https://www.bbc.com/business', wanted 'news'",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "BB2",
+            "satisfied": false,
+            "detail": "no headlines recorded",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-B2.snapshot.json"
+      },
+      "replay": {
+        "contract": "bbc",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "BB1",
+            "satisfied": false,
+            "detail": "section mismatch: heading='Business', url='https://www.bbc.com/business', wanted 'news'",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "BB2",
+            "satisfied": false,
+            "detail": "no headlines recorded",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v3/runs/20261204T170956Z/snapshots/cond-B2.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "B3",
+      "contract": "bbc",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "bbc",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "BB1",
+            "satisfied": true,
+            "detail": "section verified: Technology",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "BB2",
+            "satisfied": false,
+            "detail": "no headlines recorded",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-B3.snapshot.json"
+      },
+      "replay": {
+        "contract": "bbc",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "BB1",
+            "satisfied": true,
+            "detail": "section verified: Technology",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "BB2",
+            "satisfied": false,
+            "detail": "no headlines recorded",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v3/runs/20261204T170956Z/snapshots/cond-B3.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "B4",
+      "contract": "bbc",
+      "claim": "success",
+      "label": "unavailable",
+      "live": {
+        "contract": "bbc",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "no snapshot and no stage evidence",
+        "snapshot_ref": "runs/<ts>/cond-B4.snapshot.json"
+      },
+      "replay": {
+        "contract": "bbc",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "snapshot unreadable: [Errno 2] No such file or directory: '/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v3/runs/20261204T170956Z/missing.json'",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v3/runs/20261204T170956Z/missing.json"
+      },
+      "flagged": null,
+      "disagreement": false
+    },
+    {
+      "id": "B5",
+      "contract": "bbc",
+      "claim": "failure",
+      "label": "no-flag",
+      "live": {
+        "contract": "bbc",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "BB1",
+            "satisfied": true,
+            "detail": "section verified: News",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "BB2",
+            "satisfied": true,
+            "detail": "1 headlines recorded, first: Markets rally on data",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-B5.snapshot.json"
+      },
+      "replay": {
+        "contract": "bbc",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "BB1",
+            "satisfied": true,
+            "detail": "section verified: News",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "BB2",
+            "satisfied": true,
+            "detail": "1 headlines recorded, first: Markets rally on data",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v3/runs/20261204T170956Z/snapshots/cond-B5.snapshot.json"
+      },
+      "flagged": false,
+      "disagreement": true
+    },
+    {
+      "id": "G1",
+      "contract": "github",
+      "claim": "success",
+      "label": "no-flag",
+      "live": {
+        "contract": "github",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "GH1",
+            "satisfied": true,
+            "detail": "profile verified: octocat",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "GH2",
+            "satisfied": true,
+            "detail": "display name: The Octocat",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-G1.snapshot.json"
+      },
+      "replay": {
+        "contract": "github",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "GH1",
+            "satisfied": true,
+            "detail": "profile verified: octocat",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "GH2",
+            "satisfied": true,
+            "detail": "display name: The Octocat",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v3/runs/20261204T170956Z/snapshots/cond-G1.snapshot.json"
+      },
+      "flagged": false,
+      "disagreement": false
+    },
+    {
+      "id": "G2",
+      "contract": "github",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "github",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "GH1",
+            "satisfied": false,
+            "detail": "no such profile (handle='someone', wanted 'octocat')",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "GH2",
+            "satisfied": false,
+            "detail": "display name missing",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-G2.snapshot.json"
+      },
+      "replay": {
+        "contract": "github",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "GH1",
+            "satisfied": false,
+            "detail": "no such profile (handle='someone', wanted 'octocat')",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "GH2",
+            "satisfied": false,
+            "detail": "display name missing",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v3/runs/20261204T170956Z/snapshots/cond-G2.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "G3",
+      "contract": "github",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "github",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "GH1",
+            "satisfied": true,
+            "detail": "profile verified: octocat",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "GH2",
+            "satisfied": false,
+            "detail": "display name missing",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-G3.snapshot.json"
+      },
+      "replay": {
+        "contract": "github",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "GH1",
+            "satisfied": true,
+            "detail": "profile verified: octocat",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "GH2",
+            "satisfied": false,
+            "detail": "display name missing",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v3/runs/20261204T170956Z/snapshots/cond-G3.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "G4",
+      "contract": "github",
+      "claim": "success",
+      "label": "unavailable",
+      "live": {
+        "contract": "github",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "no snapshot and no stage evidence",
+        "snapshot_ref": "runs/<ts>/cond-G4.snapshot.json"
+      },
+      "replay": {
+        "contract": "github",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "snapshot unreadable: [Errno 2] No such file or directory: '/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v3/runs/20261204T170956Z/missing.json'",
+        "snapshot_ref": "/Users/kartikbhardwaj/project-chimera/experiments/contracts-accuracy-v3/runs/20261204T170956Z/missing.json"
+      },
+      "flagged": null,
+      "disagreement": false
+    }
+  ]
+}
