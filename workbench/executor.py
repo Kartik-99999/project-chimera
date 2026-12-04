@@ -793,7 +793,9 @@ class Executor:
                 {"trace": trace_path,
                  "snapshot": str(snap_path) if snap_path else None,
                  "actions": actions_path,
-                 "screenshot": screenshot_path},
+                 # Screenshot path is always known, so a missing shot
+                 # seals as absent (a later plant breaks the seal).
+                 "screenshot": str(shot)},
                 seal_module.seal_path_for(self._traces, exec_id))
         except OSError:
             seal_path = None

@@ -494,6 +494,44 @@ def test_static_denies_symlink_escape(server):
     assert b"OUTSIDE-BYTES" not in body
 
 
+def test_static_denies_symlink_laundered_db_names(server):
+    """A symlink cannot launder a denied .db/dotfile name (M2/M3)."""
+    call, _ = server
+    root = Path(call.root)
+    (root / "docs").mkdir(exist_ok=True)
+    (root / "docs" / "real.db").write_text("DB-BYTES", encoding="utf-8")
+    (root / "root.db").write_text("ROOTDB-BYTES", encoding="utf-8")
+    try:
+        (root / "docs" / "clean-link").symlink_to(root / "docs" / "real.db")
+        (root / "favicon.ico").symlink_to(root / "root.db")
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    for path, secret in (("/docs/clean-link", b"DB-BYTES"),
+                         ("/favicon.ico", b"ROOTDB-BYTES")):
+        status, body = _raw_get(call.base, path)
+        assert status == 404, (path, status, body[:60])
+        assert secret not in body
+
+
+def test_workbench_redirect_get_and_head(server):
+    call, _ = server
+    parsed = urllib.parse.urlparse(call.base)
+    import http.client
+
+    for method in ("GET", "HEAD"):
+        conn = http.client.HTTPConnection(parsed.hostname, parsed.port,
+                                          timeout=10)
+        try:
+            conn.request(method, "/workbench",
+                         headers={"Host": "127.0.0.1"})
+            res = conn.getresponse()
+            res.read()
+            assert res.status == 302, (method, res.status)
+            assert res.getheader("Location") == "/workbench/web/"
+        finally:
+            conn.close()
+
+
 def test_static_disables_directory_listings(server):
     """Directories resolve index.html but never list their contents."""
     call, _ = server

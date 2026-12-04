@@ -40,6 +40,62 @@ def test_seal_nothing_to_seal(tmp_path):
         {"trace": None}, tmp_path / "x.seal.json") is None
 
 
+def test_verify_binds_record_paths(tmp_path):
+    a, b = _files(tmp_path)
+    other = tmp_path / "other.json"
+    other.write_text('{"v": 3}', encoding="utf-8")
+    sealed = seal_module.seal_artifacts(
+        {"trace": str(a), "snapshot": str(b)},
+        tmp_path / "exec-1.seal.json")
+    good = {"trace": str(a), "snapshot": str(b)}
+    assert seal_module.verify_seal(sealed, tmp_path,
+                                   expected=good)["status"] == "sealed"
+    # Database pointer swap to a different real file: the seal's own
+    # bytes still verify, but the binding catches the swap.
+    swapped = {"trace": str(a), "snapshot": str(other)}
+    result = seal_module.verify_seal(sealed, tmp_path, expected=swapped)
+    assert result["status"] == "broken"
+    assert "differs from the record" in result["reason"]
+    # Kind-set mismatch is broken too.
+    result = seal_module.verify_seal(sealed, tmp_path,
+                                     expected={"trace": str(a)})
+    assert result["status"] == "broken"
+
+
+def test_verify_never_raises_on_bad_input(tmp_path):
+    a, _ = _files(tmp_path)
+    sealed = seal_module.seal_artifacts(
+        {"trace": str(a)}, tmp_path / "exec-1.seal.json")
+    assert seal_module.verify_seal(123, tmp_path)["status"] == "broken"
+    assert seal_module.verify_seal(sealed, None)["status"] == "broken"
+    assert seal_module.verify_seal(sealed, tmp_path,
+                                   expected="nope")["status"] == "broken"
+
+
+def test_empty_seal_is_broken(tmp_path):
+    empty = tmp_path / "empty.seal.json"
+    empty.write_text('{"seal_version": 1, "sealed_at": "t", "files": {}}',
+                     encoding="utf-8")
+    result = seal_module.verify_seal(str(empty), tmp_path)
+    assert result["status"] == "broken"
+    assert "no files" in result["reason"]
+
+
+def test_absent_artifact_rechecked(tmp_path):
+    a, _ = _files(tmp_path)
+    ghost = tmp_path / "ghost.png"
+    sealed = seal_module.seal_artifacts(
+        {"trace": str(a), "screenshot": str(ghost)},
+        tmp_path / "exec-1.seal.json")
+    result = seal_module.verify_seal(sealed, tmp_path)
+    assert result["status"] == "sealed"
+    assert result["files"]["screenshot"]["ok"] is True
+    ghost.write_text("planted", encoding="utf-8")
+    planted = seal_module.verify_seal(sealed, tmp_path)
+    assert planted["status"] == "broken"
+    assert "appeared" in planted["files"]["screenshot"]["reason"]
+
+
 def test_tamper_is_detected(tmp_path):
     a, b = _files(tmp_path)
     sealed = seal_module.seal_artifacts(

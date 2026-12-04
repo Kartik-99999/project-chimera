@@ -144,6 +144,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not self._boundary_ok():
             return
         parsed = urllib.parse.urlparse(self.path)
+        if parsed.path in ("/workbench", "/workbench/"):
+            return self._redirect("/workbench/web/")
         if parsed.path.startswith(API_PREFIX + "/") \
                 or not self._static_allowed(parsed.path):
             self.send_response(404)
@@ -156,6 +158,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self._send(404, {"error": "unknown endpoint"})
         return None
 
+    @staticmethod
+    def _resolved_denied(resolved: Path) -> bool:
+        """Deny dotfiles and database files by RESOLVED name.
+
+        The URL-level checks catch literal ``.env``/``x.db`` requests;
+        this catches symlinks laundering those names (``docs/x`` →
+        ``docs/y.db``). Applied uniformly to files and directories
+        (fail closed: no legitimate allowlist entry resolves to a
+        dot/``.db`` name).
+        """
+        name = resolved.name.lower()
+        if name.startswith("."):
+            return True
+        return name.endswith((".db", ".db-wal", ".db-shm",
+                              ".db-journal"))
+
     def _static_allowed(self, path: str) -> bool:
         """Authorize a static request against canonical filesystem paths.
 
@@ -164,6 +182,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         the allowlist and resolved — symlinks included — against the
         static directory. Authorizing the raw path while serving the
         decoded path allowed ``/docs/%2e%2e/...`` to escape the allowlist.
+
+        Residual: the check and the handler's ``open()`` are not atomic
+        (a symlink swapped between them needs local write access plus
+        exact timing); containment + resolved-name denial bound what any
+        single resolution can serve.
         """
         try:
             decoded = urllib.parse.unquote(path)
@@ -186,18 +209,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         lowered = decoded.lower()
         if lowered.endswith((".db", ".db-wal", ".db-shm", ".db-journal")):
             return False
-        # Filesystem containment: the resolved target must stay inside the
-        # specific allowed directory (prefix) or be the exact allowed file.
+        # Filesystem containment: the resolved target must stay inside
+        # the static root and, for prefix entries, inside the specific
+        # allowed directory. The resolved NAME is re-checked too, so a
+        # planted symlink cannot launder a dotfile or database name.
         try:
             static_root = Path(self.directory).resolve()
             candidate = (static_root / decoded.lstrip("/")).resolve()
+            candidate.relative_to(static_root)
         except (OSError, ValueError):
             return False
+        if self._resolved_denied(candidate):
+            return False
         if kind == "exact":
-            if decoded == "/":
-                return candidate == static_root
-            target = (static_root / decoded.lstrip("/")).resolve()
-            return candidate == target
+            return True
         for prefix in _STATIC_PREFIXES:
             if decoded.startswith(prefix):
                 allowed = (static_root / prefix.strip("/")).resolve()
@@ -273,7 +298,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             record["stages_available"] = self._has_stages(record)
             record["steps_available"] = self._has_steps(record)
             record["seal"] = seal_module.verify_seal(
-                record.get("seal_path"), self.state.root)
+                record.get("seal_path"), self.state.root,
+                expected={"trace": record.get("trace_path"),
+                          "snapshot": record.get("snapshot_path"),
+                          "actions": record.get("actions_path"),
+                          "screenshot": record.get("screenshot_path")})
             return self._send(200, {"execution": record})
         if len(parts) == 3 and parts[0] == "executions" \
                 and parts[2] == "artifact":
