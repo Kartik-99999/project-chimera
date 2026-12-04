@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `e2ebfcc`.
+https://github.com/Kartik-99999/project-chimera, HEAD `4567e08`.
 Draft PR: https://github.com/Kartik-99999/project-chimera/pull/1
 (opened for review; DO NOT merge without explicit authorization).
 at this writing (verify with `git ls-remote` / `gh run list` —
@@ -130,6 +130,12 @@ Commits (oldest first, all pushed and CI-covered):
   committed as edge-case regressions; 20/20 macOS+Linux.
   Provider-neutral model config verified existing (env overrides);
   live use still blocked on credentials.
+- `2178c1e` HANDOVER refresh; README 915.
+- `4567e08` Judge crash guard: hostile-evidence fuzz over all 16
+  contracts found real tracebacks (e.g. sauce list(None));
+  judge_contract now converts judge exceptions to ContractError.
+  Sweep committed as tests/test_contracts_fuzz.py (21k combos,
+  0.4 s); both tests fail pre-fix (stash-verified).
 
 ## Baselines (observed, not claimed)
 
@@ -165,8 +171,8 @@ instances of the sequences resume self-deadlock on pre-fix commits
 - Human audit (Phase H): 0/184 held-out decisions presumed
   unchanged — needs authorized reviewers; research stays
   provisional. Do NOT fabricate adjudications.
-- Test counts: 915 pytest collected (+38 subtests), 93 node
-  (README current).
+- Test counts: 917 pytest collected (+38 subtests), 93 node
+  (README current after this commit).
 
 ## Specialists/agents used
 
