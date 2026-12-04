@@ -8,7 +8,7 @@ Default branch untouched; no PR opened yet; no force-pushes.
 ## Remote state
 
 Branch `eng/chimera-mission` on
-https://github.com/Kartik-99999/project-chimera, HEAD `50f6a44`.
+https://github.com/Kartik-99999/project-chimera, HEAD `9b0a5d2`.
 Draft PR: https://github.com/Kartik-99999/project-chimera/pull/1
 (opened for review; DO NOT merge without explicit authorization).
 at this writing (verify with `git ls-remote` / `gh run list` —
@@ -146,6 +146,10 @@ Commits (oldest first, all pushed and CI-covered):
   re-ran the frozen mb-v1 pilot manifest (5 arms x 3 eps) into a
   fresh dir; 10/10 measured episodes match frozen outcomes
   (incl. margin-thin replay-2500). Frozen dir untouched.
+- `85be096` HANDOVER refresh.
+- `9b0a5d2` Profiles root restricted to 0700 (profile dirs already
+  were); roundtrip test pins both modes. Full suite re-verified:
+  917 pytest + 93 node green.
 
 ## Baselines (observed, not claimed)
 
