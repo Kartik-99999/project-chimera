@@ -349,6 +349,24 @@ class Store:
         with self._lock:
             self._conn.close()
 
+    def backup_to(self, dest: Any) -> Path:
+        """WAL-safe snapshot of the database (online backup API).
+
+        Takes the store lock, so the snapshot is transactionally
+        consistent even with live workers. Restoring = opening the
+        snapshot with Store (plus copying the artifact tree beside
+        it). Returns the destination path.
+        """
+        target = Path(dest)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with self._lock:
+            fresh = sqlite3.connect(str(target))
+            try:
+                self._conn.backup(fresh)
+            finally:
+                fresh.close()
+        return target
+
     # -- writes --------------------------------------------------------
 
     @_locked
@@ -464,10 +482,11 @@ class Store:
 
     def on_terminal(self, hook: Any) -> None:
         """Register a settle callback (telemetry, tests)."""
-        hooks = getattr(self, "_terminal_hooks", None)
-        if hooks is None:
-            hooks = self._terminal_hooks = []
-        hooks.append(hook)
+        with self._lock:
+            hooks = getattr(self, "_terminal_hooks", None)
+            if hooks is None:
+                hooks = self._terminal_hooks = []
+            hooks.append(hook)
 
     @_locked
     def replace_actions(self, exec_id: str,
@@ -738,6 +757,18 @@ class Store:
             (status,
              json.dumps(result) if result is not None else None,
              utcnow(), key))
+        self._conn.commit()
+
+    @_locked
+    def release_recovery_key(self, key: str) -> None:
+        """Drop a key so a refused/errored plan may be retried.
+
+        Refusals and errors are recorded on the attempt row (kept
+        as audit); the key itself must not tombstone the plan, or
+        an approved resubmission could never execute.
+        """
+        self._conn.execute(
+            "DELETE FROM recovery_keys WHERE key=?", (key,))
         self._conn.commit()
 
     @_locked
