@@ -370,6 +370,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             record["stages_available"] = self._has_stages(record)
             record["steps_available"] = self._has_steps(record)
             record["receipt"] = self._read_receipt(record)
+            from workbench import chronicle as chronicle_module
+            record["failure"] = chronicle_module.locate_failure(
+                record, record.get("checks", []),
+                record.get("actions", []))
             record["seal"] = seal_module.verify_seal(
                 record.get("seal_path"), self.state.root,
                 expected={"trace": record.get("trace_path"),
@@ -384,6 +388,44 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._stepshot(parts[1],
                                       query.get("ref", [""])[0])
             return self._artifact(parts[1], kind)
+        if len(parts) == 3 and parts[0] == "executions" \
+                and parts[2] in ("events", "timeline", "graph",
+                                 "compare", "export"):
+            from workbench import chronicle as chronicle_module
+
+            if store.get_execution(parts[1]) is None:
+                return self._send(404, {"error": "unknown execution"})
+            try:
+                if parts[2] in ("events", "timeline"):
+                    kinds = query.get("kinds", [""])[0]
+                    sources = query.get("sources", [""])[0]
+                    payload = chronicle_module.build_timeline(
+                        store, parts[1],
+                        kinds=[k for k in kinds.split(",") if k]
+                        or None,
+                        sources=[s for s in sources.split(",") if s]
+                        or None,
+                        page=int(query.get("page", ["1"])[0]),
+                        page_size=int(
+                            query.get("page_size", ["100"])[0]))
+                    return self._send(200, payload)
+                if parts[2] == "graph":
+                    return self._send(200, chronicle_module.build_graph(
+                        store, parts[1]))
+                if parts[2] == "compare":
+                    base = query.get("base", [""])[0]
+                    if not base:
+                        return self._send(
+                            400, {"error": "compare needs ?base=<id>"})
+                    return self._send(
+                        200, chronicle_module.compare_runs(
+                            store, parts[1], base))
+                return self._send(200, chronicle_module.export_run(
+                    store, parts[1]))
+            except KeyError as exc:
+                return self._send(404, {"error": str(exc)})
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
         if len(parts) == 2 and parts[0] == "analytics" \
                 and parts[1] in ANALYTICS:
             try:

@@ -1,6 +1,6 @@
 /* Execution detail: what was expected, what happened, the proof. */
 import { api } from '../api.js';
-import { esc, fmtMs, fmtWhen, fmtInt, verdictPill, statusPill, driverLabel, scenarioLabel, sourcePill, originPill, workflowLabel, sessionLabel, banner, emptyState, hero, heroField, navySection, sealBadge } from '../format.js';
+import { esc, fmtMs, fmtWhen, fmtInt, verdictPill, statusPill, driverLabel, scenarioLabel, sourcePill, originPill, workflowLabel, sessionLabel, banner, emptyState, hero, heroField, navySection, sealBadge, failurePanel, chronicleTimeline, graphList, compareInner, replayBadge } from '../format.js';
 import { mountConvergence } from '/research/js/viz/convergence.js';
 
 const STAGES = ['Action', 'Execution', 'Observation', 'Verification', 'Evidence'];
@@ -67,6 +67,11 @@ export async function viewRun(el, id, badges) {
   let timer = null;
   let failCount = 0;
   let conv = null;
+  // Chronicle UI state survives the 1s live re-renders so filtering
+  // and the compare box do not reset while the run is still going.
+  let chronKind = 'all';
+  let compareBase = '';
+  let compareOut = '';
 
   async function load() {
     let record;
@@ -267,8 +272,11 @@ export async function viewRun(el, id, badges) {
         field: heroField('rn', ['#fecdd3', '.48', '.22'], ['#c7d2fe', '.45', '.18'], [600, 320, 170, 182]),
       })
       + `<nav class="wb-chips" aria-label="Jump to run sections">`
-      + `<a href="#run-journey">Journey</a><a href="#run-result">Result</a><a href="#run-checks">Checks</a>`
-      + `<a href="#run-timeline">Timeline</a><a href="#run-final">Final</a><a href="#run-evidence">Evidence</a></nav>`
+      + `<a href="#run-journey">Journey</a><a href="#run-result">Result</a>`
+      + (r.failure ? `<a href="#run-failure">Failure</a>` : '')
+      + `<a href="#run-checks">Checks</a>`
+      + `<a href="#run-timeline">Timeline</a><a href="#run-final">Final</a><a href="#run-evidence">Evidence</a>`
+      + `<a href="#run-chronicle">Chronicle</a><a href="#run-graph">Graph</a><a href="#run-compare">Compare</a></nav>`
       + journeyPanel(r, live)
       + (live ? `<div class="panel"><h2>Running now</h2>`
         + `<div style="display:flex;gap:10px;align-items:center"><span class="pulse live" aria-hidden="true"></span>`
@@ -292,6 +300,7 @@ export async function viewRun(el, id, badges) {
       + `<h3>What actually happened</h3><p style="margin-top:0">${actual}</p>`
       + (r.error ? banner('bad', `<strong>${esc(r.error_type || 'Error')}:</strong> ${esc(r.error)}`) : '')
       + `</div>`
+      + failurePanel(r.failure)
       + `<div class="panel wb-anchor" id="run-checks"><h2>Verification checks</h2><ul class="checks">${checks}</ul>`
       + (isStudio
         ? `<p class="caption">One check per step (<strong>NN-type</strong> in execution order): satisfied only when the step's `
@@ -368,7 +377,11 @@ export async function viewRun(el, id, badges) {
       + (r.steps_available ? `<li><span><strong>Step records</strong> — <a href="${api.artifact(r.id, 'steps')}">per-attempt evidence for every step</a></span></li>` : '')
       + `</ul>`
       + `<p class="caption">Started ${esc(fmtWhen(r.created_at))}${r.completed_at ? ` · finished ${esc(fmtWhen(r.completed_at))}` : ''}.</p>`
-      + `</div></div>`;
+      + `</div></div>`
+      + `<div id="run-chronicle-slot"><div class="panel"><p class="dim" style="margin:0">Loading chronicle…</p></div></div>`
+      + `<div id="run-graph-slot"></div>`
+      + `<div id="run-replay-slot"></div>`
+      + `<div id="run-compare-slot"></div>`;
 
     // Jump chips must not drive the hash router: scroll in place.
     el.querySelectorAll('.wb-chips a').forEach((a) => {
@@ -378,6 +391,8 @@ export async function viewRun(el, id, badges) {
         if (target) target.scrollIntoView({ block: 'start' });
       });
     });
+    paintCompare(r);
+    loadChronicle(r);
     if (conv) { conv.destroy(); conv = null; }
     const convEl = el.querySelector('#run-conv');
     if (convEl) conv = mountConvergence(convEl, {
@@ -391,6 +406,75 @@ export async function viewRun(el, id, badges) {
       load();
     });
     return live ? 'live' : 'done';
+  }
+
+  // Before/after shell: sync (survives live reloads via closure state).
+  function paintCompare(r) {
+    const slot = el.querySelector('#run-compare-slot');
+    if (!slot) return;
+    slot.innerHTML = `<div class="panel wb-anchor" id="run-compare"><h2>Before / after</h2>`
+      + `<p class="dim" style="margin-top:0">Compare this run against a base run of the same workflow, check by check.</p>`
+      + `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">`
+      + `<input type="text" id="cmp-base" size="40" spellcheck="false" placeholder="base execution id" value="${esc(compareBase)}">`
+      + `<button class="btn" id="cmp-go">Compare</button></div>`
+      + `<div id="cmp-out">${compareOut}</div></div>`;
+    const go = slot.querySelector('#cmp-go');
+    const input = slot.querySelector('#cmp-base');
+    go.addEventListener('click', async () => {
+      compareBase = input.value.trim();
+      const out = slot.querySelector('#cmp-out');
+      if (!compareBase) {
+        out.innerHTML = `<p class="dim">Enter a base execution id first.</p>`;
+        compareOut = out.innerHTML;
+        return;
+      }
+      out.innerHTML = `<p class="dim">Comparing…</p>`;
+      try {
+        const cmp = await api.compare(r.id, compareBase);
+        out.innerHTML = compareInner(cmp);
+      } catch (err) {
+        out.innerHTML = `<p class="dim">Compare failed: ${esc(err.message || err)}.</p>`;
+      }
+      compareOut = out.innerHTML;
+    });
+  }
+
+  // Chronicle timeline + evidence graph: async, painted when ready.
+  // Each load() re-paints from a fresh fetch so live runs grow the
+  // timeline; the kind filter is kept in closure state.
+  async function loadChronicle(r) {
+    const tSlot = el.querySelector('#run-chronicle-slot');
+    const gSlot = el.querySelector('#run-graph-slot');
+    const pSlot = el.querySelector('#run-replay-slot');
+    if (!tSlot || !gSlot || !pSlot) return;
+    try {
+      const [tl, g] = await Promise.all([
+        api.events(r.id, '?page_size=500'),
+        api.graph(r.id),
+      ]);
+      // A newer load() re-rendered while we awaited: our slots are gone.
+      if (!tSlot.isConnected) return;
+      const rows = (tl && Array.isArray(tl.rows)) ? tl.rows : [];
+      const paint = () => {
+        tSlot.innerHTML = chronicleTimeline(rows, chronKind);
+        tSlot.querySelectorAll('.chronicle-filter button').forEach((b) => {
+          b.addEventListener('click', () => { chronKind = b.dataset.kind; paint(); });
+        });
+      };
+      paint();
+      gSlot.innerHTML = graphList(g);
+      const replay = g && typeof g === 'object' ? g.replay : null;
+      pSlot.innerHTML = replay
+        ? `<div class="panel wb-anchor" id="run-replay"><h2>Offline replay</h2>`
+          + `<p>${replayBadge(replay)} <span class="dim">The saved evidence bundle was re-verified `
+          + `in a fresh process with no live dependencies and ${replay.agree === true ? 'agrees' : 'does not agree'} `
+          + `with the checks above.</span></p></div>`
+        : '';
+    } catch (err) {
+      if (!tSlot.isConnected) return;
+      const msg = `<div class="panel"><p class="dim" style="margin:0">Chronicle unavailable: ${esc(err.message || err)}.</p></div>`;
+      tSlot.innerHTML = msg;
+    }
   }
 
   el.innerHTML = `<div class="panel"><p class="dim" style="margin:0">Loading execution…</p></div>`;

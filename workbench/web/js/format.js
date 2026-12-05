@@ -424,3 +424,120 @@ export function tabsInit(scope) {
     });
   });
 }
+
+/* Chronicle inspector renderers (pure: record -> HTML string).
+ * Every value is escaped (summaries carry page-derived text);
+ * missing/malformed shapes render an explicit marker, never throw. */
+
+export function failurePanel(failure) {
+  if (!failure || typeof failure !== 'object') return '';
+  const stage = esc(failure.stage || '?');
+  const bits = [];
+  if (failure.check_id !== undefined && failure.check_id !== null) {
+    bits.push(`check <code>${esc(failure.check_id)}</code>`);
+  }
+  if (failure.action_seq !== undefined && failure.action_seq !== null) {
+    bits.push(`action #${esc(failure.action_seq)}`
+      + (failure.action_type ? ` (${esc(failure.action_type)})` : ''));
+  }
+  if (failure.error_type) bits.push(`error <code>${esc(failure.error_type)}</code>`);
+  if (Array.isArray(failure.undecided) && failure.undecided.length) {
+    bits.push(`undecided: ${failure.undecided.map((c) => `<code>${esc(c)}</code>`).join(', ')}`);
+  }
+  return `<div class="panel wb-anchor" id="run-failure"><h2>Failure location</h2>`
+    + `<p><strong>${stage}</strong>${bits.length ? ` — ${bits.join(' · ')}` : ''}</p>`
+    + (failure.reason ? `<p class="dim">${esc(failure.reason)}</p>` : '')
+    + `</div>`;
+}
+
+export function eventRow(e) {
+  if (!e || typeof e !== 'object') return '';
+  const kind = esc(e.kind || '?');
+  const source = esc(e.source || '?');
+  const when = esc(e.ts_wall || '');
+  const red = e.redacted ? ' <span class="pill warn">redacted</span>' : '';
+  return `<li><span><code>#${esc(e.seq === undefined || e.seq === null ? '?' : e.seq)}</code> `
+    + `<strong>${kind}</strong> <span class="dim">${source}</span> — `
+    + `${esc(e.summary === undefined || e.summary === null ? '(no summary)' : e.summary)}${red} `
+    + `<span class="dim">${when}</span></span></li>`;
+}
+
+export function chronicleTimeline(rows, activeKind) {
+  const list = Array.isArray(rows) ? rows : [];
+  const kinds = ['all', ...new Set(list.map((e) => (e && e.kind) || '?'))];
+  const chips = kinds.map((k) =>
+    `<button data-kind="${esc(k)}"${k === activeKind ? ' aria-pressed="true"' : ''}>${esc(k)}</button>`).join('');
+  const shown = activeKind && activeKind !== 'all'
+    ? list.filter((e) => e && e.kind === activeKind) : list;
+  const items = shown.length
+    ? shown.map(eventRow).join('')
+    : '<li><span class="dim">No events match this filter.</span></li>';
+  return `<div class="panel wb-anchor" id="run-chronicle"><h2>Chronicle timeline</h2>`
+    + `<div class="chronicle-filter" role="group" aria-label="Filter by kind">${chips}</div>`
+    + `<ul class="chronicle-events">${items}</ul></div>`;
+}
+
+export function graphList(graph) {
+  const nodes = (graph && Array.isArray(graph.nodes)) ? graph.nodes : [];
+  const edges = (graph && Array.isArray(graph.edges)) ? graph.edges : [];
+  if (!nodes.length) {
+    return `<div class="panel wb-anchor" id="run-graph"><h2>Evidence graph</h2>`
+      + `<p class="dim">No graph nodes for this run.</p></div>`;
+  }
+  const children = {};
+  for (const e of edges) {
+    if (!e || typeof e !== 'object') continue;
+    const from = String(e.from || '?');
+    if (!children[from]) children[from] = [];
+    children[from].push(e);
+  }
+  const byId = {};
+  for (const n of nodes) {
+    if (n && typeof n === 'object' && n.id !== undefined) byId[String(n.id)] = n;
+  }
+  const items = nodes.map((n) => {
+    if (!n || typeof n !== 'object') return '';
+    const id = String(n.id);
+    const outs = (children[id] || []).map((e) =>
+      `${esc(e.rel || 'to')} → <code>${esc(e.to)}</code>`).join('; ');
+    const sub = outs ? ` <span class="dim">${outs}</span>` : '';
+    const label = esc(n.label === undefined || n.label === null ? id : n.label);
+    return `<li><span><code>${esc(id)}</code> <strong>${esc(n.kind || '?')}</strong> — ${label}${sub}</span></li>`;
+  }).join('');
+  return `<div class="panel wb-anchor" id="run-graph"><h2>Evidence graph</h2>`
+    + `<ul class="graph-nodes">${items}</ul></div>`;
+}
+
+export function compareInner(cmp) {
+  if (!cmp || typeof cmp !== 'object') return '';
+  const cell = (v) => v === true ? '✓' : v === false ? '✗' : v === null || v === undefined ? '—' : esc(v);
+  const base = cmp.base || {};
+  const current = cmp.current || {};
+  const checks = (cmp.checks && typeof cmp.checks === 'object') ? cmp.checks : {};
+  const rows = Object.keys(checks).map((id) => {
+    const d = checks[id] || {};
+    const mark = d.changed ? ' <span class="pill info">changed</span>' : '';
+    return `<tr><td><code>${esc(id)}</code></td><td>${cell(d.base)}</td><td>${cell(d.current)}</td><td>${mark}</td></tr>`;
+  }).join('');
+  return `<p><span class="dim">Base:</span> <code>${esc(base.id || '?')}</code> ${esc(base.verdict || '?')} `
+    + `<span class="dim">vs current:</span> <code>${esc(current.id || '?')}</code> ${esc(current.verdict || '?')}</p>`
+    + `<table class="compare"><thead><tr><th>Check</th><th>Base</th><th>Current</th><th></th></tr></thead>`
+    + `<tbody>${rows || '<tr><td colspan="4" class="dim">No checks on either side.</td></tr>'}</tbody></table>`;
+}
+
+export function compareTable(cmp) {
+  if (!cmp || typeof cmp !== 'object') return '';
+  return `<div class="panel wb-anchor" id="run-compare"><h2>Before / after</h2>`
+    + compareInner(cmp) + `</div>`;
+}
+
+export function replayBadge(replay) {
+  if (!replay || typeof replay !== 'object') return '';
+  if (replay.status === 'verified' && replay.agree === true) {
+    return '<span class="seal">offline replay agrees ✓</span>';
+  }
+  if (replay.status === 'verified') {
+    return '<span class="pill bad">offline replay disagrees ✗</span>';
+  }
+  return '<span class="pill warn">offline replay unavailable</span>';
+}

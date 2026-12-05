@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -120,6 +121,26 @@ CREATE TABLE IF NOT EXISTS verification (
     detail TEXT,
     PRIMARY KEY (exec_id, check_id)
 );
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    exec_id TEXT NOT NULL REFERENCES executions(id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,            -- per-exec monotonic order
+    ts_wall TEXT NOT NULL,           -- ISO wall clock
+    ts_mono REAL NOT NULL,           -- monotonic seconds (ordering)
+    kind TEXT NOT NULL,              -- goal|policy|execution|observation|
+                                     -- condition|verdict|receipt|lifecycle
+    source TEXT NOT NULL,            -- executor|worker|monitor|judge|
+                                     -- operator|system
+    correlation_id TEXT,             -- causal group within the run
+    parent_id INTEGER,               -- causal parent event id (nullable)
+    summary TEXT NOT NULL,           -- short, secret-free by contract
+    ref_kind TEXT,                   -- linked record kind or null
+    ref_id TEXT,                     -- linked record id or null
+    redacted INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(exec_id, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_events_exec ON events(exec_id);
+CREATE INDEX IF NOT EXISTS idx_events_kind ON events(exec_id, kind);
 
 CREATE TABLE IF NOT EXISTS studio_workflows (
     id TEXT PRIMARY KEY,
@@ -156,6 +177,13 @@ FILTER_COLUMNS = {
 
 def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+#: Closed chronicle vocabularies (typos fail loudly at record time).
+EVENT_KINDS = frozenset({"goal", "policy", "execution", "observation",
+                         "condition", "verdict", "receipt", "lifecycle"})
+EVENT_SOURCES = frozenset({"executor", "worker", "monitor", "judge",
+                           "operator", "system"})
 
 
 def _locked(method):
@@ -409,8 +437,89 @@ class Store:
         self._conn.execute("DELETE FROM actions WHERE exec_id=?", (exec_id,))
         self._conn.execute(
             "DELETE FROM verification WHERE exec_id=?", (exec_id,))
+        self._conn.execute("DELETE FROM events WHERE exec_id=?",
+                           (exec_id,))
         self._conn.commit()
         return cur.rowcount > 0
+
+    # -- chronicle events ------------------------------------------------
+
+    @_locked
+    def record_event(self, exec_id: str, kind: str, source: str,
+                     summary: str, *,
+                     correlation_id: Optional[str] = None,
+                     parent_id: Optional[int] = None,
+                     ref_kind: Optional[str] = None,
+                     ref_id: Optional[str] = None,
+                     redacted: bool = False) -> int:
+        """Append one chronicle event; returns its row id.
+
+        Kind/source are closed vocabularies (typos fail loudly);
+        summaries are capped at 280 chars and MUST be secret-free
+        (callers pass types/counts/ids, never values).
+        """
+        if kind not in EVENT_KINDS:
+            raise ValueError(f"unknown event kind {kind!r}")
+        if source not in EVENT_SOURCES:
+            raise ValueError(f"unknown event source {source!r}")
+        if not isinstance(summary, str) or not summary:
+            raise ValueError("event summary must be non-empty")
+        row = self._conn.execute(
+            "SELECT COALESCE(MAX(seq), 0) FROM events WHERE exec_id=?",
+            (exec_id,)).fetchone()
+        if parent_id is None:
+            # Causal chain by default: each event's parent is the
+            # previous one (serialized by the store lock, so the
+            # chain reflects true append order across threads).
+            prev = self._conn.execute(
+                "SELECT id FROM events WHERE exec_id=? "
+                "ORDER BY seq DESC LIMIT 1", (exec_id,)).fetchone()
+            parent_id = prev[0] if prev else None
+        cur = self._conn.execute(
+            "INSERT INTO events (exec_id, seq, ts_wall, ts_mono, kind, "
+            "source, correlation_id, parent_id, summary, ref_kind, "
+            "ref_id, redacted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+            "?, ?)",
+            (exec_id, int(row[0]) + 1, utcnow(), time.monotonic(),
+             kind, source, correlation_id, parent_id,
+             summary[:280],
+             ref_kind if ref_kind is None or isinstance(ref_kind, str)
+             else str(ref_kind),
+             ref_id if ref_id is None or isinstance(ref_id, str)
+             else str(ref_id),
+             1 if redacted else 0))
+        self._conn.commit()
+        return int(cur.lastrowid)
+
+    def list_events(self, exec_id: str, *,
+                    kinds: Optional[List[str]] = None,
+                    sources: Optional[List[str]] = None,
+                    page: int = 1, page_size: int = 100
+                    ) -> Dict[str, Any]:
+        """Paginated, filterable event log for one execution."""
+        clauses = ["exec_id=?"]
+        args: List[Any] = [exec_id]
+        if kinds:
+            clauses.append("kind IN (%s)" % ",".join("?" * len(kinds)))
+            args.extend(kinds)
+        if sources:
+            clauses.append(
+                "source IN (%s)" % ",".join("?" * len(sources)))
+            args.extend(sources)
+        where = " AND ".join(clauses)
+        total = self._conn.execute(
+            f"SELECT COUNT(*) FROM events WHERE {where}",
+            tuple(args)).fetchone()[0]
+        page = max(1, int(page))
+        page_size = min(500, max(1, int(page_size)))
+        rows = self._conn.execute(
+            f"SELECT id, exec_id, seq, ts_wall, ts_mono, kind, source,"
+            f" correlation_id, parent_id, summary, ref_kind, ref_id,"
+            f" redacted FROM events WHERE {where} ORDER BY seq "
+            f"LIMIT ? OFFSET ?",
+            tuple(args) + (page_size, (page - 1) * page_size))
+        return {"rows": [dict(r) for r in rows], "page": page,
+                "page_size": page_size, "total": total}
 
     # -- studio workflows ----------------------------------------------
 

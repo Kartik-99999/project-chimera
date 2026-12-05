@@ -758,3 +758,74 @@ def test_security_headers_present(server):
         assert "frame-ancestors 'none'" in csp
     finally:
         conn.close()
+
+
+# -- G10 chronicle endpoints -------------------------------------------------
+
+
+def _finished_run(call):
+    status, body = call("POST", "/api/workbench/executions", {
+        "workflow_id": "create-project", "driver": "chimera",
+        "params": {"project_name": "Acme", "scenario": "normal"}})
+    assert status == 201
+    return _wait(call, body["id"])
+
+
+def test_chronicle_endpoints_for_finished_run(server):
+    call, _ = server
+    record = _finished_run(call)
+    rid = record["id"]
+    # Failure location rides on the record itself (success: none).
+    assert record["failure"] is None
+    status, body = call("GET", f"/api/workbench/executions/{rid}/events")
+    assert status == 200
+    assert body["total"] >= 4
+    seqs = [r["seq"] for r in body["rows"]]
+    assert seqs == sorted(seqs)
+    assert body["rows"][0]["parent_id"] is None
+    status, body = call(
+        "GET", f"/api/workbench/executions/{rid}/events?kinds=verdict")
+    assert status == 200
+    assert body["total"] == 1
+    assert body["rows"][0]["kind"] == "verdict"
+    status, graph = call("GET", f"/api/workbench/executions/{rid}/graph")
+    assert status == 200
+    assert graph["run"] == rid
+    assert graph["failure"] is None
+    assert graph["counts"]["events"] >= 4
+    assert any(n["id"] == "run" for n in graph["nodes"])
+    status, export = call(
+        "GET", f"/api/workbench/executions/{rid}/export")
+    assert status == 200
+    assert export["format"] == "chimera-export/1"
+    assert export["run_id"] == rid
+
+
+def test_compare_endpoint_needs_two_runs(server):
+    call, _ = server
+    first = _finished_run(call)
+    second = _finished_run(call)
+    status, body = call(
+        "GET", f"/api/workbench/executions/{second['id']}"
+        f"/compare?base={first['id']}")
+    assert status == 200
+    assert body["base"]["id"] == first["id"]
+    assert body["current"]["id"] == second["id"]
+    assert body["verdict_changed"] is False
+    assert set(body["checks"]) == {"P1", "P2", "P3"}
+    status, body = call(
+        "GET", f"/api/workbench/executions/{second['id']}/compare")
+    assert status == 400
+    status, _ = call(
+        "GET", f"/api/workbench/executions/{second['id']}"
+        f"/compare?base=missing")
+    assert status == 404
+
+
+def test_chronicle_endpoints_404_unknown_run(server):
+    call, _ = server
+    for leaf in ("events", "timeline", "graph",
+                 "compare?base=x", "export"):
+        status, _ = call(
+            "GET", f"/api/workbench/executions/missing/{leaf}")
+        assert status == 404, leaf

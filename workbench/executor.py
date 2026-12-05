@@ -336,6 +336,15 @@ class Executor:
         return {"action": action, "scope": dict(scope),
                 "decision": "approved", "at": utcnow()}
 
+    def _emit(self, exec_id: str, kind: str, source: str,
+              summary: str, **kwargs: Any) -> Optional[int]:
+        """Append a chronicle event. Never breaks the run."""
+        try:
+            return self._store.record_event(
+                exec_id, kind, source, summary, **kwargs)
+        except Exception:  # noqa: BLE001 — telemetry never fails runs
+            return None
+
     def _admit_or_raise(self) -> None:
         """Bounded admission: refuse when too many runs are open.
 
@@ -496,6 +505,17 @@ class Executor:
         token = CancellationToken()
         with self._lock:
             self._tokens[exec_id] = token
+        # Chronicle first (before the worker thread exists): submit
+        # events always precede worker events in the chain.
+        self._emit(exec_id, "goal", "executor",
+                   f"submitted {workflow_id} ({driver})",
+                   correlation_id=exec_id, ref_kind="run",
+                   ref_id=exec_id)
+        for decision in policy_log:
+            self._emit(exec_id, "policy", "executor",
+                       f"policy {decision['action']}: "
+                       f"{decision['decision']}",
+                       correlation_id=exec_id)
         thread = threading.Thread(
             target=self._run,
             args=(exec_id, workflow_id, driver, spec, slow_ms,
@@ -634,6 +654,18 @@ class Executor:
         token = CancellationToken()
         with self._lock:
             self._tokens[exec_id] = token
+        # Chronicle first (before the worker thread exists): submit
+        # events always precede worker events in the chain.
+        self._emit(exec_id, "goal", "executor",
+                   f"submitted {studio_module.studio_workflow_id(studio_id)} "
+                   f"({driver})",
+                   correlation_id=exec_id, ref_kind="run",
+                   ref_id=exec_id)
+        for decision in log:
+            self._emit(exec_id, "policy", "executor",
+                       f"policy {decision['action']}: "
+                       f"{decision['decision']}",
+                       correlation_id=exec_id)
         thread = threading.Thread(
             target=self._run,
             args=(exec_id, studio_module.studio_workflow_id(studio_id),
@@ -662,6 +694,8 @@ class Executor:
         token.request(f"user cancelled execution {exec_id}")
         with self._lock:
             self._cancel_at.setdefault(exec_id, time.monotonic())
+        self._emit(exec_id, "lifecycle", "operator",
+                   "cancel requested", correlation_id=exec_id)
         return True
 
     def kill_report(self, exec_id: str) -> Optional[Dict[str, object]]:
@@ -793,6 +827,8 @@ class Executor:
                               started: float,
                               progress: Dict[str, Any]) -> None:
         """Settle a run cancelled before it ever held a run slot."""
+        self._emit(exec_id, "lifecycle", "worker",
+                   "settled queued cancel", correlation_id=exec_id)
         self._store.complete_execution_if_open(exec_id, {
             "status": "cancelled",
             "verdict": "insufficient-evidence",
@@ -845,6 +881,9 @@ class Executor:
             self._store.update_execution(
                 exec_id, {"status": "running",
                           "progress_json": json.dumps(progress)})
+            self._emit(exec_id, "execution", "worker",
+                       f"worker started ({driver})",
+                       correlation_id=exec_id)
             monitor.start()
             target = spec["url"]
             url = (target(slow_ms=slow_ms, disabled=disabled)
@@ -861,6 +900,9 @@ class Executor:
             self._finish(exec_id, outcome, started, progress, log, url,
                          spec)
         except Exception as exc:  # noqa: BLE001 — executor must not die
+            self._emit(exec_id, "execution", "worker",
+                       f"worker failed: {type(exc).__name__}",
+                       correlation_id=exec_id)
             try:
                 self._store.complete_execution_if_open(exec_id, {
                     "status": "error",
@@ -949,6 +991,9 @@ class Executor:
                     })
                 except Exception:  # noqa: BLE001 — monitor must not die
                     pass
+                self._emit(exec_id, "lifecycle", "monitor",
+                           "wall-clock budget exceeded; row settled",
+                           correlation_id=exec_id)
                 kill_at = now + self._kill_grace_s
             if kill_at is None and token.is_cancelled():
                 # User cancel path: same ladder with its own grace.
@@ -962,14 +1007,23 @@ class Executor:
                 killed = True
                 give_up_at = now + self._await_worker_s
                 try:
-                    self._kill_run_tree(exec_id)
+                    report = self._kill_run_tree(exec_id)
                 except Exception:  # noqa: BLE001 — monitor must not die
-                    pass
+                    report = {}
+                self._emit(
+                    exec_id, "lifecycle", "monitor",
+                    f"browser tree terminated "
+                    f"({len(report.get('signalled', []))} signalled, "
+                    f"{len(report.get('survivors', []))} survivors)",
+                    correlation_id=exec_id)
             if give_up_at is not None and now >= give_up_at:
                 # The kill did not unstick the worker: a non-browser
                 # wedge (or an untracked factory). The thread and its
                 # slot leak until the server restarts; the row stays
                 # honestly terminal and the report says what fired.
+                self._emit(exec_id, "lifecycle", "monitor",
+                           "worker wedged beyond recovery; slot leaks",
+                           correlation_id=exec_id)
                 return
 
     def _run_chimera(self, exec_id: str, spec: Dict[str, Any], url: str,
@@ -1147,6 +1201,26 @@ class Executor:
         self._store.replace_verification(exec_id, checks)
 
         verdict = contracts_module.derive_verdict(status, all_satisfied)
+        n_actions = len(log.records) if log is not None else 0
+        self._emit(exec_id, "observation", "judge",
+                   f"judged {n_actions} actions, "
+                   f"snapshot {'captured' if snap_path else 'missing'}, "
+                   f"{len(checks)} checks",
+                   correlation_id=exec_id, ref_kind="snapshot",
+                   ref_id=snapshot_ref)
+        for check in checks if isinstance(checks, list) else []:
+            if not isinstance(check, dict):
+                continue
+            satisfied = check.get("satisfied")
+            self._emit(
+                exec_id, "condition", "judge",
+                f"{check.get('check_id')}: "
+                f"{'satisfied' if satisfied is True else 'failed' if satisfied is False else 'undecided'}",
+                correlation_id=exec_id, ref_kind="check",
+                ref_id=str(check.get("check_id")))
+        self._emit(exec_id, "verdict", "judge",
+                   f"verdict {verdict} (run {status})",
+                   correlation_id=exec_id)
 
         # Actions: in-memory judged log first, sibling log file
         # second, trace-event fallback last.
@@ -1240,6 +1314,12 @@ class Executor:
                 origin)
         except Exception:  # noqa: BLE001 — receipts never fail a run
             receipt_path = None
+        self._emit(exec_id, "receipt", "worker",
+                   "receipt emitted" if receipt_path
+                   else "receipt unavailable",
+                   correlation_id=exec_id,
+                   ref_kind="receipt" if receipt_path else None,
+                   ref_id=receipt_path)
         # Conditional settle: whoever commits first (worker, timeout
         # monitor, error path) wins; a loser here means the run was
         # already finalized (timeout/cancel) and must not overwrite.
