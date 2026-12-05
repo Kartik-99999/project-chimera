@@ -307,6 +307,48 @@ def test_fs_adapter_scan_and_diff(tmp_path):
         fs_scan(tmp_path / "missing", task="t", run_id="r")
 
 
+def test_fs_scan_ignores_symlinked_dirs_and_caps_bytes(tmp_path):
+    """Symlink escapes are not descended; sizes are bounded (M6)."""
+    root = tmp_path / "site"
+    (root / "sub").mkdir(parents=True)
+    (root / "sub" / "ok.txt").write_text("hi")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("s3cret")
+    (root / "linkdir").symlink_to(outside, target_is_directory=True)
+    (root / "linkfile").symlink_to(outside / "secret.txt")
+    scanned = fs_scan(root, task="t", run_id="r")
+    assert scanned["payload"]["names"] == ["sub/ok.txt"]
+    (root / "big.bin").write_bytes(b"x" * 100)
+    with pytest.raises(ValueError, match="max_file_bytes"):
+        fs_scan(root, task="t", run_id="r", max_file_bytes=10)
+    with pytest.raises(ValueError, match="max_total_bytes"):
+        fs_scan(root, task="t", run_id="r", max_total_bytes=10)
+
+
+def test_db_query_rejects_uri_breakout_paths(tmp_path):
+    """?/#/NUL in the path never reach the SQLite URI (M5)."""
+    from veritas.adapters import db_query
+
+    db = tmp_path / "q.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE t (a INT)")
+    conn.execute("INSERT INTO t VALUES (1)")
+    conn.commit()
+    conn.close()
+    good = db_query(db, "SELECT a FROM t", task="t", run_id="r")
+    assert good["payload"]["rows"] == [[1]]
+    tricky = tmp_path / "q?mode=rw.db"
+    tricky.write_bytes(db.read_bytes())
+    with pytest.raises(ValueError, match=r"\?/#/NUL"):
+        db_query(tricky, "SELECT a FROM t", task="t", run_id="r")
+    pct = tmp_path / "q%2e.db"
+    pct.write_bytes(db.read_bytes())
+    # A literal % name still opens the intended file (read-only).
+    assert db_query(pct, "SELECT a FROM t", task="t",
+                    run_id="r")["payload"]["rows"] == [[1]]
+
+
 def test_git_adapter_read_only(tmp_path):
     repo = tmp_path / "repo"
     subprocess.run(["git", "init", "-q", str(repo)], check=True,

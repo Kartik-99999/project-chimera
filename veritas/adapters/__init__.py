@@ -87,21 +87,61 @@ def http_capture(response: Mapping[str, Any], *, task: str,
 
 
 def fs_scan(root: Any, *, task: str, run_id: str,
-            max_files: int = 10000) -> Dict[str, Any]:
-    """Snapshot a directory tree: relative paths + sizes + hashes."""
+            max_files: int = 10000, max_file_bytes: int = 8 * 1024 * 1024,
+            max_total_bytes: int = 64 * 1024 * 1024) -> Dict[str, Any]:
+    """Snapshot a directory tree: relative paths + sizes + hashes.
+
+    Bounded three ways (file count, per-file bytes, total bytes) so
+    a hostile tree cannot OOM the scanner. Symlinked directories
+    are never descended and symlinked files are skipped; every
+    hashed file is resolved and must stay under the root.
+    """
+    import os
+
     base = Path(root)
     if not base.is_dir():
         raise ValueError(f"not a directory: {root!r}")
+    resolved_base = base.resolve()
     files: Dict[str, Dict[str, Any]] = {}
-    for path in sorted(base.rglob("*")):
-        if not path.is_file() or path.is_symlink():
-            continue
-        rel = path.relative_to(base).as_posix()
-        data = path.read_bytes()
-        files[rel] = {"bytes": len(data),
-                      "sha256": hashlib.sha256(data).hexdigest()}
-        if len(files) > max_files:
-            raise ValueError("directory exceeds max_files")
+    total = 0
+    stack = [base]
+    while stack:
+        directory = stack.pop()
+        try:
+            entries = sorted(os.scandir(directory),
+                             key=lambda e: e.name)
+        except OSError as exc:
+            raise ValueError(f"cannot scan {directory}: {exc}") from exc
+        for entry in entries:
+            if entry.is_symlink():
+                continue
+            if entry.is_dir(follow_symlinks=False):
+                stack.append(Path(entry.path))
+                continue
+            if not entry.is_file(follow_symlinks=False):
+                continue
+            path = Path(entry.path)
+            try:
+                resolved = path.resolve()
+                resolved.relative_to(resolved_base)
+            except (OSError, ValueError):
+                continue
+            size = resolved.stat().st_size
+            if size > max_file_bytes:
+                raise ValueError(
+                    f"file exceeds max_file_bytes: {path.name}")
+            total += size
+            if total > max_total_bytes:
+                raise ValueError("directory exceeds max_total_bytes")
+            digest = hashlib.sha256()
+            with open(resolved, "rb") as fh:
+                for chunk in iter(lambda: fh.read(65536), b""):
+                    digest.update(chunk)
+            rel = path.relative_to(base).as_posix()
+            files[rel] = {"bytes": size,
+                          "sha256": digest.hexdigest()}
+            if len(files) > max_files:
+                raise ValueError("directory exceeds max_files")
     return _envelope("fs", str(base), task, run_id,
                      {"files": files, "names": sorted(files),
                       "count": len(files)})
@@ -183,7 +223,16 @@ def db_query(db_path: Any, query: str, *, task: str, run_id: str,
     path = Path(db_path)
     if not path.is_file():
         raise ValueError(f"not a file: {db_path!r}")
-    uri = f"file:{path}?mode=ro"
+    raw = str(path)
+    if any(c in raw for c in ("?", "#", "\x00")):
+        raise ValueError("database path must not contain ?/#/NUL")
+    # Quote before interpolating into the URI: a literal %2e%2e in
+    # a filename must not decode into traversal, and the mode=ro
+    # parameter must stay the only query item. Plain paths pass
+    # through byte-identical (letters, digits, /, _.-~ unquoted).
+    from urllib.parse import quote as _quote
+
+    uri = f"file:{_quote(raw, safe='/:')}?mode=ro"
     conn = sqlite3.connect(uri, uri=True)
     try:
         cursor = conn.execute(text)

@@ -77,9 +77,17 @@ class Check:
     def from_dict(cls, raw: Any) -> "Check":
         raw = raw if isinstance(raw, dict) else {}
         satisfied = raw.get("satisfied")
+        # Strict tri-state: real bools (and sqlite 0/1) decide;
+        # truthy strings like "false" abstain instead of
+        # misreading as True.
+        if type(satisfied) is bool:
+            clean: Any = satisfied
+        elif type(satisfied) is int and satisfied in (0, 1):
+            clean = bool(satisfied)
+        else:
+            clean = None
         return cls(check_id=str(raw.get("check_id", "?")),
-                   satisfied=None if satisfied is None
-                   else bool(satisfied),
+                   satisfied=clean,
                    detail=str(raw.get("detail") or ""))
 
 
@@ -253,6 +261,24 @@ class Client:
         return bool(self._call(
             "POST", f"/executions/{exec_id}/cancel", {}
         ).get("cancelled", False))
+
+    def submit_codeclaim(self, repo: str, claim: Dict[str, Any], *,
+                         approval: Optional[str] = None,
+                         timeout: float = 300.0) -> Execution:
+        """Verify a code claim as a workbench run (synchronous).
+
+        Returns the terminal execution: Guard authorized it,
+        Veritas judged it, the Chronicle recorded it, and a
+        receipt seals it — inspectable via get()/events()/graph().
+        Reviews attest from the server owner's approvals file;
+        callers cannot supply their own.
+        """
+        body: Dict[str, Any] = {"repo": repo, "claim": claim,
+                                "timeout": timeout}
+        if approval is not None:
+            body["approval"] = approval
+        exec_id = self._call("POST", "/codeclaims", body)["id"]
+        return self.get(exec_id)
 
     def events(self, exec_id: str, *,
                kinds: Optional[List[str]] = None,

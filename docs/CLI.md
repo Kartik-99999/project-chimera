@@ -130,6 +130,29 @@ without credentials codecheck reads local git plus explicitly
 provided files only, and claimant-pasted CI is judged as data
 (binding + staleness), never as behavioral proof.
 
+Approvals and reviews, server mode: reviews attest from the
+server owner's `codecheck-approvals.json` (`{sha: approver}` in
+the server `--root`); the request cannot supply approvals. When
+policy gates `codecheck.run` behind approval, request it with the
+exact claim object plus the repo:
+
+```sh
+curl -s -X POST http://127.0.0.1:8130/api/workbench/approvals \
+  -H 'Content-Type: application/json' \
+  -d '{"action": "codecheck.run",
+       "scope": {"repo": "/tmp/qsrepo/codecheck-demo", "sha": "<fix>"},
+       "params": {"repo": "/tmp/qsrepo/codecheck-demo", <claim...>}}'
+```
+
+then approve at `POST /approvals/<id>/approve` and pass the token
+as `chimera codecheck --approval <token>`. Capabilities bind the
+exact params: any substitution refuses.
+
+`--require-sandbox` refuses to run unless an OS network sandbox
+probed alive (macOS `sandbox-exec` with file-write containment,
+or a Linux network namespace); without it the run proceeds with
+an explicit `sandbox` label (`none(...)` where neither exists).
+
 ## Benchmarks
 
 ```sh

@@ -266,6 +266,26 @@ def _paths() -> Dict[str, Any]:
                          "200": _json("RevokeResult", "ok"),
                          "400": _err("Bad request"),
                          "403": _err()}}},
+        "/codeclaims": {
+            "post": {
+                "summary": "Verify a code-claim as a workbench run "
+                           "(Guard -> Veritas -> Chronicle -> Proof)",
+                "description": "Reviews attest from the server "
+                               "owner's codecheck-approvals.json; "
+                               "the request cannot supply approvals.",
+                "requestBody": {
+                    "required": True,
+                    "content": {"application/json": {
+                        "schema": {"$ref":
+                                   "#/components/schemas/"
+                                   "CodeclaimRequest"}}}},
+                "responses": {
+                    "201": _json("IdResult", "verified; see the "
+                                            "execution record"),
+                    "400": _err("Bad claim/repo"),
+                    "403": _err("Authorization denial"),
+                    "500": _err("Owner approvals unreadable"),
+                    "503": _err("Codecheck lanes busy")}}},
         "/import": {
             "post": {"summary": "Import benchmark history files",
                      "responses": {
@@ -577,6 +597,21 @@ def _schemas() -> Dict[str, Any]:
                 "files": {"type": "array",
                          "items": {"type": "string"}},
                 "total": {"type": "integer"}}},
+        "CodeclaimRequest": {
+            "type": "object",
+            "required": ["repo", "claim"],
+            "properties": {
+                "repo": {"type": "string",
+                        "description": "Controlled repository path"},
+                "claim": {"type": "object",
+                         "description": "Codecheck claim (pinned "
+                                        "sha, paths, test, command, "
+                                        "optional ci/review)"},
+                "approval": {"type": "string",
+                             "description": "Approval token when "
+                                            "policy requires one"},
+                "timeout": {"type": "number", "default": 300.0,
+                            "description": "Test budget, 1..3600s"}}},
         "CampaignList": {
             "type": "object",
             "properties": {"campaigns": {

@@ -119,9 +119,24 @@ def test_missing_test_file_skips_execution_honestly(demo, tmp_path):
         demo["repo"], claim, worktree_parent=tmp_path)
     assert result["status"] == "verified-failure"
     assert _status_of(result["checks"], "test-file-present") is False
-    assert result["test_record"].get("skipped") == "commit missing" \
-        or result["test_record"]["exit_code"] is None
+    assert "exit_code" not in result["test_record"]
+    assert _status_of(result["checks"], "tests-pass") is None
     assert result["worktree"] is None
+
+
+@needs_harness
+def test_timed_out_run_abstains_on_behavior(demo, tmp_path):
+    """A wedged test run is missing evidence, not failed code."""
+    claim = codecheck_module.demo_claim(
+        demo["fix"], test_file="tests/test_slow.py")
+    result = codecheck_module.verify_claim(
+        demo["repo"], claim, worktree_parent=tmp_path, timeout=5)
+    assert result["status"] == "unavailable"
+    assert result["test_record"]["timed_out"] is True
+    assert "exit_code" not in result["test_record"]
+    assert _status_of(result["checks"], "tests-pass") is None
+    assert _status_of(result["checks"], "tests-bound-to-sha") is True
+    assert _status_of(result["checks"], "path-changed-0") is True
 
 
 # -- CI binding: staleness detector, never behavioral proof -------------
@@ -204,6 +219,15 @@ def test_claim_validation_refuses_hostile_shapes():
         {**good, "test_file": "/tmp/x.py"},
         {**good, "test_file": "tests/a.py; rm -rf /"},
         {**good, "test_file": "tests/not-python.txt"},
+        {**good, "test_file": "--ignore=tests/x.py"},
+        {**good, "test_file": "-x.py"},
+        {**good, "test_file": "tests/a:b.py"},
+        {**good, "test_file": "tests/a\x00b.py"},
+        {**good, "test_file": "tests/a\nb.py"},
+        {**good, "test_file": "t/" + "x" * 600 + ".py"},
+        {**good, "expected_paths": ["-e.py"]},
+        {**good, "ci": {"sha": "a" * 40, "conclusion": "x" * 200}},
+        {**good, "require_review": True, "reviewer": "y" * 200},
         {**good, "test_command": "pytest-file --evil"},
         {**good, "test_command": "bash"},
         {**good, "bogus": 1},
@@ -225,6 +249,41 @@ def test_unapproved_command_never_runs(tmp_path):
             "bash", "tests/test_calc.py", str(tmp_path))
 
 
+@needs_harness
+def test_option_boundary_parses_dash_arg_as_path(demo, tmp_path):
+    """Even past validation, `--` stops option injection (B2)."""
+    tree = codecheck_module.Worktree(
+        demo["repo"], demo["fix"], tmp_path)
+    entered = tree.__enter__()
+    try:
+        record = codecheck_module.run_approved(
+            "pytest-file", "--version", entered, timeout=120)
+    finally:
+        tree.__exit__()
+    # Parsed as a PATH (missing file -> usage error), never as the
+    # --version flag (which would print the banner and exit 0).
+    assert record.get("exit_code") == 4
+    assert "not found: --version" in record.get("log_tail", "")
+
+
+@needs_harness
+def test_preflight_ignores_planted_tmp_modules():
+    """cwd-poisoned /tmp cannot inject into the harness check (M1)."""
+    import tempfile
+
+    planted = Path(tempfile.gettempdir()) / "pytest.py"
+    shadowed = planted.exists()
+    if not shadowed:
+        planted.write_text(
+            "raise SystemExit('planted pytest executed')",
+            encoding="utf-8")
+    try:
+        codecheck_module._preflight_pretest()
+    finally:
+        if not shadowed:
+            planted.unlink(missing_ok=True)
+
+
 # -- isolation -----------------------------------------------------------
 
 
@@ -242,30 +301,59 @@ def test_clean_env_drops_credentials_and_home(tmp_path, monkeypatch):
     assert env["HOME"].startswith(str(tmp_path))
     assert env["TMPDIR"].startswith(str(tmp_path))
     assert env["PYTHONNOUSERSITE"] == "1"
+    assert env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] == "1"
+    assert "PYTHONPATH" not in env
 
 
 def test_sandbox_label_is_honest():
     import shutil
 
     prefix, label = codecheck_module.sandbox_prefix()
-    if shutil.which("sandbox-exec") is not None:
-        assert label.startswith("sandbox-exec")
+    if codecheck_module._sandbox_labels()[0] == "sandbox-exec":
+        assert label == "sandbox-exec(net)"
         assert prefix[:1] == ["sandbox-exec"]
-    elif shutil.which("unshare") is not None:
-        assert "unshare" in label
+    elif codecheck_module._sandbox_labels()[0] == "unshare":
+        assert label == "unshare(netns)"
     else:
+        assert shutil.which("sandbox-exec") is None
         assert label.startswith("none(")
         assert prefix == []
 
 
+def test_sandbox_prefix_is_verified_by_negative_control():
+    """The probe demands a FAILED loopback connect, not just runnability."""
+    import shutil
+
+    if shutil.which("sandbox-exec") is None \
+            and shutil.which("unshare") is None:
+        pytest.skip("no OS sandbox to verify")
+    mechanism, label = codecheck_module._sandbox_labels()
+    assert mechanism in ("sandbox-exec", "unshare"), label
+
+
 @needs_harness
-def test_run_record_names_its_sandbox(demo, tmp_path):
+def test_run_record_names_its_mechanism(demo, tmp_path):
     claim = codecheck_module.demo_claim(demo["fix"])
     result = codecheck_module.verify_claim(
         demo["repo"], claim, worktree_parent=tmp_path)
-    sandbox = result["test_record"]["sandbox"]
-    assert sandbox == codecheck_module.sandbox_prefix()[1]
-    assert sandbox != "not-run"
+    mechanism, _ = codecheck_module._sandbox_labels()
+    want = {"sandbox-exec": "sandbox-exec(net+fs)",
+            "unshare": "unshare(netns)"}.get(mechanism)
+    assert want is not None
+    assert result["test_record"]["sandbox"] == want
+
+
+@needs_harness
+def test_require_sandbox_refuses_without_mechanism(
+        demo, tmp_path, monkeypatch):
+    monkeypatch.setattr(codecheck_module, "_sandbox_cache",
+                        (None, "none(test)"))
+    claim = codecheck_module.demo_claim(demo["fix"])
+    with pytest.raises(codecheck_module.ClaimError,
+                       match="refusing to execute"):
+        codecheck_module.verify_claim(
+            demo["repo"], claim, worktree_parent=tmp_path,
+            require_sandbox=True)
 
 
 # -- CLI -----------------------------------------------------------------

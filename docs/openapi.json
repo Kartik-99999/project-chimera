@@ -76,6 +76,32 @@
         },
         "type": "object"
       },
+      "CodeclaimRequest": {
+        "properties": {
+          "approval": {
+            "description": "Approval token when policy requires one",
+            "type": "string"
+          },
+          "claim": {
+            "description": "Codecheck claim (pinned sha, paths, test, command, optional ci/review)",
+            "type": "object"
+          },
+          "repo": {
+            "description": "Controlled repository path",
+            "type": "string"
+          },
+          "timeout": {
+            "default": 300.0,
+            "description": "Test budget, 1..3600s",
+            "type": "number"
+          }
+        },
+        "required": [
+          "repo",
+          "claim"
+        ],
+        "type": "object"
+      },
       "Compare": {
         "properties": {
           "base": {
@@ -1064,6 +1090,74 @@
           }
         },
         "summary": "Revoke an approval token"
+      }
+    },
+    "/codeclaims": {
+      "post": {
+        "description": "Reviews attest from the server owner's codecheck-approvals.json; the request cannot supply approvals.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeclaimRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdResult"
+                }
+              }
+            },
+            "description": "verified; see the execution record"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad claim/repo"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authorization denial"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Owner approvals unreadable"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Codecheck lanes busy"
+          }
+        },
+        "summary": "Verify a code-claim as a workbench run (Guard -> Veritas -> Chronicle -> Proof)"
       }
     },
     "/executions": {

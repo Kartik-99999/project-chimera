@@ -94,6 +94,7 @@ const DRIVERS = {
   'replay-1000': 'Replay · 1 s',
   'replay-2500': 'Replay · 2.5 s',
   'replay-5000': 'Replay · 5 s',
+  'codecheck': 'Codecheck',
 };
 
 export function driverLabel(driver) {
@@ -158,6 +159,7 @@ const WORKFLOWS = {
   'arxiv-search': 'Search arXiv papers',
   'stackoverflow-search': 'Search Stack Overflow questions',
   'amazon-price-check': 'Check an Amazon product price',
+  'code-claim': 'Verify a coding-agent claim',
 };
 
 export function sessionLabel(session) {

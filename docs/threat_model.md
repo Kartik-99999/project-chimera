@@ -535,3 +535,52 @@ No public deployment, no broad agent permissions, and no live-model
 spend until R-2/R-5/R-7/R-12 close or are explicitly risk-accepted by
 the owner. The G06 gate records CI run IDs and SHAs in
 `docs/engineering/SUPERTOOL-STATUS.md`.
+
+## 9. G13 addendum (2026-12-05) — code-claim slice assessment
+
+Independent architecture + security review of the G07–G13 core
+(subagent, read-only) returned BLOCK with two blockers; both are
+fixed and proven by the tests named here. Anything below marked
+residual is accepted for the local single-user tool and must be
+revisited before any shared or privileged deployment (full process
+isolation is G19 work).
+
+### Fixed (verified)
+
+| ID | Fix | Proof |
+|----|-----|-------|
+| B2 pytest option injection | Leading-dash/colon/control paths refused in `_repo_rel`; `--` seals the pytest option boundary | `test_claim_validation_refuses_hostile_shapes`, `test_option_boundary_parses_dash_arg_as_path` (exit 4 + "not found", never the flag) |
+| B1 process containment | Per-run process group (`start_new_session`) + SIGKILL of the whole group after pass/fail/timeout; unpredictable `mkdtemp` worktrees; worktree HEAD re-asserted pre-run | `test_slice_concurrent_same_claims_do_not_corrupt`, timeout-abstention tests, no surviving sleepers after suites |
+| B1 write containment (macOS) | `sandbox-exec` profile denies all file writes except the resolved worktree | Empirically proven both directions (outside write → `EPERM`, inside write ok); label `sandbox-exec(net+fs)` on every run record |
+| M1 preflight cwd | Fresh owner-only cwd + `-I` isolated mode | `test_preflight_ignores_planted_tmp_modules` (planted `/tmp/pytest.py` ignored) |
+| M2 approvals provenance | Server rejects body-supplied approvals (400); reviews attest only from the owner's `codecheck-approvals.json` | `test_codeclaims_rejects_bad_requests`, `test_codeclaims_owner_file_attests_reviews` |
+| M3 sandbox honesty | Negative-control probe (sandboxed child MUST fail a loopback connect); mechanism label on every run; `--require-sandbox` fail-closed flag | `test_sandbox_prefix_is_verified_by_negative_control`, `test_require_sandbox_refuses_without_mechanism` |
+| M4 worktree sharing | `mkdtemp` per-run directories | Concurrency test above |
+| M5 db URI injection | `?`/`#`/NUL rejected, path URI-quoted before interpolation | `test_db_query_rejects_uri_breakout_paths` |
+| M6 fs_scan bounds | Per-file/total byte caps, chunked hashing, no symlinked-dir descent, containment re-check | `test_fs_scan_ignores_symlinked_dirs_and_caps_bytes` |
+| M7 slot exhaustion | 4-lane codecheck semaphore (non-blocking; 503 + retry when full) while 28 handler slots stay free | `test_slice_busy_lanes_raise_retryable`, `test_codeclaims_busy_lanes_503` |
+| m1/m2/m4–m8/m10/m11/m14 | Error labels, skipped reasons, validate-before-authorize, raw+repo param binding, string caps, strict SDK tri-state, catch-all error rows, plugin autoload off | `tests/test_g12_codecheck.py`, `tests/test_g13_slice.py`, `test_sdk_models_parse_and_fail_closed` |
+
+### Accepted residuals (do not deploy past these without G19)
+
+- **Same-user file reads.** Sandboxed tests cannot write outside
+  the worktree (macOS) but can still READ operator files. Do not
+  verify claims from adversaries on a host holding secrets; use a
+  disposable VM for untrusted repos.
+- **Session-escaping payloads.** A test that calls `setsid()`
+  leaves the killed process group. Contained writes + no network
+  (where probed) bound the damage to same-user reads.
+- **Linux file writes.** `unshare -n` covers the network only;
+  file-write containment is macOS-only until G19. The run label
+  (`unshare(netns)` vs `sandbox-exec(net+fs)`) always says which.
+- **No-sandbox hosts.** Where neither mechanism probes alive the
+  run proceeds labeled `none(...)` (refusal would brick stock
+  Ubuntu 24.04, which restricts userns). `--require-sandbox`
+  fails closed for operators who need the guarantee.
+- **Loopback operator model (m9).** Any local process can request
+  and approve its own approval; the boundary is the loopback
+  interface, appropriate to the single-user tool only.
+- **Status vocabulary (m3).** `insufficient-evidence` pairs with
+  run-status `succeeded` when the run itself completed: status is
+  run health, verdict is judgment (established `derive_verdict`
+  semantics, shared with browser flows).

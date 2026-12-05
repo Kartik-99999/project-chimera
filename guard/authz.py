@@ -98,6 +98,10 @@ DEFAULT_POLICY: Tuple[PolicyRule, ...] = (
                effect="require-approval",
                reason="external environments have outside side effects"),
     PolicyRule(action="run.local", scope={}, effect="allow"),
+    PolicyRule(action="codecheck.run", scope={}, effect="allow",
+               reason="local test execution (network-sandboxed "
+                      "where the OS offers one; see the run's "
+                      "sandbox label)"),
     PolicyRule(action="cancel", scope={}, effect="allow"),
     PolicyRule(action="approve", scope={}, effect="allow"),
     PolicyRule(action="*", scope={}, effect="deny",

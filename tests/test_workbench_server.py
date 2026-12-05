@@ -894,3 +894,177 @@ def test_sdk_client_roundtrip(server):
     client.wait(other, timeout=60)
     cmp = client.compare(other, exec_id)
     assert cmp["verdict_changed"] is False
+
+
+# -- G13 vertical slice: /codeclaims -----------------------------------------
+
+
+def _codecheck_harness_ok():
+    from veritas import codecheck as codecheck_module
+
+    try:
+        codecheck_module._preflight_pretest()
+    except Exception:
+        return False
+    return True
+
+
+needs_codecheck_harness = pytest.mark.skipif(
+    not _codecheck_harness_ok(),
+    reason="this interpreter cannot run the isolated test harness "
+           "(needs pytest outside user-site)")
+
+
+@needs_codecheck_harness
+def test_codeclaims_success_false_and_missing(server, tmp_path):
+    import subprocess
+
+    from veritas import codecheck as codecheck_module
+
+    call, _ = server
+    info = codecheck_module.build_demo_repo(tmp_path)
+    try:
+        def post(claim, **extra):
+            body = {"repo": info["repo"], "claim": claim}
+            body.update(extra)
+            return call("POST", "/api/workbench/codeclaims", body)
+
+        status, body = post(codecheck_module.demo_claim(info["fix"]))
+        assert status == 201, body
+        status, record = call(
+            "GET", f"/api/workbench/executions/{body['id']}")
+        assert status == 200
+        run = record["execution"]
+        assert run["verdict"] == "verified-success"
+        assert run["workflow_id"] == "code-claim"
+        assert run["receipt"]["verification"]["verdict"] == \
+            "verified-success"
+        assert (tmp_path / "codeclaims" /
+                f"{body['id']}.receipt.json").is_file()
+        status, events = call(
+            "GET", f"/api/workbench/executions/{body['id']}/events")
+        assert status == 200
+        assert "verdict" in [r["kind"] for r in events["rows"]]
+
+        status, body = post(
+            codecheck_module.demo_claim(info["regression"]))
+        assert status == 201, body
+        status, record = call(
+            "GET", f"/api/workbench/executions/{body['id']}")
+        assert record["execution"]["verdict"] == "verified-failure"
+
+        status, body = post(
+            codecheck_module.demo_claim(
+                info["fix"], test_file="tests/test_slow.py"),
+            timeout=5)
+        assert status == 201, body
+        status, record = call(
+            "GET", f"/api/workbench/executions/{body['id']}")
+        assert record["execution"]["verdict"] == "insufficient-evidence"
+    finally:
+        subprocess.run(["git", "-C", info["repo"], "worktree", "prune"],
+                       capture_output=True, timeout=60, check=False)
+
+
+def test_codeclaims_rejects_bad_requests(server):
+    call, _ = server
+    status, body = call("POST", "/api/workbench/codeclaims",
+                        {"repo": "", "claim": {"sha": "nope"}})
+    assert status == 400
+    assert "error" in body
+    status, body = call("POST", "/api/workbench/codeclaims",
+                        {"repo": "/tmp", "claim": {"sha": "a" * 40},
+                         "timeout": 99999})
+    assert status == 400
+    status, _ = call("POST", "/api/workbench/codeclaims", [1, 2])
+    assert status == 400
+    # Claimant-supplied approvals are refused outright (M2).
+    status, body = call(
+        "POST", "/api/workbench/codeclaims",
+        {"repo": "/tmp", "claim": {"sha": "a" * 40},
+         "approvals": {"a" * 40: "mallory"}})
+    assert status == 400
+    assert "never the request" in body["error"]
+
+
+def test_codeclaims_busy_lanes_503(server, tmp_path):
+    import subprocess
+
+    from veritas import codecheck as codecheck_module
+    from workbench import codeclaim as codeclaim_module
+
+    call, _ = server
+    info = codecheck_module.build_demo_repo(tmp_path)
+    lanes = codeclaim_module._lanes()
+    for _ in range(4):
+        assert lanes.acquire(blocking=False)
+    try:
+        status, body = call(
+            "POST", "/api/workbench/codeclaims",
+            {"repo": info["repo"],
+             "claim": codecheck_module.demo_claim(info["fix"])})
+        assert status == 503, body
+        assert "busy" in body["error"]
+    finally:
+        for _ in range(4):
+            lanes.release()
+    subprocess.run(["git", "-C", info["repo"], "worktree", "prune"],
+                   capture_output=True, timeout=60, check=False)
+
+
+@needs_codecheck_harness
+def test_codeclaims_owner_file_attests_reviews(server, tmp_path):
+    import subprocess
+
+    from veritas import codecheck as codecheck_module
+
+    call, _ = server
+    info = codecheck_module.build_demo_repo(tmp_path)
+    try:
+        (tmp_path / "codecheck-approvals.json").write_text(
+            json.dumps({info["fix"]: "owner"}), encoding="utf-8")
+        claim = codecheck_module.demo_claim(
+            info["fix"], require_review=True, reviewer="owner")
+        status, body = call("POST", "/api/workbench/codeclaims",
+                            {"repo": info["repo"], "claim": claim})
+        assert status == 201, body
+        status, record = call(
+            "GET", f"/api/workbench/executions/{body['id']}")
+        assert record["execution"]["verdict"] == "verified-success"
+    finally:
+        subprocess.run(["git", "-C", info["repo"], "worktree", "prune"],
+                       capture_output=True, timeout=60, check=False)
+
+
+@needs_codecheck_harness
+def test_codecheck_cli_server_mode_and_sdk(server, tmp_path):
+    import subprocess
+    import sys
+
+    from chimera.sdk import Client
+    from veritas import codecheck as codecheck_module
+
+    call, _ = server
+    info = codecheck_module.build_demo_repo(tmp_path)
+    try:
+        claim_path = tmp_path / "claim.json"
+        claim_path.write_text(
+            json.dumps(codecheck_module.demo_claim(info["fix"])),
+            encoding="utf-8")
+        done = subprocess.run(
+            [sys.executable, "-m", "veritas.codecheck",
+             "--repo", info["repo"], "--claim", str(claim_path),
+             "--server", call.base],
+            capture_output=True, text=True, timeout=300,
+            cwd=str(Path(__file__).resolve().parent.parent))
+        assert done.returncode == 0, done.stderr
+        assert json.loads(done.stdout)["status"] == "verified-success"
+        client = Client(call.base)
+        record = client.submit_codeclaim(
+            info["repo"],
+            codecheck_module.demo_claim(info["regression"]))
+        assert record.verdict == "verified-failure"
+        assert record.terminal is True
+    finally:
+        subprocess.run(["git", "-C", info["repo"], "worktree", "prune"],
+                       capture_output=True, timeout=60, check=False)

@@ -573,6 +573,51 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             revoked = self.state.executor.authz.revoke(
                 body.get("token", ""))
             return self._send(200, {"revoked": revoked})
+        if parts == ["codeclaims"]:
+            from veritas import codecheck as codecheck_module
+            from workbench import codeclaim as codeclaim_module
+
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            if not isinstance(body, dict):
+                return self._send(400, {"error":
+                                        "body must be an object"})
+            if "approvals" in body:
+                # Reviews attest owners, not claimants: self-supplied
+                # approvals would be self-attestation wearing the
+                # owner-approvals/1 producer.
+                return self._send(400, {"error":
+                                        "approvals come from the "
+                                        "owner's codecheck-approvals."
+                                        "json, never the request"})
+            owner_path = Path(self.state.root) / \
+                "codecheck-approvals.json"
+            try:
+                owner_approvals = codecheck_module.\
+                    load_approvals_file(owner_path) \
+                    if owner_path.is_file() else None
+            except codecheck_module.ClaimError as exc:
+                return self._send(500, {"error":
+                                        "owner approvals unreadable: "
+                                        f"{exc}"})
+            try:
+                exec_id = codeclaim_module.submit(
+                    self.state.store, self.state.executor.authz,
+                    body.get("repo", ""), body.get("claim"),
+                    approvals=owner_approvals,
+                    approval=body.get("approval"),
+                    timeout=body.get("timeout", 300.0),
+                    artifacts_root=Path(self.state.root) / "codeclaims",
+                    worktree_parent=Path(self.state.root) / "worktrees")
+            except codeclaim_module.CodecheckBusyError as exc:
+                return self._send(503, {"error": str(exc)})
+            except codeclaim_module.CodeclaimError as exc:
+                return self._send(400, {"error": str(exc)})
+            except authz_module.AuthzError as exc:
+                return self._send(403, {"error": str(exc)})
+            return self._send(201, {"id": exec_id})
         if parts == ["import"]:
             try:
                 result = import_paths(

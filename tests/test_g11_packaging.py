@@ -170,6 +170,13 @@ def test_sdk_models_parse_and_fail_closed():
     assert live.checks == []
     assert Event.from_dict(None).kind == "?"
     assert Execution.from_dict(None).terminal is True
+    # Truthy non-bools abstain instead of misreading as True (m10).
+    from chimera.sdk import Check
+
+    assert Check.from_dict({"satisfied": "false"}).satisfied is None
+    assert Check.from_dict({"satisfied": "0"}).satisfied is None
+    assert Check.from_dict({"satisfied": 2}).satisfied is None
+    assert Check.from_dict({"satisfied": 0}).satisfied is False
 
 
 def test_sdk_submit_request_shape():
@@ -357,6 +364,16 @@ def test_clean_wheel_install_run_verify_inspect(tmp_path):
         assert done.returncode == 0, done.stderr
         assert json.loads(done.stdout)["execution"]["verdict"] == \
             "verified-success"
+        # G13 slice smoke: the flagship claim demo runs installed.
+        # (pytest is a test-only addition to this venv, like the
+        # venv itself; git comes from the system.)
+        need = subprocess.run(
+            [str(vpy), "-m", "pip", "install", "--quiet", "pytest"],
+            capture_output=True, text=True, timeout=600)
+        assert need.returncode == 0, need.stderr
+        done = run("codecheck", "--demo", timeout=280)
+        assert done.returncode == 0, done.stderr + done.stdout
+        assert done.stdout.count("[ok]") == 4
     finally:
         server.terminate()
         try:

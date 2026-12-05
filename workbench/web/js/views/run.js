@@ -252,6 +252,11 @@ export async function viewRun(el, id, badges) {
         ? `Search Amazon for <strong>${esc(q)}</strong> and open result <strong>#${esc(String(pick))}</strong>, `
         : `Search Amazon and open one product, `)
         + `then confirm the product name and displayed price: each reached stage is judged from recorded page states (AM1–AM2).`;
+    } else if (r.workflow_id === 'code-claim') {
+      const c = (submitted && submitted.claim) || {};
+      expected = `Verify the coding-agent claim on commit <code>${esc((c.sha || '?').slice(0, 12))}</code>`
+        + `${c.test_file ? ` by running <code>${esc(c.test_file)}</code>` : ''}: `
+        + `the commit must exist, cover the expected paths, and pass its regression test in isolation.`;
     } else if (r.project_name) {
       expected = `Create a project named <strong>${esc(r.project_name)}</strong>: confirmation visible, exactly that name in the list, nothing else.`;
     } else {

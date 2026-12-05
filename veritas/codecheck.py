@@ -57,9 +57,92 @@ APPROVED_COMMANDS: Dict[str, Tuple[str, ...]] = {
                     "no:cacheprovider", "{test_file}"),
 }
 
-_SANDBOX_PROFILE = "(version 1) (allow default) (deny network*)"
+_SANDBOX_NET_PROFILE = "(version 1) (allow default) (deny network*)"
 
-_sandbox_cache: Optional[Tuple[List[str], str]] = None
+_sandbox_cache: Optional[Tuple[Optional[str], str]] = None
+
+
+def _sandbox_labels() -> Tuple[Optional[str], str]:
+    """Probe the OS network sandbox, positive AND negative control.
+
+    Returns (mechanism, label). The negative control binds a
+    loopback listener in THIS process and requires a sandboxed
+    child to FAIL to connect — a neutered sandbox reports as
+    absent, never as effective. Cached per process (~200 ms once).
+    """
+    global _sandbox_cache
+    if _sandbox_cache is not None:
+        return _sandbox_cache
+    _sandbox_cache = _probe_sandbox()
+    return _sandbox_cache
+
+
+def _probe_sandbox() -> Tuple[Optional[str], str]:
+    import socket
+
+    candidates: List[Tuple[str, List[str]]] = []
+    if shutil.which("sandbox-exec") is not None:
+        candidates.append((
+            "sandbox-exec",
+            ["sandbox-exec", "-p", _SANDBOX_NET_PROFILE]))
+    if shutil.which("unshare") is not None:
+        candidates.append(("unshare", ["unshare", "-n", "-r"]))
+    for mechanism, prefix in candidates:
+        alive = subprocess.run(
+            prefix + (["/usr/bin/true"] if mechanism == "sandbox-exec"
+                      else ["true"]),
+            capture_output=True, timeout=30, check=False)
+        if alive.returncode != 0:
+            continue
+        # Negative control: a listener WE hold must be unreachable
+        # from inside the sandbox.
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(1)
+            port = listener.getsockname()[1]
+            attempt = subprocess.run(
+                prefix + [sys.executable, "-I", "-c",
+                          "import socket; socket.create_connection("
+                          f"('127.0.0.1', {port}), timeout=5)"],
+                capture_output=True, timeout=30, check=False)
+        except OSError:
+            continue
+        finally:
+            listener.close()
+        if attempt.returncode != 0:
+            label = "sandbox-exec(net+fs)" if mechanism == \
+                "sandbox-exec" else "unshare(netns)"
+            return mechanism, label
+    return None, "none(no OS network sandbox probed alive)"
+
+
+def sandbox_prefix(workdir: Optional[str] = None
+                   ) -> Tuple[List[str], str]:
+    """Sandbox argv for a test run plus its honest label.
+
+    macOS wraps network denial with file-write containment to the
+    resolved worktree (reads stay allowed: the interpreter needs
+    the whole prefix). Linux namespaces cover the network only —
+    the label says exactly that. No mechanism yields ([], none..).
+    """
+    mechanism, label = _sandbox_labels()
+    if mechanism == "sandbox-exec" and workdir is not None:
+        resolved = str(Path(workdir).resolve())
+        if any(c in resolved for c in ("\"", "\\", "\n", "\x00")):
+            raise ClaimError(
+                f"workdir {resolved!r} cannot be sandboxed safely")
+        profile = ("(version 1) (allow default) (deny network*) "
+                   "(deny file-write*) "
+                   f"(allow file-write* (subpath \"{resolved}\")) "
+                   "(allow file-write* (literal \"/dev/null\"))")
+        return ["sandbox-exec", "-p", profile], label
+    if mechanism == "sandbox-exec":
+        return (["sandbox-exec", "-p", _SANDBOX_NET_PROFILE],
+                "sandbox-exec(net)")
+    if mechanism == "unshare":
+        return ["unshare", "-n", "-r"], label
+    return [], label
 
 
 class ClaimError(ValueError):
@@ -106,14 +189,29 @@ def _path_exists_at(repo: str, sha: str, rel: str) -> bool:
 # -- claim validation ----------------------------------------------------
 
 
-def _repo_rel(value: Any, what: str) -> str:
+def _repo_rel(value: Any, what: str, *, max_len: int = 512) -> str:
     if not isinstance(value, str) or not value:
         raise ClaimError(f"claim {what} must be a non-empty string")
+    if len(value) > max_len:
+        raise ClaimError(f"claim {what} exceeds {max_len} characters")
     if value.startswith("/") or value.startswith("~"):
         raise ClaimError(f"claim {what} must be repo-relative")
+    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in value):
+        raise ClaimError(f"claim {what} has control characters")
+    if ":" in value:
+        # git rev:path is constructed, never parsed — a colon in a
+        # path can only confuse tooling, never address anything.
+        raise ClaimError(f"claim {what} must not contain ':'")
     parts = Path(value).parts
     if not parts or any(p in ("..", ".", "") for p in parts):
         raise ClaimError(f"claim {what} escapes the repo: {value!r}")
+    if parts[0].startswith("-"):
+        # Leading dashes turn into flags at the test runner (pytest
+        # option injection: a path like --ignore=... would be parsed
+        # as an option). The runner also passes `--` first, so this
+        # is belt-and-braces, but the claim is refused either way.
+        raise ClaimError(
+            f"claim {what} must not start with '-': {value!r}")
     return "/".join(parts)
 
 
@@ -168,6 +266,8 @@ def validate_claim(raw: Any) -> Dict[str, Any]:
         conclusion = ci.get("conclusion")
         if not isinstance(conclusion, str) or not conclusion:
             raise ClaimError("claim ci.conclusion must say something")
+        if len(conclusion) > 128:
+            raise ClaimError("claim ci.conclusion exceeds 128 chars")
         url = ci.get("url", "")
         if not isinstance(url, str):
             raise ClaimError("claim ci.url must be a string")
@@ -179,6 +279,8 @@ def validate_claim(raw: Any) -> Dict[str, Any]:
         if not isinstance(reviewer, str) or not reviewer.strip():
             raise ClaimError(
                 "require_review needs a non-empty reviewer")
+        if len(reviewer.strip()) > 128:
+            raise ClaimError("claim reviewer exceeds 128 chars")
         claim["require_review"] = True
         claim["reviewer"] = reviewer.strip()
     elif rr is False and reviewer is None:
@@ -201,9 +303,10 @@ def load_claim_file(path: Any) -> Dict[str, Any]:
     if len(data) > CLAIM_CAP:
         raise ClaimError("claim file exceeds size cap")
     try:
-        return validate_claim(json.loads(data.decode("utf-8")))
+        raw = json.loads(data.decode("utf-8"))
     except ValueError as exc:
         raise ClaimError(f"claim is not JSON: {exc}") from exc
+    return validate_claim(raw)
 
 
 def load_approvals_file(path: Any) -> Dict[str, str]:
@@ -254,6 +357,10 @@ def clean_env(workdir: str) -> Dict[str, str]:
         "PYTHONNOUSERSITE": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONHASHSEED": "0",
+        # Third-party plugins autoload into every pytest run; the
+        # blessed corpus is plain asserts, so the extra TCB (and its
+        # writes outside the worktree) stays off.
+        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_CONFIG_GLOBAL": os.devnull,
     }
@@ -263,58 +370,48 @@ def clean_env(workdir: str) -> Dict[str, str]:
     return env
 
 
-def sandbox_prefix() -> Tuple[List[str], str]:
-    """OS network sandbox argv when one probes alive (cached).
-
-    macOS ``sandbox-exec`` denies all network (verified by probe);
-    Linux tries a network namespace. Anything else yields no
-    sandbox — recorded explicitly, never silently assumed.
-    """
-    global _sandbox_cache
-    if _sandbox_cache is not None:
-        return _sandbox_cache
-    if shutil.which("sandbox-exec") is not None:
-        probe = subprocess.run(
-            ["sandbox-exec", "-p", _SANDBOX_PROFILE, "/usr/bin/true"],
-            capture_output=True, timeout=30, check=False)
-        if probe.returncode == 0:
-            _sandbox_cache = (
-                ["sandbox-exec", "-p", _SANDBOX_PROFILE],
-                "sandbox-exec(deny network*)")
-            return _sandbox_cache
-    if shutil.which("unshare") is not None:
-        probe = subprocess.run(
-            ["unshare", "-n", "-r", "true"],
-            capture_output=True, timeout=30, check=False)
-        if probe.returncode == 0:
-            _sandbox_cache = (["unshare", "-n", "-r"],
-                              "unshare(netns)")
-            return _sandbox_cache
-    _sandbox_cache = ([], "none(platform has no OS sandbox)")
-    return _sandbox_cache
-
-
 def _preflight_pretest() -> None:
     """Prove the harness can run tests before judging any code.
 
     A missing pytest (or a dead interpreter) must be a loud
     ClaimError, never a verified-failure pinned on the claim.
+    Runs from a fresh owner-only directory (never world-writable
+    /tmp: ``-c`` prepends cwd to sys.path) in isolated mode.
     """
-    prefix, _ = sandbox_prefix()
+    private = tempfile.mkdtemp(prefix="codecheck-preflight-")
     try:
+        os.chmod(private, 0o700)
         completed = subprocess.run(
-            prefix + [sys.executable, "-c", "import pytest"],
+            [sys.executable, "-I", "-c", "import pytest"],
             capture_output=True, text=True, timeout=60, check=False,
-            cwd=tempfile.gettempdir(), env=clean_env(
-                tempfile.gettempdir()))
+            cwd=private, env=clean_env(private))
     except Exception as exc:
         raise ClaimError(
             f"test harness is broken: {exc}") from exc
+    finally:
+        shutil.rmtree(private, ignore_errors=True)
     if completed.returncode != 0:
         raise ClaimError(
             "test harness is broken: this interpreter "
             f"({sys.executable}) cannot import pytest; "
             "install the dev dependencies first")
+
+
+def _kill_group(proc: Any) -> None:
+    """SIGKILL the run's whole process group (stragglers included)."""
+    import signal
+
+    try:
+        if os.name == "nt":
+            proc.kill()
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError, OSError):
+        pass
+    try:
+        proc.kill()
+    except OSError:
+        pass
 
 
 def run_approved(command_id: str, test_file: str, workdir: str, *,
@@ -332,42 +429,51 @@ def run_approved(command_id: str, test_file: str, workdir: str, *,
     argv = [sys.executable if part == "python" else part
            for part in template]
     argv = [part.replace("{test_file}", test_file) for part in argv]
-    prefix, sandbox = sandbox_prefix()
+    # `--` seals the option boundary: even a hostile test_file that
+    # slipped validation is parsed as a path, never an option.
+    argv = argv[:-1] + ["--", argv[-1]]
+    prefix, sandbox = sandbox_prefix(workdir)
     tmp = Path(workdir) / "tmp"
     tmp.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
-    try:
-        completed = subprocess.run(
-            prefix + argv, capture_output=True, text=True,
-            timeout=max(1.0, timeout), check=False,
-            cwd=workdir, env=clean_env(workdir))
-        timed_out = False
-        output = (completed.stdout or "") + (completed.stderr or "")
-        exit_code: Optional[int] = completed.returncode
-    except subprocess.TimeoutExpired as exc:
-        timed_out = True
-        out = exc.stdout or b""
-        err = exc.stderr or b""
-        if isinstance(out, bytes):
-            out = out.decode("utf-8", "replace")
-        if isinstance(err, bytes):
-            err = err.decode("utf-8", "replace")
-        output = out + err
-        exit_code = None
-    log = output[:LOG_CAP]
-    return {
+    record: Dict[str, Any] = {
         "command_id": command_id,
         "argv0": Path(argv[0]).name,
         "test_file": test_file,
-        "exit_code": exit_code,
-        "timed_out": timed_out,
-        "elapsed_s": round(time.monotonic() - started, 3),
+        "timed_out": False,
         "sandbox": sandbox,
+    }
+    # Own process group (start_new_session): after the wait — pass,
+    # fail, or timeout — the WHOLE group is SIGKILLed, so daemonized
+    # grandchildren can neither wedge the log pipes nor survive to
+    # tamper with the verdict afterwards. (A payload that calls
+    # setsid() itself escapes the group; see the threat model.)
+    proc = subprocess.Popen(
+        prefix + argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, cwd=workdir, env=clean_env(workdir),
+        start_new_session=True)
+    try:
+        proc.wait(timeout=max(1.0, timeout))
+    except subprocess.TimeoutExpired:
+        record["timed_out"] = True
+    finally:
+        _kill_group(proc)
+    out, err = proc.communicate()
+    output = (out or "") + (err or "")
+    if not record["timed_out"]:
+        # A real exit code is decisive evidence (pass or fail).
+        record["exit_code"] = proc.returncode
+    # On timeout exit_code stays ABSENT: missing evidence abstains
+    # (None) instead of misjudging a wedged run as broken code.
+    log = output[:LOG_CAP]
+    record.update({
+        "elapsed_s": round(time.monotonic() - started, 3),
         "truncated": len(output) > LOG_CAP,
         "log_sha256": hashlib.sha256(
             output.encode("utf-8")).hexdigest(),
         "log_tail": log[-4000:],
-    }
+    })
+    return record
 
 
 # -- disposable worktree -------------------------------------------------
@@ -382,9 +488,15 @@ class Worktree:
         base = Path(parent) if parent is not None \
             else Path(tempfile.gettempdir())
         base.mkdir(parents=True, exist_ok=True)
-        self.path = str(base / f"codecheck-{sha[:12]}-{os.getpid()}")
-        if os.path.exists(self.path):
-            shutil.rmtree(self.path, ignore_errors=True)
+        # Unpredictable per-run directory: concurrent same-claim
+        # runs never share (and re-add over) one path. mkdtemp
+        # reserves the name, then releases it: git creates the
+        # directory itself, and a squatted path fails loudly
+        # instead of being reused.
+        reserved = tempfile.mkdtemp(
+            prefix=f"codecheck-{sha[:12]}-", dir=str(base))
+        os.rmdir(reserved)
+        self.path = reserved
 
     def __enter__(self) -> str:
         completed = subprocess.run(
@@ -395,6 +507,16 @@ class Worktree:
             raise ClaimError(
                 f"cannot check out {self.sha[:12]}: "
                 f"{completed.stderr.strip()[:200]}")
+        # Bind the checkout to the pin: the SHA is content-addressed
+        # so this cannot drift, but the assertion turns any git
+        # surprise into a loud error instead of a misjudged run.
+        got = subprocess.run(
+            ["git", "-C", self.path, "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=30, check=False)
+        if got.stdout.strip() != self.sha:
+            raise ClaimError(
+                f"worktree HEAD {got.stdout.strip()[:12]!r} does not "
+                f"match pinned {self.sha[:12]}")
         return self.path
 
     def __exit__(self, *exc: Any) -> None:
@@ -508,7 +630,8 @@ def verify_claim(repo: Any, claim: Mapping[str, Any], *,
                  approvals: Optional[Mapping[str, str]] = None,
                  worktree_parent: Any = None,
                  timeout: float = 300.0,
-                 keep_worktree: bool = False) -> Dict[str, Any]:
+                 keep_worktree: bool = False,
+                 require_sandbox: bool = False) -> Dict[str, Any]:
     """Verify one claim end to end; return the judged result.
 
     Raises ClaimError for unusable claims/repos (never judged).
@@ -534,18 +657,30 @@ def verify_claim(repo: Any, claim: Mapping[str, Any], *,
               "test_present": test_present},
              task=task, run_id=run),
     ]
+    skipped_reason = "commit missing" if not exists \
+        else ("test file missing at pinned sha"
+              if not test_present else "")
     test_record: Dict[str, Any] = {
         "command_id": claim["test_command"],
-        "test_file": claim["test_file"], "exit_code": None,
+        "test_file": claim["test_file"],
         "timed_out": False, "sandbox": "not-run",
-        "sha": None, "skipped": "commit missing",
+        "sha": None, "skipped": skipped_reason,
     }
     if exists and test_present:
         _preflight_pretest()
+        _prefix, sandbox_label = sandbox_prefix()
+        if require_sandbox and not _prefix:
+            raise ClaimError(
+                f"no OS network sandbox on this host "
+                f"({sandbox_label}); refusing to execute tests")
     worktree_path: Optional[str] = None
     tree = Worktree(repo_path, sha, worktree_parent)
     if exists and test_present:
-        entered = tree.__enter__()
+        try:
+            entered = tree.__enter__()
+        except Exception:
+            tree.__exit__()
+            raise
         worktree_path = entered
         try:
             test_record = run_approved(
@@ -607,7 +742,8 @@ def build_result_receipt(result: Mapping[str, Any], *,
             f"{claim['test_file']}",
         "tests-pass": f"{result['test_record'].get('command_id')} "
                       f"{claim['test_file']} @ {claim['sha'][:12]} "
-                      f"(log {result['test_record'].get('log_sha256', '?')[:16]})",
+                      f"(log {result['test_record'].get('log_sha256', '?')[:16]}, "
+                      f"sandbox {result['test_record'].get('sandbox', '?')})",
         "tests-bound-to-sha": f"ran at {claim['sha'][:12]}",
         "tests-approved-command": str(
             result["test_record"].get("command_id")),
@@ -683,6 +819,14 @@ def build_demo_repo(parent: Any) -> Dict[str, Any]:
         "def test_add():\n"
         "    assert add(2, 3) == 5\n",
         encoding="utf-8")
+    # A deliberately slow test: claiming it with a short timeout is
+    # the deterministic missing-evidence variant (no result exists,
+    # so the behavior check abstains instead of failing).
+    (Path(repo) / "tests" / "test_slow.py").write_text(
+        "import time\n\n\n"
+        "def test_slow():\n"
+        "    time.sleep(30)\n",
+        encoding="utf-8")
     calc.write_text(
         "def add(a, b):\n    return a - b  # BUG: subtracts\n",
         encoding="utf-8")
@@ -740,7 +884,20 @@ def main(argv: Any = None) -> int:
     parser.add_argument("--timeout", type=float, default=300.0)
     parser.add_argument("--worktree-parent", default=None)
     parser.add_argument("--keep-worktree", action="store_true")
+    parser.add_argument("--server", default=None,
+                        help="submit to a workbench server instead "
+                             "of verifying locally")
+    parser.add_argument("--approval", default=None,
+                        help="approval token (server mode, when "
+                             "policy requires one)")
+    parser.add_argument("--require-sandbox", action="store_true",
+                        help="refuse to run tests unless an OS "
+                             "network sandbox probed alive")
     parser.add_argument("--demo", action="store_true")
+    parser.add_argument("--demo-repo", default=None,
+                        help="build the synthetic demo repo under DIR "
+                             "and print its {repo, base, fix, "
+                             "regression} SHAs as JSON")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -748,6 +905,10 @@ def main(argv: Any = None) -> int:
     try:
         if args.demo:
             return _demo()
+        if args.demo_repo:
+            info = build_demo_repo(args.demo_repo)
+            print(json.dumps(info, indent=2, sort_keys=True))
+            return 0
         if not args.repo or not args.claim:
             parser.print_usage(sys.stderr)
             print("codecheck: error: --demo or --repo plus --claim",
@@ -756,10 +917,13 @@ def main(argv: Any = None) -> int:
         claim = load_claim_file(args.claim)
         approvals = load_approvals_file(args.approvals) \
             if args.approvals else None
+        if args.server:
+            return _server_mode(args, claim, approvals)
         result = verify_claim(
             args.repo, claim, approvals=approvals,
             worktree_parent=args.worktree_parent,
-            timeout=args.timeout, keep_worktree=args.keep_worktree)
+            timeout=args.timeout, keep_worktree=args.keep_worktree,
+            require_sandbox=args.require_sandbox)
         receipt = build_result_receipt(result)
         if args.receipt_out:
             Path(args.receipt_out).write_text(
@@ -785,6 +949,41 @@ def main(argv: Any = None) -> int:
         print(f"codecheck: error: {type(exc).__name__}: {exc}",
               file=sys.stderr)
         return 3
+
+
+def _server_mode(args: Any, claim: Dict[str, Any],
+                 approvals: Any) -> int:
+    from chimera.sdk import ChimeraError, Client
+
+    if approvals is not None:
+        print("codecheck: error: --approvals is local-only; the "
+              "server attests reviews from its owner file",
+              file=sys.stderr)
+        return 2
+    try:
+        client = Client(args.server, timeout=args.timeout + 120)
+        record = client.submit_codeclaim(
+            args.repo, claim, approval=args.approval,
+            timeout=args.timeout)
+    except ChimeraError as exc:
+        print(f"codecheck: error: {exc.message}", file=sys.stderr)
+        return 3
+    # Row verdicts use workbench vocabulary; report the codecheck
+    # status alongside so both modes read the same.
+    status = {"verified-success": "verified-success",
+              "verified-failure": "verified-failure"}.get(
+        record.verdict, "unavailable")
+    if args.receipt_out and record.receipt is not None:
+        Path(args.receipt_out).write_text(
+            json.dumps(record.receipt, indent=2, sort_keys=True),
+            encoding="utf-8")
+    summary = {
+        "status": status, "verdict": record.verdict,
+        "id": record.id, "sha": claim["sha"][:12],
+        "checks": [(c.check_id, c.satisfied) for c in record.checks],
+    }
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0 if status == "verified-success" else 1
 
 
 def _demo() -> int:
