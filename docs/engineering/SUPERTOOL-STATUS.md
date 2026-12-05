@@ -39,7 +39,7 @@ revision. No invented percentages.
 
 | Goal | Status | Notes |
 |------|--------|-------|
-| G14 provider abstraction | PARTIAL | Env-based endpoint/model override exists; no extra provider adapters. |
+| G14 Nexus orchestration | VERIFIED | `nexus/` package: typed `ProviderAdapter` (Meta via shared llm client, loopback-only Ollama on docs-verified OpenAI-compat endpoint, explicit openai-compat, labeled fakes; Anthropic/Google considered, not built); `SelectionPolicy` (pinned + fallback chain + change log, frozen measured runs); `Budget`/`UsageLedger` (steps/time/tokens/cost); `TaskRunner` (strict action validation, terminal vocabulary refused, verifier-only terminal states, cancellation); `ParallelRunner` (bounded workers, per-agent scopes, deterministic conflict merge). Gate: 17 tests (fake/stub contracts, no-key deterministic workflow ×2 identical, timeout/malformed/unavailable/budget/cancel safety, verdict-override refusal, fallback attribution, parallel bound/conflicts). No live calls, no invented model ids. Full suite: 1183 passed + 27 skips; ruff clean. |
 | G15 scoped tools | PARTIAL | Browser adapters exist; no fs/shell/db/API adapters. |
 | G16 MCP | NOT_STARTED | Nothing exists. |
 | G17 Studio DAG | PARTIAL | Validated linear Studio exists; no DAG/conditionals/versioning/dry-run. |

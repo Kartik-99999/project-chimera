@@ -38,7 +38,7 @@ def test_cli_doctor_reports_ready():
     report = json.loads(done.stdout)
     assert report["python"].startswith("3.")
     for name in ("chimera", "adapters", "benchmarks", "workbench",
-                 "veritas", "guard"):
+                 "veritas", "guard", "nexus"):
         assert report["packages"][name] is True, name
 
 
@@ -255,8 +255,8 @@ def test_clean_wheel_install_run_verify_inspect(tmp_path):
     # Install: all six packages import with their shipped data.
     probe = subprocess.run(
         [str(vpy), "-c",
-         "import adapters, benchmarks, chimera, guard, veritas, "
-         "workbench; "
+         "import adapters, benchmarks, chimera, guard, nexus, "
+         "veritas, workbench; "
          "from importlib import resources; "
          "assert (resources.files('benchmarks') / 'manifests' / "
          "'dev-v1.json').is_file(); "
