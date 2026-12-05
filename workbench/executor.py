@@ -1021,18 +1021,30 @@ class Executor:
             snapshot_ref = f"workbench:{exec_id}:snapshot"
         from benchmarks import contracts as contracts_module
 
+        verifier_error: Optional[str] = None
         entry = contracts_module.get_contract(spec.get("verify"))
         if entry is not None:
-            result = contracts_module.judge_contract(
-                spec["verify"],
-                snapshot if isinstance(snapshot, dict) else None,
-                entry.load_stages(trace_path),
-                spec["expected"],
-                run_id=agent_run_id,
-                snapshot_ref=snapshot_ref)
-            status = result.status
-            checks = [c.to_dict() for c in result.checks]
-            all_satisfied = result.all_satisfied
+            try:
+                result = contracts_module.judge_contract(
+                    spec["verify"],
+                    snapshot if isinstance(snapshot, dict) else None,
+                    entry.load_stages(trace_path),
+                    spec["expected"],
+                    run_id=agent_run_id,
+                    snapshot_ref=snapshot_ref)
+            except contracts_module.ContractError as exc:
+                # Verifier failure, NOT execution failure: the run's
+                # own outcome stands, the verdict abstains, and the
+                # judge bug is recorded on its own column instead of
+                # masquerading as an executor error.
+                verifier_error = str(exc)[:2000]
+                status = "unavailable"
+                checks = []
+                all_satisfied = None
+            else:
+                status = result.status
+                checks = [c.to_dict() for c in result.checks]
+                all_satisfied = result.all_satisfied
         else:
             evidence = verify_postconditions(
                 snapshot=snapshot,
@@ -1046,15 +1058,7 @@ class Executor:
             all_satisfied = evidence.all_satisfied
         self._store.replace_verification(exec_id, checks)
 
-        if status == "verified" and all_satisfied is True:
-            verdict = "verified-success"
-        elif status == "verified" and all_satisfied is False:
-            verdict = "verified-failure"
-        else:
-            # Unavailable evidence — or an inconclusive aggregate
-            # (no check failed but some check is undecided) — fails
-            # closed: never a success, never a failure.
-            verdict = "insufficient-evidence"
+        verdict = contracts_module.derive_verdict(status, all_satisfied)
 
         # Actions: in-memory judged log first, sibling log file
         # second, trace-event fallback last.
@@ -1133,6 +1137,7 @@ class Executor:
             "actions_path": actions_path,
             "seal_path": seal_path,
             "artifact_bytes": artifact_bytes,
+            "verifier_error": verifier_error,
             "progress_json": json.dumps({**progress, "phase": "done"}),
         })
 

@@ -23,6 +23,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
+from benchmarks import contracts as contracts_module
 from urllib.parse import quote_plus
 
 APPROVED_ORIGIN = "https://en.wikipedia.org"
@@ -207,29 +208,14 @@ def write_stages(trace_dir: Path, run_id: str,
     return str(path)
 
 
-def read_stages_file(path: str | None) -> List[Dict[str, Any]]:
-    if not path:
-        return []
-    try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    stages = doc.get("stages")
-    return stages if isinstance(stages, list) else []
+def read_stages_file(path):
+    """Load a stages file's stage list (delegates to contracts)."""
+    return contracts_module.read_stages_file(path)
 
 
-def stages_path_for_trace(trace_path: str | None) -> str | None:
+def stages_path_for_trace(trace_path):
     """Stages-file path next to a trace/report artifact, if derivable."""
-    if not trace_path:
-        return None
-    stem = str(trace_path)
-    if stem.endswith(".replay.json"):
-        stem = stem[: -len(".replay.json")]
-    elif stem.endswith(".json"):
-        stem = stem[: -len(".json")]
-    else:
-        return None
-    return stem + STAGES_SUFFIX
+    return contracts_module.stages_path_for_trace(trace_path)
 
 
 def stages_for_trace(trace_path: str | None) -> List[Dict[str, Any]]:

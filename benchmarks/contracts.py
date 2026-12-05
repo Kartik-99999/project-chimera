@@ -37,6 +37,17 @@ CONTRACT_VERSION = 1
 #: The only statuses a judge may report.
 STATUSES = ("verified", "unavailable")
 
+#: Input bounds for judge evidence. Snapshots and stage files are
+#: kilobytes in practice; anything past these caps is a corrupt or
+#: hostile artifact, and parsing it unbounded risks OOM or
+#: runaway recursion. Violations raise ContractError (a verifier
+#: failure, never a verdict).
+MAX_EVIDENCE_BYTES = 8 * 1024 * 1024
+MAX_EVIDENCE_DEPTH = 50
+
+#: Stages-file suffix shared by every adapter loader.
+STAGES_SUFFIX = ".stages.json"
+
 
 class ContractError(ValueError):
     """A judge violated its contract (bad input wiring or output)."""
@@ -165,6 +176,85 @@ class VerificationResult:
             else:
                 counts["inconclusive"] += 1
         return counts
+
+
+def _check_depth(value: Any, what: str) -> None:
+    """Reject evidence nesting past MAX_EVIDENCE_DEPTH (iterative)."""
+    stack = [(value, 0)]
+    while stack:
+        node, depth = stack.pop()
+        if depth > MAX_EVIDENCE_DEPTH:
+            raise ContractError(
+                f"{what} nests past {MAX_EVIDENCE_DEPTH} levels")
+        if isinstance(node, dict):
+            stack.extend((v, depth + 1) for v in node.values())
+        elif isinstance(node, (list, tuple)):
+            stack.extend((v, depth + 1) for v in node)
+
+
+def read_stages_file(path: Any) -> List[Dict[str, Any]]:
+    """Load a stages file's stage list; ``[]`` when absent/unreadable.
+
+    Canonical loader every adapter delegates to (one implementation,
+    one set of guards). Oversized or over-nested files raise
+    ContractError instead of parsing unbounded; anything else
+    unreadable yields ``[]`` (missing evidence abstains downstream).
+    """
+    if isinstance(path, Path):
+        path = str(path)
+    if not isinstance(path, str) or not path:
+        return []
+    try:
+        size = Path(path).stat().st_size
+    except OSError:
+        return []
+    if size > MAX_EVIDENCE_BYTES:
+        raise ContractError(
+            f"stages file {path!r} exceeds "
+            f"{MAX_EVIDENCE_BYTES} bytes")
+    import json as _json
+
+    try:
+        doc = _json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(doc, dict):
+        return []
+    _check_depth(doc, f"stages file {path!r}")
+    stages = doc.get("stages")
+    return stages if isinstance(stages, list) else []
+
+
+def stages_path_for_trace(trace_path: Any,
+                          suffix: str = STAGES_SUFFIX
+                          ) -> Optional[str]:
+    """Stages-file path next to a trace/report artifact, if derivable."""
+    if not trace_path:
+        return None
+    stem = trace_path if isinstance(trace_path, str) else str(trace_path)
+    if stem.endswith(".replay.json"):
+        stem = stem[: -len(".replay.json")]
+    elif stem.endswith(".json"):
+        stem = stem[: -len(".json")]
+    else:
+        return None
+    return stem + suffix
+
+
+def derive_verdict(status: str, all_satisfied: Optional[bool]) -> str:
+    """Map a normalized outcome to the row verdict (single rule).
+
+    ``verified`` + all True -> verified-success; ``verified`` + any
+    False -> verified-failure; anything else (unavailable status, or
+    an inconclusive aggregate with undecided checks and no failure)
+    -> insufficient-evidence. Contradictions cannot arise: the
+    aggregate is computed from the checks, never trusted from input.
+    """
+    if status == "verified" and all_satisfied is True:
+        return "verified-success"
+    if status == "verified" and all_satisfied is False:
+        return "verified-failure"
+    return "insufficient-evidence"
 
 
 def _aggregate(checks: List[CheckResult]) -> Optional[bool]:
@@ -320,6 +410,9 @@ def judge_contract(
     if not isinstance(expected, Mapping):
         raise ContractError(
             f"contract {name!r}: expected must be a mapping")
+    _check_depth(snapshot, f"contract {name!r} snapshot")
+    _check_depth(stages, f"contract {name!r} stages")
+    _check_depth(expected, f"contract {name!r} expected")
     if snapshot is None and not stages:
         return _unavailable(name, "no snapshot and no stage evidence",
                             snapshot_ref)
@@ -425,6 +518,9 @@ def replay_from_disk(
 
 __all__ = [
     "CONTRACT_VERSION",
+    "MAX_EVIDENCE_BYTES",
+    "MAX_EVIDENCE_DEPTH",
+    "STAGES_SUFFIX",
     "STATUSES",
     "CheckResult",
     "ContractError",
@@ -432,9 +528,12 @@ __all__ = [
     "StagesFn",
     "VerificationResult",
     "default_registry",
+    "derive_verdict",
     "get_contract",
     "judge_contract",
+    "read_stages_file",
     "register_contract",
     "registered_contracts",
     "replay_from_disk",
+    "stages_path_for_trace",
 ]

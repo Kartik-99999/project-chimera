@@ -19,6 +19,7 @@ SauceDemo practice store only. Arbitrary websites are not supported.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
@@ -543,6 +544,81 @@ def check_id_for(order: int, kind: str) -> str:
     return f"{order:02d}-{kind}"
 
 
+def _eval_evidence_entry(entry: Any) -> Optional[bool]:
+    """Judge-owned predicate over one structured evidence entry.
+
+    Returns True/False by re-evaluating the captured observation
+    against its captured expectation, or None when the entry is
+    malformed or of unknown kind (not evidence — never decisive).
+    The record's own satisfied flag is NEVER consulted here.
+    """
+    if not isinstance(entry, dict):
+        return None
+    kind = entry.get("kind")
+    if kind == "action":
+        completed = entry.get("completed")
+        if type(completed) is not bool:
+            return None
+        if not isinstance(entry.get("action"), str):
+            return None
+        if not isinstance(entry.get("selector"), str):
+            return None
+        return completed
+    if kind == "screenshot":
+        ref = entry.get("ref")
+        return True if isinstance(ref, str) and ref else None
+    if kind in ("visible", "hidden"):
+        seen = entry.get("seen")
+        if type(seen) is not bool:
+            return None
+        return seen if kind == "visible" else not seen
+    if kind in ("text-present", "text-absent"):
+        seen = entry.get("seen")
+        exp = entry.get("expected")
+        text = exp.get("text") if isinstance(exp, dict) else None
+        if not isinstance(seen, str) or not isinstance(text, str):
+            return None
+        found = text in seen
+        return found if kind == "text-present" else not found
+    if kind == "count":
+        seen = entry.get("seen")
+        exp = entry.get("expected") if isinstance(
+            entry.get("expected"), dict) else {}
+        count = exp.get("count")
+        op = exp.get("op")
+        if type(seen) is not int or type(count) is not int:
+            return None
+        if op == "eq":
+            return seen == count
+        if op == "gte":
+            return seen >= count
+        if op == "lte":
+            return seen <= count
+        return None
+    if kind == "value":
+        seen = entry.get("seen")
+        exp = entry.get("expected") if isinstance(
+            entry.get("expected"), dict) else {}
+        want = exp.get("value_hash")
+        if not _is_hash(seen) or not _is_hash(want):
+            return None
+        return seen == want
+    if kind == "url":
+        seen = entry.get("seen")
+        exp = entry.get("expected") if isinstance(
+            entry.get("expected"), dict) else {}
+        want = exp.get("url")
+        if not isinstance(seen, str) or not isinstance(want, str):
+            return None
+        return seen == want
+    return None
+
+
+def _is_hash(value: Any) -> bool:
+    return (isinstance(value, str) and len(value) == 64
+            and all(c in "0123456789abcdef" for c in value))
+
+
 def verify_studio_run(snapshot: Optional[Dict[str, Any]],
                       records: List[Dict[str, Any]],
                       expected: Mapping[str, Any]
@@ -550,37 +626,101 @@ def verify_studio_run(snapshot: Optional[Dict[str, Any]],
     """Judge a studio run from its persisted step records.
 
     ``expected`` carries the definition's ordered steps (key, order,
-    type, label). Each step becomes one check; steps without a
-    record (flow stopped early) are unavailable with an explicit
-    reason — never silently satisfied or failed. ``unavailable``
-    only when no step evidence exists at all.
+    type, label). Each step becomes one check, decided by
+    INDEPENDENT predicates over the record's structured evidence
+    entries — the record's own satisfied flag (the driver's verdict
+    on itself) is never read. Steps without a record, or without
+    relevant evidence, are inconclusive (None) — never silently
+    satisfied or failed. ``unavailable`` only when no step evidence
+    exists at all. Malformed ``expected`` steps are a harness wiring
+    bug and raise StudioError.
     """
-    checks: List[Dict[str, Any]] = []
+    raw_steps = expected.get("steps", [])
+    if not isinstance(raw_steps, list):
+        raise StudioError("studio expected.steps must be a list")
     by_order = {r.get("order"): r for r in records
                 if isinstance(r, dict)}
-    for spec in expected.get("steps", []) or []:
+    checks: List[Dict[str, Any]] = []
+    for spec in raw_steps:
+        if not isinstance(spec, dict):
+            raise StudioError(
+                "studio expected.steps entries must be objects")
         order = spec.get("order")
-        check_id = check_id_for(order, spec.get("type", "?"))
+        if type(order) is not int:
+            raise StudioError(
+                f"studio step order must be an integer, got "
+                f"{order!r}")
+        kind = spec.get("type", "?")
+        if not isinstance(kind, str):
+            raise StudioError(
+                f"studio step type must be a string, got {kind!r}")
+        check_id = check_id_for(order, kind)
+        label = spec.get("label") or kind
         record = by_order.get(order)
         if not isinstance(record, dict):
             checks.append({
                 "check_id": check_id,
                 "satisfied": None,
-                "detail": (f"step {order} "
-                           f"({spec.get('label') or spec.get('type')}) "
-                           f"has no record: flow stopped before it ran"),
+                "detail": (f"step {order} ({label}) has no record: "
+                           f"flow stopped before it ran"),
             })
             continue
-        satisfied = record.get("satisfied")
-        if satisfied is True:
-            ok: Optional[bool] = True
-        elif satisfied is False:
-            ok = False
+        raw_evidence = record.get("evidence")
+        entries = raw_evidence if isinstance(raw_evidence, list) else []
+        # Relevance: action entries must name this step's action
+        # (cross-step confusion is impossible by containment, and
+        # this makes it explicit); observation entries are relevant
+        # by containment in this step's own record.
+        relevant = [
+            e for e in entries
+            if isinstance(e, dict) and (
+                e.get("kind") != "action" or e.get("action") == kind)]
+        if not relevant:
+            checks.append({
+                "check_id": check_id,
+                "satisfied": None,
+                "detail": (f"step {order} ({label}) has no relevant "
+                           f"evidence: cannot decide"),
+            })
+            continue
+        # Retries supersede: only the latest attempt's entries
+        # decide. Entries without a valid attempt tag are corrupt
+        # and excluded (an all-corrupt step abstains below).
+        tagged = [e for e in relevant
+                  if type(e.get("attempt")) is int
+                  and e["attempt"] >= 0]
+        if not tagged:
+            checks.append({
+                "check_id": check_id,
+                "satisfied": None,
+                "detail": (f"step {order} ({label}) evidence is "
+                           f"untagged/corrupt: cannot decide"),
+            })
+            continue
+        latest = max(e["attempt"] for e in tagged)
+        decided = [_eval_evidence_entry(e) for e in tagged
+                   if e["attempt"] == latest]
+        if any(v is False for v in decided):
+            checks.append({
+                "check_id": check_id,
+                "satisfied": False,
+                "detail": (f"step {order} ({label}): observation "
+                           f"contradicts success"),
+            })
+        elif decided and all(v is True for v in decided):
+            checks.append({
+                "check_id": check_id,
+                "satisfied": True,
+                "detail": (f"step {order} ({label}): "
+                           f"{len(decided)} observation(s) hold"),
+            })
         else:
-            ok = None
-        detail = record.get("detail") or record.get("status") or "no detail"
-        checks.append({"check_id": check_id, "satisfied": ok,
-                       "detail": str(detail)[:300]})
+            checks.append({
+                "check_id": check_id,
+                "satisfied": None,
+                "detail": (f"step {order} ({label}): observations "
+                           f"malformed or indecisive: cannot decide"),
+            })
     if not checks:
         return {"status": "unavailable", "checks": []}
     if not records and not isinstance(snapshot, dict):
@@ -679,17 +819,34 @@ def read_condition(page: Any, kind: str, selector: str = "",
                    text: str = "", count: int = 0, op: str = "eq",
                    value: str = "") -> Tuple[bool, str]:
     """Evaluate one state predicate. Returns (satisfied, observed)."""
+    ok, observed, _seen = read_condition_value(
+        page, kind, selector=selector, text=text, count=count, op=op,
+        value=value)
+    return ok, observed
+
+
+def read_condition_value(page: Any, kind: str, selector: str = "",
+                         text: str = "", count: int = 0, op: str = "eq",
+                         value: str = "") -> Tuple[bool, str, Any]:
+    """Evaluate one state predicate, also returning the raw observed value.
+
+    Returns (satisfied, observed-prose, seen). ``seen`` is what the
+    judge re-evaluates (bool/int/capped text); value-kind seen is a
+    sha256 hex — field contents may be secret and must never reach
+    persisted evidence in the clear.
+    """
     if kind == "visible":
         seen = _visible_of(page, selector)
-        return seen, f"visible={str(seen).lower()}"
+        return seen, f"visible={str(seen).lower()}", seen
     if kind == "hidden":
         seen = _visible_of(page, selector)
-        return not seen, f"visible={str(seen).lower()}"
+        return not seen, f"visible={str(seen).lower()}", seen
     if kind in ("text-present", "text-absent"):
         haystack = " ".join(_texts_of(page, selector or "body"))
         found = text in haystack
         ok = found if kind == "text-present" else not found
-        return ok, f"text {'found' if found else 'absent'}"
+        return ok, f"text {'found' if found else 'absent'}", \
+            haystack[:2000]
     if kind == "count":
         seen = _count_of(page, selector)
         if op == "gte":
@@ -698,41 +855,115 @@ def read_condition(page: Any, kind: str, selector: str = "",
             ok = seen <= count
         else:
             ok = seen == count
-        return ok, f"count={seen} expected {op} {count}"
+        return ok, f"count={seen} expected {op} {count}", seen
     if kind == "value":
         seen = _value_of(page, selector)
         return seen == value, "value matches" if seen == value \
-            else "value differs"
+            else "value differs", _hash_value(seen)
     raise StudioStepError("bad-condition", f"unknown condition {kind!r}")
+
+
+def _hash_value(text: str) -> str:
+    """sha256 hex of a field value (secret-safe persisted form)."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _action_entry(kind: str, selector: str,
+                  completed: bool) -> Dict[str, Any]:
+    """Structured evidence that an action ran (or failed to run)."""
+    return {"kind": "action", "action": kind, "selector": selector,
+            "completed": completed}
+
+
+def _record_evidence(evidence: List[Dict[str, Any]],
+                     entry: Optional[Dict[str, Any]],
+                     attempt: int) -> None:
+    """Append one structured entry tagged with its attempt number.
+
+    The judge evaluates the LATEST attempt's entries (retries
+    supersede), so every entry carries the attempt that captured
+    it: 0 for pre-attempt reads (preconditions), 1-based after.
+    """
+    if entry is not None:
+        entry["attempt"] = attempt
+        evidence.append(entry)
+
+
+def _extend_evidence(evidence: List[Dict[str, Any]],
+                     entries: List[Dict[str, Any]],
+                     attempt: int) -> None:
+    for entry in entries:
+        _record_evidence(evidence, entry, attempt)
 
 
 def read_effect(page: Any, effect: Mapping[str, Any]) -> Tuple[bool, str]:
     """Evaluate an effect/precondition object. May raise on hard reads."""
-    kind = effect.get("kind", "")
-    return read_condition(
-        page, kind, selector=str(effect.get("selector") or ""),
-        text=str(effect.get("text") or ""),
-        count=int(effect.get("count") or 0),
-        op=str(effect.get("op") or "eq"))
+    ok, observed, _entry = read_effect_value(page, effect)
+    return ok, observed
+
+
+def read_effect_value(page: Any, effect: Mapping[str, Any],
+                      secrets: List[str] | tuple = ()
+                      ) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
+    """Evaluate an effect, also building its persisted evidence entry.
+
+    Returns (satisfied, observed-prose, entry). The entry carries the
+    raw observed value plus the expectation it was judged against, so
+    the judge can re-evaluate the predicate instead of trusting the
+    record's satisfied flag. Text seen/expected are redacted (both
+    sides, preserving the predicate except for a literal "***"
+    collision — vanishing and documented here).
+    """
+    kind = str(effect.get("kind", ""))
+    selector = str(effect.get("selector") or "")
+    text = str(effect.get("text") or "")
+    count = int(effect.get("count") or 0)
+    op = str(effect.get("op") or "eq")
+    ok, observed, seen = read_condition_value(
+        page, kind, selector=selector, text=text, count=count, op=op)
+    if isinstance(seen, str):
+        seen = redact(seen, list(secrets))
+    entry = {"kind": kind, "selector": selector, "seen": seen,
+             "expected": {"text": redact(text, list(secrets)),
+                          "count": count, "op": op},
+             "observed": redact(observed, list(secrets))}
+    return ok, observed, entry
 
 
 def _poll_until(page: Any, kind: str, selector: str, text: str,
-                timeout_ms: int, token: Any) -> Tuple[bool, str]:
-    """Poll a wait condition until met, timed out, or cancelled."""
+                timeout_ms: int, token: Any,
+                secrets: List[str] | tuple = ()
+                ) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
+    """Poll a wait condition until met, timed out, or cancelled.
+
+    Returns (satisfied, observed-prose, evidence-entry-or-None):
+    the entry captures the FINAL poll's raw observation for the
+    judge; an unreadable page yields no entry (missing evidence
+    abstains downstream).
+    """
     deadline = time.monotonic() + max(0, timeout_ms) / 1000
     observed = ""
+    entry: Optional[Dict[str, Any]] = None
     while True:
         if token is not None:
             token.check()
         try:
-            ok, observed = read_condition(
+            ok, observed, seen = read_condition_value(
                 page, kind, selector=selector, text=text)
         except Exception:  # noqa: BLE001 — failed reads mean "not yet"
-            ok, observed = False, "unreadable"
+            ok, observed, seen = False, "unreadable", None
+        if seen is None:
+            entry = None
+        else:
+            if isinstance(seen, str):
+                seen = redact(seen, list(secrets))
+            entry = {"kind": kind, "selector": selector, "seen": seen,
+                     "expected": {"text": redact(text, list(secrets))},
+                     "observed": redact(observed, list(secrets))}
         if ok:
-            return True, observed
+            return True, observed, entry
         if time.monotonic() >= deadline:
-            return False, observed
+            return False, observed, entry
         time.sleep(0.1)
 
 
@@ -746,19 +977,34 @@ def _confirm(reader: Callable[[], Tuple[bool, str]],
     as "not yet", so a failed confirmation reports the last
     observed state rather than a read error.
     """
+    ok, observed, _entries = _confirm_value(
+        lambda: (*reader(), []), timeout_ms, token)
+    return ok, observed
+
+
+def _confirm_value(reader: Callable[
+        [], Tuple[bool, str, List[Dict[str, Any]]]],
+        timeout_ms: int, token: Any
+        ) -> Tuple[bool, str, List[Dict[str, Any]]]:
+    """Poll a confirmation, keeping the final poll's evidence entries.
+
+    Like :func:`_confirm`, but the reader also returns structured
+    observation entries; the entries of the last poll are what the
+    judge re-evaluates.
+    """
     deadline = time.monotonic() + max(0, timeout_ms) / 1000
-    ok, observed = False, "unreadable"
+    ok, observed, entries = False, "unreadable", []
     while True:
         if token is not None:
             token.check()
         try:
-            ok, observed = reader()
+            ok, observed, entries = reader()
         except Exception:  # noqa: BLE001 — failed reads mean "not yet"
-            ok, observed = False, "unreadable"
+            ok, observed, entries = False, "unreadable", []
         if ok:
-            return True, observed
+            return True, observed, entries
         if time.monotonic() >= deadline:
-            return False, observed
+            return False, observed, entries
         time.sleep(0.1)
 
 
@@ -895,6 +1141,42 @@ def _postcondition(page: Any, step: Mapping[str, Any],
     return True, "action completed"
 
 
+def _postcondition_value(
+        page: Any, step: Mapping[str, Any],
+        rendered: Dict[str, str], environment: str,
+        env_params: Optional[Mapping[str, Any]] = None,
+        secrets: List[str] | tuple = ()
+        ) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
+    """Built-in postcondition plus its persisted evidence entry.
+
+    Navigate yields a url entry; fill/select yield a value entry
+    with hashed seen/expected (field contents may be secret); other
+    kinds have no observable postcondition (None — the step's action
+    entry is their evidence).
+    """
+    kind = step["type"]
+    if kind == "navigate":
+        want = _resolve_navigate_url(rendered.get("url", ""),
+                                      environment, env_params)
+        got = _safe_url(page)
+        return got == want, f"url={got}", {
+            "kind": "url", "selector": "", "seen": got,
+            "expected": {"url": want}, "observed": f"url={got}"}
+    if kind in ("fill", "select"):
+        selector = rendered.get("selector", "")
+        ok, observed, seen_hash = read_condition_value(
+            page, "value", selector=selector,
+            value=rendered.get("value", ""))
+        return ok, observed, {
+            "kind": "value", "selector": selector, "seen": seen_hash,
+            "expected": {"value_hash": _hash_value(
+                rendered.get("value", ""))},
+            "observed": redact(observed, list(secrets))}
+    ok, observed = _postcondition(page, step, rendered, environment,
+                                  env_params)
+    return ok, observed, None
+
+
 def _render_step(step: Mapping[str, Any],
                  values: Mapping[str, str]) -> Dict[str, str]:
     return {field: substitute(step.get(field, ""), values)
@@ -933,7 +1215,7 @@ def run_step_chimera(page: Any, step: Mapping[str, Any], order: int,
     rendered = _render_step(step, values)
     effect = step.get("effect")
     attempts: List[Dict[str, Any]] = []
-    evidence: List[Dict[str, str]] = []
+    evidence: List[Dict[str, Any]] = []
     record: Dict[str, Any] = {
         "key": step.get("key", f"s{order}"), "order": order,
         "type": step["type"], "label": step.get("label", ""),
@@ -959,24 +1241,31 @@ def run_step_chimera(page: Any, step: Mapping[str, Any], order: int,
                               token, screenshots_dir, run_id,
                               poll=True)
     # -- action steps -------------------------------------------------
+    # Every state read below appends a STRUCTURED evidence entry
+    # (raw observed value + expectation), which is what the judge
+    # re-evaluates; the record's satisfied flag is the driver's own
+    # verdict and is never trusted downstream.
     precondition = step.get("precondition")
     if precondition:
         try:
-            ok, observed = read_effect(
-                page, _render_effect(precondition, values))
+            ok, observed, entry = read_effect_value(
+                page, _render_effect(precondition, values), secrets)
         except Exception as exc:  # noqa: BLE001 — fail closed
             return _fail("precondition-unreadable",
                          f"precondition unreadable: {exc}")
+        _record_evidence(evidence, entry, 0)
         if not ok:
             return _fail("precondition-failed",
                          f"precondition not met: {observed}")
     if effect:
         effect = _render_effect(effect, values)
         try:
-            already, observed = read_effect(page, effect)
+            already, observed, entry = read_effect_value(
+                page, effect, secrets)
         except Exception as exc:  # noqa: BLE001 — fail closed
             return _fail("effect-unreadable",
                          f"effect unreadable before acting: {exc}")
+        _record_evidence(evidence, entry, 0)
         if already:
             attempts.append(_attempt_record(
                 1, time.monotonic(), skipped=True,
@@ -1000,10 +1289,12 @@ def run_step_chimera(page: Any, step: Mapping[str, Any], order: int,
                     attempts[-2].get("error", "action failed"))
             if effect:
                 try:
-                    done, observed = read_effect(page, effect)
+                    done, observed, entry = read_effect_value(
+                        page, effect, secrets)
                 except Exception as exc:  # noqa: BLE001 — fail closed
                     return _fail("unsafe-retry-refused",
                                  f"effect unreadable before retry: {exc}")
+                _record_evidence(evidence, entry, attempt)
                 if done:
                     attempts.append(_attempt_record(
                         attempt, time.monotonic(), skipped=True,
@@ -1021,16 +1312,28 @@ def run_step_chimera(page: Any, step: Mapping[str, Any], order: int,
             attempts.append(_attempt_record(
                 attempt, started, error=redact(
                     f"{type(exc).__name__}: {exc}", secrets)))
+            _record_evidence(evidence, _action_entry(
+                kind, rendered.get("selector", ""), False), attempt)
             if attempt >= max_attempts:
                 return _fail("action-failed",
                              attempts[-1]["error"])
             continue
+        _record_evidence(evidence, _action_entry(
+            kind, rendered.get("selector", ""), True), attempt)
         if effect:
-            reader = lambda: read_effect(page, effect)  # noqa: E731
+            def reader():
+                ok, observed, entry = read_effect_value(
+                    page, effect, secrets)
+                return ok, observed, [entry] if entry else []
         else:
-            reader = lambda: _postcondition(  # noqa: E731
-                page, step, rendered, environment, env_params)
-        ok, observed = _confirm(reader, timeout_ms, token)
+            def reader():
+                ok, observed, entry = _postcondition_value(
+                    page, step, rendered, environment, env_params,
+                    secrets)
+                return ok, observed, [entry] if entry else []
+        ok, observed, entries = _confirm_value(
+            reader, timeout_ms, token)
+        _extend_evidence(evidence, entries, attempt)
         attempts.append(_attempt_record(
             attempt, started, action=redact(summary, secrets),
             observation=redact(observed, secrets)))
@@ -1044,7 +1347,7 @@ def _run_read_step(page: Any, step: Mapping[str, Any], order: int,
                    rendered: Dict[str, str], values: Mapping[str, str],
                    record: Dict[str, Any],
                    attempts: List[Dict[str, Any]],
-                   evidence: List[Dict[str, str]], secrets: List[str],
+                   evidence: List[Dict[str, Any]], secrets: List[str],
                    token: Any, screenshots_dir: Optional[Path],
                    run_id: str, poll: bool) -> Dict[str, Any]:
     """Run a read-only step.
@@ -1059,9 +1362,10 @@ def _run_read_step(page: Any, step: Mapping[str, Any], order: int,
         condition = step.get("condition", "visible")
         selector = rendered.get("selector", "") if condition != \
             "text-present" else "body"
-        ok, observed = _poll_until(page, condition, selector,
-                                   rendered.get("text", ""), timeout_ms,
-                                   token)
+        ok, observed, entry = _poll_until(
+            page, condition, selector, rendered.get("text", ""),
+            timeout_ms, token, secrets)
+        _record_evidence(evidence, entry, 1)
         attempts.append(_attempt_record(
             1, started, observation=redact(observed, secrets)))
         record.update(status="passed" if ok else "failed",
@@ -1084,7 +1388,8 @@ def _run_read_step(page: Any, step: Mapping[str, Any], order: int,
                           detail=f"capture failed: {exc}")
             return record
         attempts.append(_attempt_record(1, started))
-        evidence.append({"kind": "screenshot", "ref": name})
+        _record_evidence(evidence, {"kind": "screenshot", "ref": name},
+                         1)
         record.update(status="passed", satisfied=True,
                       detail=f"captured {name}")
         return record
@@ -1096,26 +1401,32 @@ def _run_read_step(page: Any, step: Mapping[str, Any], order: int,
                                     values),
         } for assertion in step.get("assertions", []) or []]
 
-        def _all_hold() -> Tuple[bool, str]:
+        def _all_hold() -> Tuple[bool, str, List[Dict[str, Any]]]:
             failures = []
+            entries: List[Dict[str, Any]] = []
             for assertion in rendered_assertions:
-                ok, observed = read_effect(page, assertion)
+                ok, observed, entry = read_effect_value(
+                    page, assertion, secrets)
+                if entry is not None:
+                    entries.append(entry)
                 if not ok:
                     failures.append(observed)
             if failures:
-                return False, "; ".join(failures)[:300]
+                return False, "; ".join(failures)[:300], entries
             return True, (f"{len(rendered_assertions)} "
-                          f"assertions hold")
+                          f"assertions hold"), entries
 
         if poll:
-            ok, observed = _confirm(_all_hold, timeout_ms, token)
+            ok, observed, entries = _confirm_value(
+                _all_hold, timeout_ms, token)
             failures = [] if ok else [observed]
         else:
             try:
-                ok, observed = _all_hold()
+                ok, observed, entries = _all_hold()
             except Exception as exc:  # noqa: BLE001 — fail closed
-                ok, observed = False, f"unreadable: {exc}"
+                ok, observed, entries = False, f"unreadable: {exc}", []
             failures = [] if ok else [observed]
+        _extend_evidence(evidence, entries, 1)
         attempts.append(_attempt_record(1, started))
         if failures:
             record.update(status="failed", satisfied=False,
@@ -1127,28 +1438,49 @@ def _run_read_step(page: Any, step: Mapping[str, Any], order: int,
         return record
     # verify-text / verify-count: assert (eventually when polling).
     if kind == "verify-text":
-        reader = lambda: read_condition(  # noqa: E731
-            page, "text-present"
-            if step.get("expect", "present") == "present"
-            else "text-absent",
-            selector=rendered.get("selector", ""),
-            text=rendered.get("text", ""))
+        vt_kind = "text-present" \
+            if step.get("expect", "present") == "present" \
+            else "text-absent"
+
+        def reader():
+            ok, observed, seen = read_condition_value(
+                page, vt_kind, selector=rendered.get("selector", ""),
+                text=rendered.get("text", ""))
+            entry = {"kind": vt_kind,
+                     "selector": rendered.get("selector", ""),
+                     "seen": seen, "expected": {
+                         "text": redact(rendered.get("text", ""),
+                                        secrets)},
+                     "observed": redact(observed, secrets)}
+            return ok, observed, [entry]
     else:
-        reader = lambda: read_condition(  # noqa: E731
-            page, "count", selector=rendered.get("selector", ""),
-            count=int(step.get("count", 0)),
-            op=str(step.get("op", "eq")))
+        vc_count = int(step.get("count", 0))
+        vc_op = str(step.get("op", "eq"))
+
+        def reader():
+            ok, observed, seen = read_condition_value(
+                page, "count", selector=rendered.get("selector", ""),
+                count=vc_count, op=vc_op)
+            entry = {"kind": "count",
+                     "selector": rendered.get("selector", ""),
+                     "seen": seen, "expected": {
+                         "count": vc_count, "op": vc_op},
+                     "observed": redact(observed, secrets)}
+            return ok, observed, [entry]
     if poll:
-        ok, observed = _confirm(reader, timeout_ms, token)
+        ok, observed, entries = _confirm_value(
+            reader, timeout_ms, token)
+        _extend_evidence(evidence, entries, 1)
     else:
         try:
-            ok, observed = reader()
+            ok, observed, entries = reader()
         except Exception as exc:  # noqa: BLE001 — fail closed
             attempts.append(_attempt_record(
                 1, started, error=f"{type(exc).__name__}: {exc}"))
             record.update(status="failed", satisfied=False,
                           detail=f"verification unreadable: {exc}")
             return record
+        _extend_evidence(evidence, entries, 1)
     attempts.append(_attempt_record(
         1, started, observation=redact(observed, secrets)))
     record.update(status="passed" if ok else "failed", satisfied=ok,
@@ -1173,7 +1505,7 @@ def run_step_replay(page: Any, step: Mapping[str, Any], order: int,
     kind = step["type"]
     rendered = _render_step(step, values)
     attempts: List[Dict[str, Any]] = []
-    evidence: List[Dict[str, str]] = []
+    evidence: List[Dict[str, Any]] = []
     record: Dict[str, Any] = {
         "key": step.get("key", f"s{order}"), "order": order,
         "type": kind, "label": step.get("label", ""),
@@ -1201,13 +1533,20 @@ def run_step_replay(page: Any, step: Mapping[str, Any], order: int,
             "text-present" else "body"
         started = time.monotonic()
         try:
-            ok, observed = read_condition(
+            ok, observed, seen = read_condition_value(
                 page, condition, selector=selector,
                 text=rendered.get("text", ""))
         except Exception as exc:  # noqa: BLE001 — single read failed
             attempts.append(_attempt_record(
                 1, started, error=f"{type(exc).__name__}: {exc}"))
             return _fail("wait-unreadable", attempts[-1]["error"])
+        if isinstance(seen, str):
+            seen = redact(seen, secrets)
+        _record_evidence(evidence, {
+            "kind": condition, "selector": selector, "seen": seen,
+            "expected": {"text": redact(
+                rendered.get("text", ""), secrets)},
+            "observed": redact(observed, secrets)}, 1)
         attempts.append(_attempt_record(
             1, started, observation=redact(observed, secrets)))
         if ok:
@@ -1227,15 +1566,27 @@ def run_step_replay(page: Any, step: Mapping[str, Any], order: int,
         attempts.append(_attempt_record(
             1, started, error=redact(f"{type(exc).__name__}: {exc}",
                                      secrets)))
+        _record_evidence(evidence, _action_entry(
+            kind, rendered.get("selector", ""), False), 1)
         return _fail("action-failed", attempts[-1]["error"])
+    _record_evidence(evidence, _action_entry(
+        kind, rendered.get("selector", ""), True), 1)
     effect = step.get("effect")
     if effect:
-        reader = lambda: read_effect(  # noqa: E731
-            page, _render_effect(effect, values))
+        rendered_effect = _render_effect(effect, values)
+
+        def reader():
+            ok, observed, entry = read_effect_value(
+                page, rendered_effect, secrets)
+            return ok, observed, [entry] if entry else []
     else:
-        reader = lambda: _postcondition(  # noqa: E731
-            page, step, rendered, environment, env_params)
-    ok, observed = _confirm(reader, timeout_ms, token)
+        def reader():
+            ok, observed, entry = _postcondition_value(
+                page, step, rendered, environment, env_params,
+                secrets)
+            return ok, observed, [entry] if entry else []
+    ok, observed, entries = _confirm_value(reader, timeout_ms, token)
+    _extend_evidence(evidence, entries, 1)
     attempts.append(_attempt_record(
         1, started, action=redact(summary, secrets),
         observation=redact(observed, secrets)))

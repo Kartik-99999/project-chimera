@@ -418,6 +418,8 @@ def test_verify_studio_run_marks_missing_unavailable() -> None:
          "label": "Go"},
         {"key": "b", "order": 2, "type": "click", "label": "Do"},
     ]}
+    # A legacy record (satisfied flag, no structured evidence)
+    # abstains: the judge never trusts the driver's verdict.
     got = studio.verify_studio_run(
         {"url": "x"},
         [{"order": 1, "type": "navigate", "status": "passed",
@@ -426,6 +428,19 @@ def test_verify_studio_run_marks_missing_unavailable() -> None:
     assert got["status"] == "verified"
     assert [c["check_id"] for c in got["checks"]] == [
         "01-navigate", "02-click"]
+    assert got["checks"][0]["satisfied"] is None
+    assert got["checks"][1]["satisfied"] is None
+    # Structured observations decide independently of the flag.
+    got = studio.verify_studio_run(
+        {"url": "x"},
+        [{"order": 1, "type": "navigate", "status": "passed",
+          "satisfied": False, "detail": "driver disagrees",
+          "evidence": [
+              {"kind": "action", "action": "navigate",
+               "selector": "", "completed": True, "attempt": 1},
+              {"kind": "url", "selector": "", "seen": "x",
+               "expected": {"url": "x"}, "attempt": 1}]}],
+        expected)
     assert got["checks"][0]["satisfied"] is True
     assert got["checks"][1]["satisfied"] is None
     empty = studio.verify_studio_run(None, [], expected)

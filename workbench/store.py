@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS executions (
     actions_path TEXT,
     seal_path TEXT,                 -- tamper-evident seal sidecar (nullable)
     artifact_bytes INTEGER,         -- sealed artifact total (nullable)
+    verifier_error TEXT,            -- judge failure (verdict abstains)
     progress_json TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_exec_source ON executions(source);
@@ -232,6 +233,14 @@ class Store:
                     "ALTER TABLE executions ADD COLUMN "
                     "artifact_bytes INTEGER")
                 columns.append("artifact_bytes")
+            # Idempotent migration: verifier-failure marker. A judge
+            # crash is distinct from a run failure; pre-existing rows
+            # predate the distinction and stay NULL.
+            if "verifier_error" not in columns:
+                self._conn.execute(
+                    "ALTER TABLE executions ADD COLUMN "
+                    "verifier_error TEXT")
+                columns.append("verifier_error")
             self._conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_exec_campaign "
                 "ON executions(campaign_id)")
@@ -298,7 +307,7 @@ class Store:
         "error_type", "failure_category", "retries", "actions_count",
         "trace_path", "snapshot_path", "screenshot_path",
         "actions_path", "seal_path", "progress_json", "project_name",
-        "stage_timings_json", "artifact_bytes",
+        "stage_timings_json", "artifact_bytes", "verifier_error",
     })
 
     @_locked
