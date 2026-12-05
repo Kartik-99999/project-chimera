@@ -54,7 +54,9 @@ Threat model: `docs/threat_model.md` (§10 covers G20–G28).
       failed (runs 47558435361/47558461726): missing PyYAML,
       restricted userns sandbox, pytest-9 `--version` boundary.
       Recovered at 8fdf4f9 (runs 47563125257 push + 47563131200
-      PR, 10/10 jobs each; 1429 passed, 0 skipped per leg).
+      PR, 10/10 jobs each; 1429 passed, 0 skipped per leg);
+      re-verified at b6582d8 (runs 47564172624 push +
+      47564176391 PR, identical green).
       Local green MUST NOT be read as remote green.
 - [x] `ruff check` clean; node tests green (local + CI lint/js legs)
 - [x] Frozen evidence bytes unchanged (`verify-frozen.sh`)
