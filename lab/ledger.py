@@ -10,6 +10,9 @@ SUPPORTED / CONTRADICTED / PARTIAL / UNVERIFIED / UNAVAILABLE.
 from __future__ import annotations
 
 import json
+import os
+import tempfile
+import threading
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
@@ -108,6 +111,7 @@ class Ledger:
 
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
+        self._lock = threading.Lock()
         self._claims: Dict[str, Claim] = {}
         if self.path.exists():
             raw = json.loads(self.path.read_text(encoding="utf-8"))
@@ -123,31 +127,49 @@ class Ledger:
 
     def seed(self, records: List[Mapping[str, Any]]) -> List[str]:
         """Load seed claims (ids must be new); returns added ids."""
-        added = []
-        for record in records:
-            claim = validate_claim(record)
-            if claim.id in self._claims:
-                raise ValueError(
-                    f"seed claim {claim.id!r} already present")
-            self._claims[claim.id] = claim
-            added.append(claim.id)
-        self.save()
-        return added
+        with self._lock:
+            added = []
+            for record in records:
+                claim = validate_claim(record)
+                if claim.id in self._claims:
+                    raise ValueError(
+                        f"seed claim {claim.id!r} already present")
+                self._claims[claim.id] = claim
+                added.append(claim.id)
+            self._save_locked()
+            return added
 
     def save(self) -> None:
+        with self._lock:
+            self._save_locked()
+
+    def _save_locked(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         blob = {cid: asdict(c) for cid, c in sorted(
             self._claims.items())}
-        self.path.write_text(json.dumps(blob, indent=2,
-                                        sort_keys=True),
-                             encoding="utf-8")
+        data = json.dumps(blob, indent=2, sort_keys=True)
+        fd, tmp_name = tempfile.mkstemp(
+            dir=str(self.path.parent), prefix=".claims.",
+            suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(data)
+            os.replace(tmp_name, self.path)
+        except BaseException:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
 
     def get(self, claim_id: str) -> Optional[Claim]:
-        return self._claims.get(claim_id)
+        with self._lock:
+            return self._claims.get(claim_id)
 
     def list(self, status: Optional[str] = None,
              claim_type: Optional[str] = None) -> List[Claim]:
-        rows = list(self._claims.values())
+        with self._lock:
+            rows = list(self._claims.values())
         if status is not None:
             rows = [c for c in rows if c.status == status]
         if claim_type is not None:
@@ -157,28 +179,30 @@ class Ledger:
     def register(self, raw: Mapping[str, Any]) -> Claim:
         """Register a new claim (always UNVERIFIED at birth)."""
         claim = validate_claim(raw)
-        if claim.id in self._claims:
-            raise ValueError(
-                f"claim {claim.id!r} already registered")
-        if claim.status != "UNVERIFIED":
-            raise ValueError(
-                "new claims register as UNVERIFIED; verification "
-                "moves them")
-        self._claims[claim.id] = claim
-        self.save()
-        return claim
+        with self._lock:
+            if claim.id in self._claims:
+                raise ValueError(
+                    f"claim {claim.id!r} already registered")
+            if claim.status != "UNVERIFIED":
+                raise ValueError(
+                    "new claims register as UNVERIFIED; verification "
+                    "moves them")
+            self._claims[claim.id] = claim
+            self._save_locked()
+            return claim
 
     def set_status(self, claim_id: str, status: str,
                    detail: str) -> Claim:
         """Move a claim (records the reason in `detail`)."""
-        current = self._claims.get(claim_id)
-        if current is None:
-            raise KeyError(f"unknown claim {claim_id!r}")
-        if status not in STATUSES:
-            raise ValueError(f"bad status {status!r}")
-        updated = Claim(
-            **{**asdict(current), "status": status,
-               "detail": detail})
-        self._claims[claim_id] = updated
-        self.save()
-        return updated
+        with self._lock:
+            current = self._claims.get(claim_id)
+            if current is None:
+                raise KeyError(f"unknown claim {claim_id!r}")
+            if status not in STATUSES:
+                raise ValueError(f"bad status {status!r}")
+            updated = Claim(
+                **{**asdict(current), "status": status,
+                   "detail": detail})
+            self._claims[claim_id] = updated
+            self._save_locked()
+            return updated

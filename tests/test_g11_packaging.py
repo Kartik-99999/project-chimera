@@ -253,11 +253,11 @@ def test_clean_wheel_install_run_verify_inspect(tmp_path):
             timeout=kwargs.pop("timeout", 120), cwd=str(tmp_path),
             env={k: v for k, v in env.items() if v}, **kwargs)
 
-    # Install: all six packages import with their shipped data.
+    # Install: all thirteen packages import with their shipped data.
     probe = subprocess.run(
         [str(vpy), "-c",
-         "import adapters, benchmarks, chimera, guard, mcp, "
-         "nexus, sandbox, tools, veritas, workbench; "
+         "import adapters, arena, benchmarks, chimera, guard, lab, "
+         "mcp, nexus, recovery, sandbox, tools, veritas, workbench; "
          "from importlib import resources; "
          "assert (resources.files('benchmarks') / 'manifests' / "
          "'dev-v1.json').is_file(); "
@@ -265,11 +265,38 @@ def test_clean_wheel_install_run_verify_inspect(tmp_path):
          "'quiz-grade' / 'contract.json').is_file(); "
          "assert (resources.files('workbench') / 'web' / "
          "'index.html').is_file(); "
+         "assert (resources.files('arena') / 'fixtures' / "
+         "'form-create.html').is_file(); "
+         "assert (resources.files('lab') / 'seed_claims.json').is_file(); "
+         "assert (resources.files('lab') / 'data' / 'experiments' / "
+         "'verifier-accuracy-v1' / 'analyze.py').is_file(); "
          "print('imports+data ok')"],
         capture_output=True, text=True, timeout=120, cwd=str(tmp_path),
         env={k: v for k, v in env.items() if v})
     assert probe.returncode == 0, probe.stderr
     assert "imports+data ok" in probe.stdout
+
+    # Installed lab: a seed claim verifies clean against the
+    # shipped evidence mirror (no source checkout present).
+    installed = subprocess.run(
+        [str(vpy), "-c",
+         "import json, tempfile; "
+         "from pathlib import Path; "
+         "from importlib import resources; "
+         "from lab.ledger import validate_claim; "
+         "from lab import checks as checks_module; "
+         "seeds = json.loads((resources.files('lab') / "
+         "'seed_claims.json').read_text()); "
+         "claim = [validate_claim(r) for r in seeds "
+         "if r['id'] == 'va-precision-rerun'][0]; "
+         "root = Path(tempfile.mkdtemp()); "
+         "findings = checks_module.verify_claim(claim, root); "
+         "assert findings == [], findings; "
+         "print('installed-verify ok')"],
+        capture_output=True, text=True, timeout=180, cwd=str(tmp_path),
+        env={k: v for k, v in env.items() if v})
+    assert installed.returncode == 0, installed.stderr
+    assert "installed-verify ok" in installed.stdout
 
     done = run("doctor")
     assert done.returncode == 0, done.stderr

@@ -22,13 +22,11 @@ def _read_snippet(root: Path, location: str,
     if "://" in location:
         return {"location": location, "kind": "url",
                 "note": "external source; verify by visiting"}
-    target = (root / location).resolve()
-    try:
-        target.relative_to(root.resolve())
-    except ValueError:
+    if location.startswith("/") or ".." in Path(location).parts:
         return {"location": location, "kind": "escape",
                 "note": "path escapes the repository"}
-    if not target.is_file():
+    target = checks_module.resolve_artifact(root, location)
+    if target is None:
         return {"location": location, "kind": "missing",
                 "note": "file does not exist"}
     try:

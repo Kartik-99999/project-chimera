@@ -121,6 +121,9 @@ environment to its checkpoint, `manual` records intent and alerts
 without executing anything. Get the token via the run page's Recovery
 panel (Request + approve) or the approvals API. The original run
 keeps its verdict either way. Exit 1 when the plan is refused.
+Note: retry replays submit params without run-level tokens, so
+retrying external/profile runs fails closed — resubmit those
+fresh with a new approval.
 
 ## Claim ledger
 

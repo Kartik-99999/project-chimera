@@ -584,3 +584,34 @@ isolation is G19 work).
   run-status `succeeded` when the run itself completed: status is
   run health, verdict is judgment (established `derive_verdict`
   semantics, shared with browser flows).
+
+## 10. G20–G28 addendum (2026-12-05) — recovery, arena, lab, supply
+
+New surfaces since G13, each with its enforced control and proof.
+"Verified" means covered by an executed test named here.
+
+| # | Surface | Control (enforced, not logged) | Proof |
+|---|---------|-------------------------------|-------|
+| R1 | Recovery re-runs consequential work | `recovery.execute` Guard policy (default require-approval); exact plan binding; transient-only retry with 3/run budget; redacted submit params refused for replay | `tests/test_g20_recovery.py` (approval, budget, refusal, secret-replay, duplicate-key cases) |
+| R2 | Recovery rewrites history | Failed runs never edited: retry/compensate/rollback create NEW runs; originals keep verdicts; every attempt recorded | `test_retry_transient_replays_params_as_new_run`, compensate/rollback e2e verdict assertions |
+| R3 | Blind retry of writes | Action-level idempotency refusal in Chimera driver + run-level transient-only gate; unknown faults fail closed | `test_chimera_refuses_blind_retry_of_non_idempotent`, unknown/manual retry refusals |
+| R4 | Rollback of shared state | Rollback offered only for fixture-owned disposable environments (demo `empty`); everything else refused | `test_rollback_unsupported_workflow_refused` |
+| A1 | Arena oracle leakage to agents | Agents are DOM-only scripts; a test greps `arena/agents.py` for the oracle handle and fails on any reference | `test_agents_never_touch_oracle_state` |
+| A2 | Arena fixture escape | Fixture URLs resolved + containment-checked against `arena/fixtures/`; NetGuard file-policy context per episode, fail-closed when unroutable | `test_fixture_url_contained`, denied-cell denial assertions |
+| L1 | Claim-ledger recompute as code execution | Recompute allowlist (3 read-only analyzer scripts), repo-contained args only, no flags/URLs/shell, 120 s timeout; runners that write are excluded | `test_check_recompute_forbids_unlisted` |
+| L2 | Auto-certification of claims | Checks only demote (severity-ordered); SUPPORTED stays an operator assertion; examples keep labels | `test_suggest_status_downgrades_only`, verify-endpoint tests |
+| L3 | Ledger path traversal | Support/artifact paths resolved + containment-checked; escapes flagged, never opened | `test_check_artifacts_escape_and_missing` |
+| S1 | CI action substitution | All 14 action refs pinned to reviewed tag-commit SHAs (tag comments kept) | `test_ci_actions_pinned_to_shas` |
+| S2 | Vulnerable closure | pip-audit over the pinned closure in CI; single scoped waiver (PYSEC-2026-1845, 3.9 leg only, local-/tmp-only) | `test_waiver_scope_documented`, pip-audit job |
+| S3 | Unlogged store races | Every `Store` accessor holds the lock (the one exception, `list_events`, caused native sqlite segfaults and was locked) | Full suite green repeatedly post-fix; `test_concurrent_readers_and_writers_stay_consistent` |
+
+### Accepted residuals (unchanged in kind, restated for scope)
+
+- Recovery approvals inherit the loopback operator model (m9):
+  adequate for the single-user tool only.
+- Arena determinism is by construction (scripted agents, static
+  fixtures), not adversarially red-teamed.
+- The SBOM describes the installed Python closure; Chromium and
+  OS packages are recorded by version string only.
+- pip-audit is one scanner: "no other known advisories in the
+  pinned closure" is the claim, not "no vulnerabilities."

@@ -54,12 +54,14 @@ chimera = "chimera.cli:main"
 # `tests/` (which has an `__init__.py`), so setuptools' automatic
 # discovery would fail with "multiple top-level packages discovered".
 # G11: the full platform ships — agent, harness, workbench, contracts,
-# guard, nexus, tools, mcp, sandbox — so a clean install can run, verify and inspect. All
-# ten are stdlib-only at import time (Playwright imports lazily);
+# guard, nexus, tools, mcp, sandbox — so a clean install can run, verify and inspect.
+# G20/G22/G24 add recovery, arena, lab. All thirteen are stdlib-only
+# at import time (Playwright imports lazily);
 # pinned in tests/test_g11_packaging.py, which installs the wheel
 # into a venv.
 packages = ["chimera", "adapters", "benchmarks", "workbench",
-            "veritas", "guard", "nexus", "tools", "mcp", "sandbox"]
+            "veritas", "guard", "nexus", "tools", "mcp", "sandbox",
+            "recovery", "arena", "lab"]
 
 [tool.setuptools.package-data]
 # Byte-identical copies of demo_app/index.html + contact.html (pinned
@@ -74,6 +76,16 @@ veritas = ["examples/quiz-grade/*.json"]
 # present (the run view degrades honestly without /research/js).
 workbench = ["web/index.html", "web/css/*.css", "web/js/*.js",
              "web/js/views/*.js"]
+# Arena fixtures + lab seed/fixtures: runtime data the installed
+# arena runner and claim ledger resolve without a source tree.
+arena = ["fixtures/*.html"]
+lab = ["seed_claims.json", "fixtures/*.log",
+       "data/experiments/verifier-accuracy-v1/*.py",
+       "data/experiments/verifier-accuracy-v1/runs/*/*",
+       "data/experiments/repro-mb-v1-pilot/*.py",
+       "data/experiments/repro-mb-v1-pilot/runs/*/*",
+       "data/experiments/arena-pilot-v1/runs/*/*",
+       "data/experiments/matched-budget-v1/runs/*.json"]
 
 [tool.pytest.ini_options]
 # Rootdir is now the project root, because this file is the pytest

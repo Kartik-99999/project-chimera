@@ -137,13 +137,19 @@ def recover(store: Any, executor: Any, authz: Any, exec_id: str,
     held = store.reserve_recovery_key(
         key, exec_id,
         f"{strategy}:{record.get('workflow_id')}")
+    if held["duplicate"] and held.get("status") not in (
+            "reserved", "applied"):
+        # A refused/errored plan left this key behind: release it
+        # so an approved resubmission re-drives authz+execution
+        # (the refused attempt row stays as audit).
+        store.release_recovery_key(key)
+        held = store.reserve_recovery_key(
+            key, exec_id,
+            f"{strategy}:{record.get('workflow_id')}")
     if held["duplicate"]:
-        prior = store.list_recovery_attempts(exec_id)
-        match = next(
-            (a for a in prior
-             if (a.get("detail") or "").startswith(fingerprint[:16])),
-            None)
-        return {"duplicate": True, "attempt": match,
+        return {"duplicate": True,
+                "attempt": _prior_attempt(
+                    store, exec_id, held, fingerprint),
                 "key": key, "status": held["status"]}
     attempt_id = store.create_recovery_attempt({
         "exec_id": exec_id, "strategy": strategy,
@@ -155,8 +161,7 @@ def recover(store: Any, executor: Any, authz: Any, exec_id: str,
     def _refuse(reason: str) -> Dict[str, Any]:
         store.update_recovery_attempt(
             attempt_id, {"status": "refused", "detail": reason})
-        store.complete_recovery_key(key, "skipped",
-                                    {"refused": reason})
+        store.release_recovery_key(key)
         return {"duplicate": False, "attempt_id": attempt_id,
                 "status": "refused", "detail": reason}
 
@@ -239,25 +244,46 @@ def _retry(store: Any, executor: Any, record: Mapping[str, Any],
         store.update_recovery_attempt(
             attempt_id, {"status": "error",
                          "detail": f"resubmit failed: {exc}"})
-        store.complete_recovery_key(key, "skipped",
-                                    {"error": str(exc)})
+        store.release_recovery_key(key)
         return {"duplicate": False, "attempt_id": attempt_id,
                 "status": "error", "detail": f"resubmit failed: {exc}"}
     store.update_recovery_attempt(
         attempt_id, {"status": "done", "new_exec_id": new_id,
                      "detail": f"retrying as {new_id}"})
-    store.complete_recovery_key(key, "applied",
-                                {"new_exec_id": new_id})
+    store.complete_recovery_key(
+        key, "applied",
+        {"attempt_id": attempt_id, "new_exec_id": new_id})
     return {"duplicate": False, "attempt_id": attempt_id,
             "status": "done", "new_exec_id": new_id}
+
+
+def _prior_attempt(store: Any, exec_id: str, held: Mapping[str, Any],
+                   fingerprint: str) -> Optional[Dict[str, Any]]:
+    """Resolve the first attempt behind a duplicate key."""
+    prior = store.list_recovery_attempts(exec_id)
+    try:
+        result = json.loads(held.get("result_json") or "{}")
+    except ValueError:
+        result = {}
+    target = result.get("attempt_id")
+    if target:
+        match = next(
+            (a for a in prior if a.get("id") == target), None)
+        if match is not None:
+            return match
+    # In-flight attempts have no completion record yet; their
+    # detail still carries the plan fingerprint prefix.
+    return next(
+        (a for a in prior
+         if (a.get("detail") or "").startswith(fingerprint[:16])),
+        None)
 
 
 def _finish_refused(store: Any, attempt_id: str, key: str,
                     reason: str) -> Dict[str, Any]:
     store.update_recovery_attempt(
         attempt_id, {"status": "refused", "detail": reason})
-    store.complete_recovery_key(key, "skipped",
-                                {"refused": reason})
+    store.release_recovery_key(key)
     return {"duplicate": False, "attempt_id": attempt_id,
             "status": "refused", "detail": reason}
 
@@ -280,15 +306,15 @@ def _compensate(store: Any, executor: Any, record: Mapping[str, Any],
         store.update_recovery_attempt(
             attempt_id, {"status": "error",
                          "detail": f"compensation failed: {exc}"})
-        store.complete_recovery_key(key, "skipped",
-                                    {"error": str(exc)})
+        store.release_recovery_key(key)
         return {"duplicate": False, "attempt_id": attempt_id,
                 "status": "error", "detail": f"compensation failed: {exc}"}
     store.update_recovery_attempt(
         attempt_id, {"status": "done",
                      "new_exec_id": outcome.get("exec_id"),
                      "detail": outcome.get("detail", "")})
-    store.complete_recovery_key(key, "applied", outcome)
+    store.complete_recovery_key(
+        key, "applied", {**outcome, "attempt_id": attempt_id})
     return {"duplicate": False, "attempt_id": attempt_id,
             "status": "done",
             "new_exec_id": outcome.get("exec_id"), **outcome}
@@ -313,15 +339,15 @@ def _rollback(store: Any, executor: Any, record: Mapping[str, Any],
         store.update_recovery_attempt(
             attempt_id, {"status": "error",
                          "detail": f"rollback failed: {exc}"})
-        store.complete_recovery_key(key, "skipped",
-                                    {"error": str(exc)})
+        store.release_recovery_key(key)
         return {"duplicate": False, "attempt_id": attempt_id,
                 "status": "error", "detail": f"rollback failed: {exc}"}
     store.update_recovery_attempt(
         attempt_id, {"status": "done",
                      "new_exec_id": outcome.get("exec_id"),
                      "detail": outcome.get("detail", "")})
-    store.complete_recovery_key(key, "applied", outcome)
+    store.complete_recovery_key(
+        key, "applied", {**outcome, "attempt_id": attempt_id})
     return {"duplicate": False, "attempt_id": attempt_id,
             "status": "done",
             "new_exec_id": outcome.get("exec_id"), **outcome}
@@ -332,8 +358,9 @@ def _manual(store: Any, attempt_id: str, key: str,
     detail = f"manual recovery recorded: {plan['reason']}"
     store.update_recovery_attempt(
         attempt_id, {"status": "done", "detail": detail})
-    store.complete_recovery_key(key, "applied",
-                                {"manual": plan["reason"]})
+    store.complete_recovery_key(
+        key, "applied",
+        {"attempt_id": attempt_id, "manual": plan["reason"]})
     try:
         store.record_alert(
             "policy", "warn",

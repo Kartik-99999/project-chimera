@@ -39,20 +39,62 @@ def _finding(code: str, detail: str) -> Dict[str, str]:
     return {"code": code, "detail": detail}
 
 
+def _contained_file(root: Path, location: str) -> Path | None:
+    """Repo-contained file path, or None (URL/escape/absolute)."""
+    if "://" in location:
+        return None
+    candidate = Path(location)
+    if candidate.is_absolute():
+        return None
+    try:
+        target = (root / candidate).resolve()
+        target.relative_to(root.resolve())
+    except ValueError:
+        return None
+    return target
+
+
+def resolve_artifact(root: Path, location: str) -> Path | None:
+    """Resolve an artifact against the checkout or installed data.
+
+    In a source checkout every artifact resolves under ``root``.
+    In an install (where ``root`` is site-packages and the
+    experiments tree is absent), ``experiments/...`` locations
+    fall back to the byte-identical mirror shipped as
+    ``lab/data/...`` (pinned by test). Anything else missing is
+    genuinely missing — never synthesized.
+    """
+    direct = _contained_file(root, location)
+    if direct is not None and direct.exists():
+        return direct
+    if "://" in location or location.startswith("/"):
+        return None
+    import lab as _lab
+
+    mirror_base = Path(_lab.__file__).resolve().parent / "data"
+    try:
+        mirror = (mirror_base / location).resolve()
+        mirror.relative_to(mirror_base.resolve())
+    except ValueError:
+        return None
+    if mirror.exists():
+        return mirror
+    return None
+
+
 def check_artifacts_exist(claim: Claim, root: Path) -> List[Dict[str, str]]:
     findings = []
     for location in list(claim.support) + list(claim.artifacts):
         if "://" in location:
             continue  # URLs are provenance, not files
-        target = (root / location).resolve()
-        try:
-            target.relative_to(root.resolve())
-        except ValueError:
-            findings.append(_finding(
-                "artifact-escape",
-                f"{location!r} escapes the repository"))
-            continue
-        if not target.exists():
+        if _contained_file(root, location) is None and \
+                resolve_artifact(root, location) is None:
+            if location.startswith("/") or ".." in location:
+                findings.append(_finding(
+                    "artifact-escape",
+                    f"{location!r} escapes the repository"))
+                continue
+        if resolve_artifact(root, location) is None:
             findings.append(_finding(
                 "artifact-missing", f"{location!r} does not exist"))
     return findings
@@ -71,10 +113,8 @@ def check_revision(claim: Claim, root: Path) -> List[Dict[str, str]]:
         return [_finding("revision-missing",
                          "claim records no revision")]
     for location in claim.artifacts:
-        if "://" in location:
-            continue
-        target = root / location
-        if target.suffix != ".json" or not target.exists():
+        target = resolve_artifact(root, location)
+        if target is None or target.suffix != ".json":
             continue
         try:
             data = json.loads(target.read_text(encoding="utf-8"))
@@ -96,9 +136,9 @@ def check_denominators(claim: Claim,
         return []
     blob_parts = []
     for location in claim.artifacts:
-        if "://" in location:
+        target = resolve_artifact(root, location)
+        if target is None:
             continue
-        target = root / location
         if target.is_file():
             try:
                 blob_parts.append(target.read_text(
@@ -129,22 +169,36 @@ def check_recompute(claim: Claim,
     if script not in ALLOWLISTED_SCRIPTS:
         return [_finding("recompute-forbidden",
                          f"{script!r} is not an allowlisted analyzer")]
+    script_path = resolve_artifact(root, script)
+    if script_path is None and script.endswith(".py"):
+        # Installed layout: allowlisted package scripts resolve
+        # through the installed module instead of the data mirror.
+        import importlib.util as _importlib_util
+
+        module = script[:-len(".py")].replace("/", ".")
+        try:
+            found = _importlib_util.find_spec(module)
+        except (ImportError, ValueError, AttributeError):
+            found = None
+        if found is not None and found.origin is not None:
+            script_path = Path(found.origin)
+    if script_path is None:
+        return [_finding("recompute-forbidden",
+                         f"{script!r} is not available here")]
     args = []
     for arg in spec["args"]:
         if arg.startswith("-") or "://" in arg or arg == "":
             return [_finding(
                 "recompute-forbidden",
                 f"argument {arg!r} is not a plain repo path")]
-        target = (root / arg).resolve()
-        try:
-            target.relative_to(root.resolve())
-        except ValueError:
+        target = resolve_artifact(root, arg)
+        if target is None:
             return [_finding("recompute-forbidden",
-                             f"argument {arg!r} escapes the repo")]
+                             f"argument {arg!r} is not available")]
         args.append(str(target))
     try:
         done = subprocess.run(
-            [sys.executable, str(root / script), *args],
+            [sys.executable, str(script_path), *args],
             capture_output=True, text=True,
             timeout=RECOMPUTE_TIMEOUT_S, cwd=str(root))
     except subprocess.TimeoutExpired:
@@ -185,14 +239,12 @@ def check_report_logs(claim: Claim,
         return []
     findings = []
     for location in claim.artifacts:
-        if "://" in location:
-            continue
         name = location.lower()
         if not any(key in name for key in
                    ("stdout", "stderr", ".log", "output")):
             continue
-        target = root / location
-        if not target.is_file():
+        target = resolve_artifact(root, location)
+        if target is None or not target.is_file():
             continue
         try:
             text = target.read_text(encoding="utf-8",

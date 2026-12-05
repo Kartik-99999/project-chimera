@@ -673,6 +673,59 @@ def test_rollback_records_attempt_on_success(server, monkeypatch):
     assert attempts[0]["new_exec_id"] == "run-r"
 
 
+def test_refused_plan_can_be_approved_on_resubmit(server):
+    # F1: a refusal must not tombstone the key — the same plan
+    # with a token afterwards executes instead of "duplicating".
+    call, store = server
+    exec_id = _failed_run(store)
+    plan = {"strategy": "manual", "reason": "refuse then approve"}
+    status, first = call(
+        "POST", f"/api/workbench/executions/{exec_id}/recover",
+        {"plan": plan})
+    assert status == 200 and first["status"] == "refused"
+    token = _approve(call, exec_id, "manual", "refuse then approve")
+    status, second = call(
+        "POST", f"/api/workbench/executions/{exec_id}/recover",
+        {"plan": plan, "approval": token})
+    assert status == 200, second
+    assert second["duplicate"] is False
+    assert second["status"] == "done"
+    attempts = store.list_recovery_attempts(exec_id)
+    assert [a["status"] for a in attempts] == ["refused", "done"]
+
+
+def test_duplicate_returns_prior_attempt_record(server):
+    # F4: the duplicate answer carries the first attempt, not null.
+    call, store = server
+    exec_id = _failed_run(store)
+    token = _approve(call, exec_id, "manual", "dup lookup")
+    plan = {"strategy": "manual", "reason": "dup lookup"}
+    status, first = call(
+        "POST", f"/api/workbench/executions/{exec_id}/recover",
+        {"plan": plan, "approval": token})
+    assert status == 200 and first["status"] == "done"
+    status, second = call(
+        "POST", f"/api/workbench/executions/{exec_id}/recover",
+        {"plan": plan})
+    assert status == 200
+    assert second["duplicate"] is True
+    assert second["attempt"] is not None
+    assert second["attempt"]["id"] == first["attempt_id"]
+
+
+def test_recoveries_on_live_run_is_409(server):
+    # F5: classification needs a terminal record; the API says so
+    # as JSON instead of dropping the connection.
+    call, store = server
+    live = store.create_execution(
+        {"workflow_id": "create-project", "driver": "chimera",
+         "scenario_id": "S-NORM", "status": "running"})
+    status, body = call(
+        "GET", f"/api/workbench/executions/{live}/recoveries")
+    assert status == 409
+    assert "live" in body["error"]
+
+
 def test_wrong_approval_token_is_refused(server):
     call, store = server
     exec_id = _failed_run(store)

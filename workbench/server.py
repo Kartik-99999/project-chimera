@@ -527,10 +527,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             record = store.get_execution(parts[1])
             if record is None:
                 return self._send(404, {"error": "unknown execution"})
+            try:
+                classification = classes_module.classify(record)
+            except ValueError as exc:
+                return self._send(409, {"error": str(exc)})
             return self._send(200, {
-                "classification": classes_module.classify(record),
-                "retryable": classes_module.retryable(
-                    classes_module.classify(record)),
+                "classification": classification,
+                "retryable": classes_module.retryable(classification),
                 "retries_used": store.count_recovery_retries(parts[1]),
                 "retry_budget": 3,
                 "attempts": store.list_recovery_attempts(parts[1])})

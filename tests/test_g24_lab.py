@@ -109,6 +109,35 @@ def test_ledger_roundtrips_through_disk(tmp_path):
     assert second.get("a").text == "Something holds."
 
 
+def test_ledger_concurrent_registers_keep_all(tmp_path):
+    # F2: threaded writers must neither corrupt the file nor drop
+    # claims (lock + atomic tmp+rename saves).
+    import threading
+
+    ledger = Ledger(tmp_path / "claims.json")
+    errors = []
+
+    def worker(n):
+        try:
+            for i in range(5):
+                ledger.register(_claim(id=f"w{n}-{i}"))
+        except Exception as exc:  # noqa: BLE001 — collected
+            errors.append(exc)
+
+    threads = [threading.Thread(target=worker, args=(n,))
+               for n in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+    assert not errors
+    assert len(ledger.list()) == 20
+    # The file on disk parses and holds every claim.
+    reread = Ledger(tmp_path / "claims.json")
+    assert len(reread.list()) == 20
+    assert not list((tmp_path).glob(".claims.*.tmp"))
+
+
 # -- seed --------------------------------------------------------------
 
 
@@ -213,6 +242,55 @@ def test_suggest_status_downgrades_only():
     assert checks_module.suggest_status(
         example, [{"code": "revision-mismatch",
                    "detail": "x"}]) is None
+
+
+def test_installed_mirror_matches_sources_byte_identical():
+    # F3: every mirror file must equal its experiments/ source.
+    import hashlib
+
+    mirror_base = ROOT / "lab" / "data"
+    assert mirror_base.is_dir()
+    count = 0
+    for mirrored in sorted(mirror_base.rglob("*")):
+        if not mirrored.is_file():
+            continue
+        relative = mirrored.relative_to(mirror_base)
+        source = ROOT / relative
+        assert source.is_file(), relative
+        assert hashlib.sha256(mirrored.read_bytes()).hexdigest() == \
+            hashlib.sha256(source.read_bytes()).hexdigest(), relative
+        count += 1
+    assert count >= 10
+
+
+def test_checks_fall_back_to_installed_mirror(tmp_path):
+    # F3: with no experiments tree at root (installed layout),
+    # verification resolves through the shipped mirror.
+    seeds = {validate_claim(r).id: validate_claim(r)
+             for r in json.loads(
+                 (ROOT / "lab" / "seed_claims.json").read_text(
+                     encoding="utf-8"))}
+    for claim_id in ("arena-h1-precision", "va-precision-rerun",
+                     "repro-pilot-match"):
+        findings = checks_module.verify_claim(
+            seeds[claim_id], tmp_path)
+        assert findings == [], (claim_id, findings)
+
+
+def test_escape_and_absolute_paths_never_read(tmp_path):
+    # F6: containment applies to every check that opens files.
+    outside = tmp_path / "outside.json"
+    outside.write_text('{"code_revision": "zzz"}')
+    claim = validate_claim(_claim(
+        id="x", type="experimental-data",
+        support=["../escape.json", str(outside)],
+        artifacts=["../escape.json", str(outside)],
+        provenance={"revision": "zzz"}))
+    codes = {f["code"] for f in checks_module.verify_claim(
+        claim, ROOT)}
+    assert "artifact-escape" in codes
+    # The revision check must not match the outside file's content.
+    assert "revision-mismatch" in codes
 
 
 # -- explorer ----------------------------------------------------------

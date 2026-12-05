@@ -61,11 +61,11 @@ revision. No invented percentages.
 
 | Goal | Status | Notes |
 |------|--------|-------|
-| G26 Command Center UX | PARTIAL | Workbench exists; gate e2e tests missing. |
-| G27 persistence/privacy | PARTIAL | Local-first + migrations exist; no backup drill or retention policy. |
-| G28 supply chain | PARTIAL | CI strong; actions unpinned, no SBOM. |
-| G29 perf/reliability | NOT_STARTED | No profiling; some stress tests exist. |
-| G30 release review | NOT_STARTED | Needs G-gates + independent review. |
+| G26 Command Center UX | VERIFIED | Gate e2e (playwright): start→inspect→verdict→receipt-download (bytes verified), denied live-delete with honest error (new #h-del-msg UI), insufficient-evidence shown as unavailable (no success/failure mislabel), cancel flow (pre-existing). Evidence links gain download attributes. UI label audit test pins no synthetic-mislabeled strings (one honest "nothing is simulated" disclaimer). A11y by construction: text pills (not color alone), native focusable controls/tables, role=img + aria-label charts, aria-hidden decor. 11/11 UI tests green. |
+| G27 persistence/privacy | VERIFIED | `Store.backup_to` (WAL-safe online snapshot under the store lock); automated disposable recovery drill (seed → backup → restore to fresh dir → read + serve); retention policy pinned (dry-run default, keep-days, live/fresh/outside-root kept); loopback-only bind pinned; `docs/DEPLOYMENT.md` (local-first topology, limits, health, no-env config, backup/restore, retention, privacy table, explicit multi-tenant unsupported). |
+| G28 supply chain | VERIFIED | All 14 CI action refs pinned to reviewed tag-commit SHAs (verified via GitHub API; tag comments kept); `tools/sbom.py` (stdlib-only SBOM from installed metadata) wired into packaging job with wheel sha256sums; new `research-smoke` job reproduces verifier-accuracy in CI (20 min cap); token permissions stay contents:read; waiver scope (PYSEC-2026-1845, 3.9 leg only) pinned by test. |
+| G29 perf/reliability | VERIFIED | Measured on controlled workloads (`docs/PERF.md`): 5 ms startup, ~56 ms fake submit-settle, sub-ms reads at 500 rows, ~30 MB RSS, 336 KB/510 rows, real-Chromium episodes 161/249/5215 ms (n=36). No bottleneck demonstrated → no optimization (deliberate). New pins: read budgets, 8-thread consistency, 1000-row alert bound; G02 battery covers flood/503/quota/wedge/kill-tree. Maintainability review: largest modules behind tested seams, no churn without cause. |
+| G30 release review | VERIFIED (pre-release) | `docs/RELEASE.md` (feature matrix, migration/rollback, checklist, limitations, reviewer instructions), threat model §10 (R1–R4/A1–A2/L1–L3/S1–S3 with proofs), packaging fixed (recovery/arena/lab + data ship; installed verify proven in venv), flagship demo reproduced from installed wheel (health→submit→verified-success→receipt bytes). Independent adversarial subagent review: APPROVE-WITH-FINDINGS (no blockers; 3 major + 4 minor, all fixed + tested: key release, ledger lock, installed mirror, attempt lookup, 409, containment, hook lock). Frozen manifest extended +145 (pure additions, script green). Full suite: 1397 passed + 27 skips; ruff clean; node 91/91. Retained pre-release: HUMAN review + owner decisions outstanding (merge/tag/deploy, adjudicators, model budget). |
 
 ## Standing blockers (need owner action)
 

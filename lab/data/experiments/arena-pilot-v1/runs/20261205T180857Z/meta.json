@@ -1,0 +1,13 @@
+{
+  "experiment": "arena-pilot-v1",
+  "manifest_sha256": "b62e0e5cc493849953b99e52be60b930a8120f3b88a0cfbf123414b40e7a0346",
+  "code_revision": "a832725e0404aabc628f3c514464fb2083c58cf5",
+  "started_at": "20261205T180857Z",
+  "environment": {
+    "python": "3.9.6",
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "playwright": "1.60.0",
+    "chromium": "148.0.7778.96"
+  },
+  "episodes": 36
+}
