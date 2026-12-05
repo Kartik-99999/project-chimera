@@ -1,0 +1,130 @@
+"""G17: studio UI integration — real buttons, real backend.
+
+Playwright drives the served workbench UI: creating a workflow,
+adding + editing steps, saving versions, dry-running, and
+executing end to end. Every assertion observes effects through
+the page or the API the page used — no DOM-only theater.
+"""
+
+import threading
+
+import pytest
+
+from workbench.server import WorkbenchState, create_server
+
+
+def _ui_available():
+    try:
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            browser.close()
+        return True
+    except Exception:
+        return False
+
+
+needs_browser_ui = pytest.mark.skipif(
+    not _ui_available(),
+    reason="needs a launchable Chromium")
+
+
+@pytest.fixture()
+def served(tmp_path):
+    root = tmp_path / "state"
+    root.mkdir()
+    state = WorkbenchState(root)
+    httpd = create_server(root, 0, state)
+    thread = threading.Thread(target=httpd.serve_forever,
+                              daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        yield base, state
+    finally:
+        try:
+            state.schedules.shutdown()
+        except Exception:
+            pass
+        httpd.shutdown()
+        httpd.server_close()
+        state.store.close()
+
+
+@needs_browser_ui
+def test_ui_creates_saves_and_dry_runs(served):
+    from playwright.sync_api import sync_playwright
+
+    base, state = served
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.goto(f"{base}/workbench/#/studio",
+                      wait_until="networkidle")
+            page.fill("#st-name", "UI Flow")
+            page.select_option("#st-env", "demo")
+            page.click("#st-new button[type=submit]")
+            page.wait_for_selector("#st-detail", timeout=15000)
+            assert "/#/studio/" in page.url
+            # Add a navigate step and set its URL through the editor.
+            page.click('[data-add="navigate"]')
+            page.fill('[data-form="0"] [data-f="url"]', "demo")
+            page.click('[data-edit="0"]')  # Done: reads the form
+            page.click("#st-save")
+            page.wait_for_selector(
+                "text=creates v2", timeout=15000)
+            assert state.store.list_studio_workflows()[0][
+                "current_version"] == 1
+            # Dry-run executes no browser: preview only.
+            page.click("#st-dryrun-btn")
+            page.wait_for_selector(
+                "#st-dryrun .st-ok", timeout=15000)
+            text = page.inner_text("#st-dryrun")
+            assert "Valid" in text
+        finally:
+            browser.close()
+
+
+@needs_browser_ui
+def test_ui_executes_and_shows_step_status(served):
+    from playwright.sync_api import sync_playwright
+
+    base, state = served
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.goto(f"{base}/workbench/#/studio",
+                      wait_until="networkidle")
+            page.fill("#st-name", "UI Run")
+            page.click("#st-new button[type=submit]")
+            page.wait_for_selector("#st-detail", timeout=15000)
+            page.click('[data-add="navigate"]')
+            page.fill('[data-form="0"] [data-f="url"]', "demo")
+            page.click('[data-edit="0"]')
+            page.click('[data-add="verify-text"]')
+            page.fill('[data-form="1"] [data-f="text"]',
+                      "Create Project")
+            page.click('[data-edit="1"]')
+            page.click("#st-save")
+            page.wait_for_selector(
+                "text=creates v2", timeout=15000)
+            page.click("#st-execute")
+            page.wait_for_selector(
+                "#st-run-result a[href*='#/run/']",
+                timeout=120000)
+            href = page.get_attribute(
+                "#st-run-result a[href*='#/run/']", "href")
+            assert href and "#/run/" in href
+            # The run page shows per-step check rows.
+            page.goto(f"{base}/workbench/{href}",
+                      wait_until="networkidle")
+            page.wait_for_selector("#run-checks li",
+                                   timeout=15000)
+            checks = page.inner_text("#run-checks")
+            assert "01-navigate" in checks
+            assert "02-verify-text" in checks
+        finally:
+            browser.close()

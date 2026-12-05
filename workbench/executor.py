@@ -598,6 +598,42 @@ class Executor:
                 "run.local", {"task": task_id}, params or {},
                 approval))
         scenario_id = (f"studio:{environment}:v{record['version']}")
+        # Approval gates bind BEFORE the run starts: each approval
+        # step needs its own token for this exact workflow version,
+        # step key, and variables hash. No parking mid-run.
+        from workbench import flow as flow_module
+
+        approvals_present: Dict[str, bool] = {}
+        presented = params.get("approvals") or {}
+        if not isinstance(presented, Mapping):
+            raise WorkflowValidationError(
+                "studio approvals must be an object")
+        for gate in flow_module.collect_approvals(
+                definition.get("steps", [])):
+            token = presented.get(gate["key"])
+            bound = {"task": task_id, "key": gate["key"]}
+            bound_params = {
+                **studio_module.approval_params(
+                    dict(variables), record["version"]),
+                "step": gate["key"]}
+            decision = self.authz.decide("studio.step_approval", bound)
+            if decision.effect == "deny":
+                raise authz_module.ApprovalDeniedError(
+                    f"policy denies studio.step_approval: "
+                    f"{decision.reason}")
+            if decision.effect == "require-approval":
+                if not token:
+                    raise authz_module.ApprovalRequiredError(
+                        f"approval step {gate['key']!r} "
+                        f"({gate['action']}) needs operator approval: "
+                        f"request studio.step_approval for this task, "
+                        f"key, and version ({decision.reason})")
+                self.authz.authorize(token, "studio.step_approval",
+                                     bound, bound_params)
+                log.append({"action": "studio.step_approval",
+                            "scope": bound, "decision": "approved",
+                            "at": utcnow()})
+            approvals_present[gate["key"]] = True
         cleaned_params = {"workflow_name": record["name"],
                           "version": record["version"],
                           "variables": shown}
@@ -618,20 +654,24 @@ class Executor:
             "url": "",
             "chimera": (
                 lambda url, token, observe, factory, trace_dir,
-                _d=definition, _v=dict(values): (
+                _d=definition, _v=dict(values),
+                _a=dict(approvals_present): (
                     studio_module.run_studio_chimera(
                         definition=_d, variables=_v,
                         trace_dir=trace_dir, token=token,
                         observe=observe, browser_factory=factory,
-                        screenshots_dir=self._shots))),
+                        screenshots_dir=self._shots,
+                        approvals=_a))),
             "baseline": (
                 lambda url, token, factory, exec_id, timeout_override,
-                trace_dir, _d=definition, _v=dict(values): (
+                trace_dir, _d=definition, _v=dict(values),
+                _a=dict(approvals_present): (
                     studio_module.run_studio_replay(
                         definition=_d, variables=_v,
                         trace_dir=trace_dir, token=token,
                         page_factory=factory, run_id=exec_id,
-                        screenshots_dir=self._shots))),
+                        screenshots_dir=self._shots,
+                        approvals=_a))),
         }
         exec_id = self._store.create_execution({
             "workflow_id": studio_module.studio_workflow_id(studio_id),

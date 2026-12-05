@@ -306,6 +306,57 @@ class Client:
     def openapi(self) -> Dict[str, Any]:
         return self._call("GET", "/openapi.json")
 
+    def studio_dryrun(self, workflow_id: str,
+                      variables: Optional[Dict[str, Any]] = None
+                      ) -> Dict[str, Any]:
+        return self._call(
+            "POST", f"/studio/workflows/{workflow_id}/dryrun",
+            {"variables": variables or {}})
+
+    def studio_export(self, workflow_id: str) -> Dict[str, Any]:
+        return self._call(
+            "GET", f"/studio/workflows/{workflow_id}/export")
+
+    def studio_import(self, payload: Dict[str, Any]) -> str:
+        return self._call("POST", "/studio/import", payload)["id"]
+
+    def studio_templates(self) -> List[Dict[str, Any]]:
+        return self._call("GET", "/studio/templates")["templates"]
+
+    def studio_template(self, template_id: str) -> Dict[str, Any]:
+        return self._call(
+            "GET", f"/studio/templates/{template_id}")["template"]
+
+    def studio_schedules(self) -> List[Dict[str, Any]]:
+        return self._call("GET", "/studio/schedules")["schedules"]
+
+    def studio_schedule(self, schedule_id: str) -> Dict[str, Any]:
+        return self._call(
+            "GET", f"/studio/schedules/{schedule_id}")["schedule"]
+
+    def studio_schedule_create(
+            self, payload: Dict[str, Any]) -> str:
+        return self._call(
+            "POST", "/studio/schedules", payload)["id"]
+
+    def studio_schedule_stop(
+            self, schedule_id: str) -> Dict[str, Any]:
+        return self._call(
+            "POST", f"/studio/schedules/{schedule_id}/stop",
+            {})["schedule"]
+
+    def approval_request(self, action: str, scope: Dict[str, Any],
+                         params: Dict[str, Any]) -> str:
+        return self._call("POST", "/approvals", {
+            "action": action, "scope": scope,
+            "params": params})["id"]
+
+    def approval_approve(self, request_id: str,
+                         max_uses: int = 1) -> str:
+        return self._call(
+            "POST", f"/approvals/{request_id}/approve",
+            {"max_uses": max_uses})["token"]
+
     def artifact_url(self, exec_id: str, kind: str) -> str:
         return (f"{self._base}{API_PREFIX}/executions/{exec_id}"
                 f"/artifact?kind={urllib.parse.quote(kind)}")

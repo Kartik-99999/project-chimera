@@ -159,6 +159,22 @@ CREATE TABLE IF NOT EXISTS studio_versions (
     created_at TEXT NOT NULL,
     PRIMARY KEY (workflow_id, version)
 );
+CREATE TABLE IF NOT EXISTS studio_schedules (
+    id TEXT PRIMARY KEY,
+    workflow_id TEXT NOT NULL REFERENCES studio_workflows(id),
+    version INTEGER NOT NULL,        -- pinned definition version
+    variables_json TEXT NOT NULL DEFAULT '{}',
+    driver TEXT NOT NULL DEFAULT 'chimera',
+    status TEXT NOT NULL,            -- active|done|expired|stopped|error
+    max_runs INTEGER NOT NULL,
+    runs_fired INTEGER NOT NULL DEFAULT 0,
+    interval_s REAL,                 -- NULL = one-shot
+    next_run_at TEXT NOT NULL,       -- ISO UTC
+    expires_at TEXT NOT NULL,        -- ISO UTC, required bound
+    last_error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 LIST_COLUMNS = {
@@ -614,6 +630,66 @@ class Store:
         if source.get("definition") is not None:
             self.save_studio_version(new_id, source["definition"])
         return new_id
+
+    # -- studio schedules ------------------------------------------------
+
+    @_locked
+    def create_studio_schedule(
+            self, record: Mapping[str, Any]) -> str:
+        schedule_id = str(record.get("id") or uuid.uuid4())
+        row = {
+            "id": schedule_id,
+            "workflow_id": record["workflow_id"],
+            "version": record["version"],
+            "variables_json": record.get("variables_json", "{}"),
+            "driver": record.get("driver", "chimera"),
+            "status": record.get("status", "active"),
+            "max_runs": record["max_runs"],
+            "runs_fired": record.get("runs_fired", 0),
+            "interval_s": record.get("interval_s"),
+            "next_run_at": record["next_run_at"],
+            "expires_at": record["expires_at"],
+            "last_error": record.get("last_error"),
+            "created_at": record.get("created_at") or utcnow(),
+            "updated_at": record.get("updated_at") or utcnow(),
+        }
+        cols = ", ".join(row)
+        self._conn.execute(
+            f"INSERT INTO studio_schedules ({cols}) "
+            f"VALUES ({', '.join('?' for _ in row)})",
+            list(row.values()),
+        )
+        self._conn.commit()
+        return schedule_id
+
+    @_locked
+    def get_studio_schedule(
+            self, schedule_id: str) -> Optional[Dict[str, Any]]:
+        row = self._conn.execute(
+            "SELECT * FROM studio_schedules WHERE id=?",
+            (schedule_id,)).fetchone()
+        return dict(row) if row is not None else None
+
+    @_locked
+    def list_studio_schedules(self) -> List[Dict[str, Any]]:
+        return [dict(r) for r in self._conn.execute(
+            "SELECT * FROM studio_schedules "
+            "ORDER BY updated_at DESC").fetchall()]
+
+    @_locked
+    def update_studio_schedule(self, schedule_id: str,
+                               fields: Mapping[str, Any]) -> None:
+        allowed = {"status", "runs_fired", "interval_s",
+                   "next_run_at", "expires_at", "last_error"}
+        updates = {k: v for k, v in fields.items() if k in allowed}
+        if not updates:
+            return
+        updates["updated_at"] = utcnow()
+        self._conn.execute(
+            f"UPDATE studio_schedules SET "
+            f"{', '.join(f'{k}=?' for k in updates)} WHERE id=?",
+            [*updates.values(), schedule_id])
+        self._conn.commit()
 
     # -- campaigns -----------------------------------------------------
 

@@ -264,6 +264,69 @@ def cmd_benchmark(args: Any) -> int:
     return EXIT_OK
 
 
+def cmd_studio(args: Any) -> int:
+    from chimera.sdk import ChimeraError, Client
+
+    params = _read_json_arg(args.params_json, "--params-json")
+    if not isinstance(params, dict):
+        print("chimera: error: --params-json must be an object",
+              file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        client = Client(args.server, timeout=args.timeout)
+        action = args.action
+        if action == "dryrun":
+            if not args.id:
+                print("chimera: error: dryrun needs --id",
+                      file=sys.stderr)
+                return EXIT_USAGE
+            print(_json(client.studio_dryrun(
+                args.id, params.get("variables"))))
+        elif action == "export":
+            if not args.id:
+                print("chimera: error: export needs --id",
+                      file=sys.stderr)
+                return EXIT_USAGE
+            print(_json(client.studio_export(args.id)))
+        elif action == "import":
+            if not args.file:
+                print("chimera: error: import needs --file",
+                      file=sys.stderr)
+                return EXIT_USAGE
+            with open(args.file, encoding="utf-8") as fh:
+                payload = json.load(fh)
+            print(_json({"id": client.studio_import(payload)}))
+        elif action == "templates":
+            print(_json({"templates": client.studio_templates()}))
+        elif action == "template":
+            if not args.id:
+                print("chimera: error: template needs --id",
+                      file=sys.stderr)
+                return EXIT_USAGE
+            print(_json(client.studio_template(args.id)))
+        elif action == "schedules":
+            print(_json({"schedules": client.studio_schedules()}))
+        elif action == "schedule":
+            if not args.id:
+                print("chimera: error: schedule needs --id",
+                      file=sys.stderr)
+                return EXIT_USAGE
+            print(_json(client.studio_schedule(args.id)))
+        elif action == "stop-schedule":
+            if not args.id:
+                print("chimera: error: stop-schedule needs --id",
+                      file=sys.stderr)
+                return EXIT_USAGE
+            print(_json(client.studio_schedule_stop(args.id)))
+        return EXIT_OK
+    except ChimeraError as exc:
+        print(f"chimera: error: {exc.message}", file=sys.stderr)
+        return EXIT_ERROR
+    except (OSError, ValueError) as exc:
+        print(f"chimera: error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+
 def cmd_openapi(args: Any) -> int:
     from workbench.openapi import spec as openapi_spec
 
@@ -330,6 +393,17 @@ def build_parser() -> argparse.ArgumentParser:
                    help="verify a coding-agent claim "
                         "(see chimera codecheck --help)")
 
+    p = sub.add_parser("studio", help="studio workflows over HTTP")
+    p.add_argument("action", choices=[
+        "dryrun", "export", "import", "templates", "template",
+        "schedules", "schedule", "stop-schedule"])
+    p.add_argument("--server", default="http://127.0.0.1:8130")
+    p.add_argument("--id", default=None)
+    p.add_argument("--file", default=None,
+                   help="import payload path (import only)")
+    p.add_argument("--params-json", default="{}")
+    p.add_argument("--timeout", type=float, default=30.0)
+
     p = sub.add_parser("policy", help="dry-run an authorization check")
     p.add_argument("policy_command", choices=["check"])
     p.add_argument("--action", required=True)
@@ -386,6 +460,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             return cmd_benchmark(args)
         if args.command == "openapi":
             return cmd_openapi(args)
+        if args.command == "studio":
+            return cmd_studio(args)
     except BrokenPipeError:
         return EXIT_ERROR
     except SystemExit as exc:

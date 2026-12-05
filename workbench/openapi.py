@@ -415,6 +415,93 @@ def _paths() -> Dict[str, Any]:
                          "201": _json("IdResult", "cloned"),
                          "403": _err(),
                          "404": _err("Unknown workflow")}}},
+        "/studio/import": {
+            "post": {
+                "summary": "Import an exported workflow",
+                "requestBody": {
+                    "required": True,
+                    "content": {"application/json": {
+                        "schema": {"type": "object"}}}},
+                "responses": {
+                    "201": _json("IdResult", "imported"),
+                    "400": _err("Invalid export"),
+                    "403": _err()}}},
+        "/studio/workflows/{id}/approval-binding": {
+            "post": {
+                "summary": "Compute the approval binding for a gate",
+                "parameters": [get_id],
+                "requestBody": {
+                    "required": True,
+                    "content": {"application/json": {
+                        "schema": {"type": "object"}}}},
+                "responses": {
+                    "200": _json("ApprovalBinding", "ok"),
+                    "400": _err("Bad gate/variables"),
+                    "403": _err(),
+                    "404": _err("Unknown workflow")}}},
+        "/studio/workflows/{id}/dryrun": {
+            "post": {
+                "summary": "Dry-run policy inspection (no execution)",
+                "parameters": [get_id],
+                "requestBody": {
+                    "required": False,
+                    "content": {"application/json": {
+                        "schema": {"type": "object"}}}},
+                "responses": {
+                    "200": _json("StudioDryrun", "ok"),
+                    "403": _err(),
+                    "404": _err("Unknown workflow")}}},
+        "/studio/workflows/{id}/export": {
+            "get": {"summary": "Export a workflow definition",
+                    "parameters": [get_id],
+                    "responses": {
+                        "200": _json("StudioExport", "ok"),
+                        "400": _err("Invalid definition"),
+                        "403": _err(),
+                        "404": _err("Unknown workflow")}}},
+        "/studio/templates": {
+            "get": {"summary": "List starter templates",
+                    "responses": {
+                        "200": _json("StudioTemplates", "ok"),
+                        "403": _err()}}},
+        "/studio/templates/{id}": {
+            "get": {"summary": "One starter template",
+                    "parameters": [get_id],
+                    "responses": {
+                        "200": _json("StudioTemplate", "ok"),
+                        "403": _err(),
+                        "404": _err("Unknown template")}}},
+        "/studio/schedules": {
+            "get": {"summary": "List schedules",
+                    "responses": {
+                        "200": _json("ScheduleList", "ok"),
+                        "403": _err()}},
+            "post": {"summary": "Create a bounded schedule "
+                                "(explicit confirm)",
+                     "requestBody": {
+                         "required": True,
+                         "content": {"application/json": {
+                             "schema": {"$ref":
+                                        "#/components/schemas/"
+                                        "ScheduleCreate"}}}},
+                     "responses": {
+                         "201": _json("IdResult", "created"),
+                         "400": _err("Validation failure"),
+                         "403": _err()}}},
+        "/studio/schedules/{id}": {
+            "get": {"summary": "One schedule",
+                    "parameters": [get_id],
+                    "responses": {
+                        "200": _json("Schedule", "ok"),
+                        "403": _err(),
+                        "404": _err("Unknown schedule")}}},
+        "/studio/schedules/{id}/stop": {
+            "post": {"summary": "Stop a schedule",
+                     "parameters": [get_id],
+                     "responses": {
+                         "200": _json("Schedule", "ok"),
+                         "403": _err(),
+                         "404": _err("Unknown schedule")}}},
         "/studio/validate": {
             "post": {
                 "summary": "Validate a definition without saving",
@@ -658,4 +745,55 @@ def _schemas() -> Dict[str, Any]:
             "type": "object",
             "properties": {"errors": {
                 "type": "array", "items": {"type": "string"}}}},
+        "ApprovalBinding": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string"},
+                "scope": {"type": "object"},
+                "params": {"type": "object"}}},
+        "StudioDryrun": {
+            "type": "object",
+            "properties": {
+                "errors": {"type": "array",
+                          "items": {"type": "object"}},
+                "approvals_needed": {"type": "array",
+                                    "items": {"type": "object"}},
+                "preview": {"type": "array",
+                           "items": {"type": "string"}},
+                "variables": {"type": "object"}}},
+        "StudioExport": {
+            "type": "object",
+            "properties": {
+                "format": {"type": "string"},
+                "name": {"type": "string"},
+                "environment": {"type": "string"},
+                "definition": {"type": "object"}}},
+        "StudioTemplates": {
+            "type": "object",
+            "properties": {"templates": {
+                "type": "array", "items": {"type": "object"}}}},
+        "StudioTemplate": {
+            "type": "object",
+            "properties": {"template": {"type": "object"}}},
+        "ScheduleList": {
+            "type": "object",
+            "properties": {"schedules": {
+                "type": "array", "items": {"type": "object"}}}},
+        "Schedule": {
+            "type": "object",
+            "properties": {"schedule": {"type": "object"}}},
+        "ScheduleCreate": {
+            "type": "object",
+            "required": ["workflow_id", "confirm", "max_runs",
+                         "expires_in_s"],
+            "properties": {
+                "workflow_id": {"type": "string"},
+                "version": {"type": "integer"},
+                "variables": {"type": "object"},
+                "driver": {"type": "string"},
+                "confirm": {"type": "boolean"},
+                "max_runs": {"type": "integer"},
+                "interval_s": {"type": "number"},
+                "first_run_in_s": {"type": "number"},
+                "expires_in_s": {"type": "number"}}},
     }

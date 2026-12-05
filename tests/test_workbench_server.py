@@ -1068,3 +1068,137 @@ def test_codecheck_cli_server_mode_and_sdk(server, tmp_path):
     finally:
         subprocess.run(["git", "-C", info["repo"], "worktree", "prune"],
                        capture_output=True, timeout=60, check=False)
+
+
+# -- G17 forge endpoints -------------------------------------------------------
+
+
+def _studio_flow_definition():
+    return {
+        "variables": [{"name": "word"}],
+        "steps": [
+            {"key": "go", "type": "navigate", "url": "demo"},
+            {"key": "pick", "type": "branch",
+             "condition": {"left": "{{word}}", "op": "eq",
+                           "right": "Acme"},
+             "then": "yes", "else": "no"},
+            {"key": "yes", "type": "fill", "selector": "#project-name",
+             "value": "{{word}}"},
+            {"key": "no", "type": "fill", "selector": "#project-name",
+             "value": "Other"},
+            {"key": "check", "type": "verify-text",
+             "text": "Create project"},
+        ],
+    }
+
+
+def _make_flow_workflow(call):
+    status, body = call("POST", "/api/workbench/studio/workflows", {
+        "name": "Flow", "environment": "demo", "description": ""})
+    assert status == 201, body
+    wid = body["id"]
+    status, body = call(
+        "POST", f"/api/workbench/studio/workflows/{wid}",
+        {"definition": _studio_flow_definition()})
+    assert status == 200, body
+    return wid
+
+
+def test_studio_dryrun_import_export_templates(server):
+    call, _ = server
+    wid = _make_flow_workflow(call)
+    status, body = call(
+        "POST", f"/api/workbench/studio/workflows/{wid}/dryrun",
+        {"variables": {"word": "Acme"}})
+    assert status == 200, body
+    assert body["errors"] == []
+    assert body["preview"][0] == "go"
+    assert "yes" in body["preview"]
+    assert body["approvals_needed"] == []
+    status, body = call(
+        "GET", f"/api/workbench/studio/workflows/{wid}/export")
+    assert status == 200, body
+    assert body["format"] == "chimera-studio/1"
+    status, body = call("POST", "/api/workbench/studio/import", body)
+    assert status == 201, body
+    assert body["id"] != wid
+    status, body = call("POST", "/api/workbench/studio/import",
+                        {"format": "nope"})
+    assert status == 400
+    status, body = call("GET", "/api/workbench/studio/templates")
+    assert status == 200
+    assert {t["id"] for t in body["templates"]} == {
+        "contact-branch", "list-fill-loop"}
+    status, body = call(
+        "GET", "/api/workbench/studio/templates/contact-branch")
+    assert status == 200
+    assert body["template"]["definition"]["steps"]
+    status, _ = call(
+        "GET", "/api/workbench/studio/templates/nope")
+    assert status == 404
+
+
+def test_studio_schedules_create_fire_stop(server, tmp_path):
+    import time as _time
+
+    call, store = server
+    wid = _make_flow_workflow(call)
+    status, body = call("POST", "/api/workbench/studio/schedules",
+                        {"workflow_id": wid, "max_runs": 1,
+                         "expires_in_s": 120})
+    assert status == 400
+    assert "confirm" in body["error"]
+    status, body = call("POST", "/api/workbench/studio/schedules", {
+        "workflow_id": wid, "max_runs": 1, "expires_in_s": 120,
+        "variables": {"word": "Acme"}, "confirm": True})
+    assert status == 201, body
+    sid = body["id"]
+    status, body = call("GET", "/api/workbench/studio/schedules")
+    assert status == 200
+    assert sid in [s["id"] for s in body["schedules"]]
+    deadline = _time.monotonic() + 30
+    while _time.monotonic() < deadline:
+        status, body = call(
+            "GET", f"/api/workbench/studio/schedules/{sid}")
+        if body["schedule"]["status"] == "done":
+            break
+        _time.sleep(0.5)
+    assert body["schedule"]["status"] == "done"
+    assert body["schedule"]["runs_fired"] == 1
+    status, body = call(
+        "POST", f"/api/workbench/studio/schedules/{sid}/stop")
+    assert status == 200
+    status, _ = call(
+        "POST", "/api/workbench/studio/schedules/missing/stop")
+    assert status == 404
+
+
+def test_studio_cli_and_sdk_use_same_contracts(server):
+    import subprocess
+    import sys
+
+    from chimera.sdk import Client
+
+    call, _ = server
+    wid = _make_flow_workflow(call)
+    client = Client(call.base)
+    dry = client.studio_dryrun(wid, {"word": "Acme"})
+    assert dry["errors"] == []
+    assert dry["preview"][0] == "go"
+    assert [t["id"] for t in client.studio_templates()] == [
+        "contact-branch", "list-fill-loop"]
+    done = subprocess.run(
+        [sys.executable, "-m", "chimera", "studio", "dryrun",
+         "--server", call.base, "--id", wid,
+         "--params-json", '{"variables": {"word": "x"}}'],
+        capture_output=True, text=True, timeout=60,
+        cwd=str(Path(__file__).resolve().parent.parent))
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout)["errors"] == []
+    done = subprocess.run(
+        [sys.executable, "-m", "chimera", "studio", "templates",
+         "--server", call.base],
+        capture_output=True, text=True, timeout=60,
+        cwd=str(Path(__file__).resolve().parent.parent))
+    assert done.returncode == 0, done.stderr
+    assert "contact-branch" in done.stdout

@@ -74,8 +74,10 @@ class WorkbenchState:
     def __init__(self, root: Path, store: Optional[Store] = None,
                  executor: Optional[Executor] = None,
                  campaigns: Optional[Any] = None,
-                 sequences: Optional[Any] = None):
+                 sequences: Optional[Any] = None,
+                 schedules: Optional[Any] = None):
         from workbench.campaigns import CampaignRunner
+        from workbench.schedules import ScheduleRunner
         from workbench.sequences import SequenceRunner
 
         self.root = root
@@ -88,6 +90,8 @@ class WorkbenchState:
         self.sequences = sequences or SequenceRunner(
             self.store, self.executor)
         self.sequences.recover()
+        self.schedules = schedules or ScheduleRunner(
+            self.store, self.executor)
 
     def ensure_history(self) -> Dict[str, int]:
         if self.store.count() > 0:
@@ -481,6 +485,46 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     "max_steps": studio_module.MAX_STEPS,
                 },
             })
+        if parts == ["studio", "templates"]:
+            from workbench import studio as studio_module
+
+            return self._send(200, {"templates": [
+                {k: t[k] for k in ("id", "title", "description",
+                                   "environment")}
+                for t in studio_module.list_templates()]})
+        if len(parts) == 3 and parts[0] == "studio" \
+                and parts[1] == "templates":
+            from workbench import studio as studio_module
+
+            try:
+                return self._send(200, {"template":
+                                        studio_module.get_template(
+                                            parts[2])})
+            except studio_module.StudioError as exc:
+                return self._send(404, {"error": str(exc)})
+        if len(parts) == 4 and parts[0] == "studio" \
+                and parts[1] == "workflows" and parts[3] == "export":
+            from workbench import studio as studio_module
+
+            record = store.get_studio_workflow(parts[2])
+            if record is None or record.get("definition") is None:
+                return self._send(404, {"error":
+                                        "unknown studio workflow"})
+            try:
+                return self._send(200, studio_module.export_definition(
+                    record["name"], record["environment"],
+                    record["definition"]))
+            except studio_module.StudioError as exc:
+                return self._send(400, {"error": str(exc)})
+        if parts == ["studio", "schedules"]:
+            return self._send(200, {"schedules":
+                                    store.list_studio_schedules()})
+        if len(parts) == 3 and parts[0] == "studio" \
+                and parts[1] == "schedules":
+            record = store.get_studio_schedule(parts[2])
+            if record is None:
+                return self._send(404, {"error": "unknown schedule"})
+            return self._send(200, {"schedule": record})
         if len(parts) == 3 and parts[0] == "studio" \
                 and parts[1] == "workflows":
             version = query.get("version", [None])[0]
@@ -646,6 +690,104 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except WorkflowValidationError as exc:
                 return self._send(400, {"error": str(exc)})
             return self._send(201, {"id": sequence_id})
+        if len(parts) == 4 and parts[0] == "studio" \
+                and parts[1] == "workflows" \
+                and parts[3] == "approval-binding":
+            from workbench import studio as studio_module
+
+            record = self.state.store.get_studio_workflow(parts[2])
+            if record is None:
+                return self._send(404, {"error":
+                                        "unknown studio workflow"})
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            if not isinstance(body, dict):
+                return self._send(400, {"error":
+                                        "body must be an object"})
+            from workbench import flow as flow_module
+
+            key = body.get("key")
+            gates = [g["key"] for g in flow_module.collect_approvals(
+                (record.get("definition") or {}).get("steps", []))]
+            if key not in gates:
+                return self._send(400, {"error":
+                                        f"no approval gate {key!r}"})
+            variables = body.get("variables", {})
+            if not isinstance(variables, dict):
+                return self._send(400, {"error":
+                                        "variables must be an object"})
+            version = body.get("version", record["version"])
+            task = studio_module.studio_workflow_id(parts[2])
+            return self._send(200, {
+                "action": "studio.step_approval",
+                "scope": {"task": task, "key": key},
+                "params": {
+                    **studio_module.approval_params(
+                        variables, version),
+                    "step": key}})
+        if parts == ["studio", "import"]:
+            from workbench import studio as studio_module
+
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            try:
+                imported = studio_module.import_definition(body)
+            except studio_module.StudioError as exc:
+                return self._send(400, {"error": str(exc)})
+            workflow_id = self.state.store.create_studio_workflow({
+                "name": imported["name"],
+                "description": imported["description"],
+                "environment": imported["environment"],
+                "env_params": {},
+            })
+            self.state.store.save_studio_version(
+                workflow_id, imported["definition"])
+            return self._send(201, {"id": workflow_id})
+        if len(parts) == 4 and parts[0] == "studio" \
+                and parts[1] == "workflows" and parts[3] == "dryrun":
+            from workbench import studio as studio_module
+
+            record = self.state.store.get_studio_workflow(parts[2])
+            if record is None or record.get("definition") is None:
+                return self._send(404, {"error":
+                                        "unknown studio workflow"})
+            try:
+                body = self._read_json()
+            except ValueError:
+                body = {}
+            if not isinstance(body, dict):
+                return self._send(400, {"error":
+                                        "body must be an object"})
+            definition = {**record["definition"],
+                          "environment": record["environment"]}
+            return self._send(200, studio_module.dry_run(
+                definition, body.get("variables")))
+        if parts == ["studio", "schedules"]:
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            from workbench.schedules import ScheduleError
+
+            try:
+                schedule_id = self.state.schedules.create(body)
+            except ScheduleError as exc:
+                return self._send(400, {"error": str(exc)})
+            self.state.schedules.ensure_running()
+            return self._send(201, {"id": schedule_id})
+        if len(parts) == 4 and parts[0] == "studio" \
+                and parts[1] == "schedules" and parts[3] == "stop":
+            from workbench.schedules import ScheduleError
+
+            try:
+                record = self.state.schedules.stop(parts[2])
+            except ScheduleError as exc:
+                return self._send(404, {"error": str(exc)})
+            return self._send(200, {"schedule": record})
         if parts == ["studio", "validate"]:
             from workbench import studio as studio_module
 
@@ -1017,11 +1159,13 @@ def main(argv: Optional[list] = None) -> int:
     port = server.server_address[1]
     print(f"Chimera Workbench: http://127.0.0.1:{port}/workbench/")
     print(f"Research Console:  http://127.0.0.1:{port}/research/")
+    state.schedules.ensure_running()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        state.schedules.shutdown()
         server.server_close()
         state.store.close()
     return 0

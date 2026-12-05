@@ -46,6 +46,18 @@ export const api = {
   studioSave: (id, definition) => request('POST', `/studio/workflows/${encodeURIComponent(id)}`, { definition }),
   studioClone: (id) => request('POST', `/studio/workflows/${encodeURIComponent(id)}/clone`),
   studioValidate: (definition, environment) => request('POST', '/studio/validate', { definition, environment }),
+  studioDryrun: (id, variables) => request('POST', `/studio/workflows/${encodeURIComponent(id)}/dryrun`, { variables }),
+  studioApprovalBinding: (id, payload) => request('POST', `/studio/workflows/${encodeURIComponent(id)}/approval-binding`, payload),
+  studioExport: (id) => request('GET', `/studio/workflows/${encodeURIComponent(id)}/export`),
+  studioImport: (payload) => request('POST', '/studio/import', payload),
+  studioTemplates: () => request('GET', '/studio/templates'),
+  studioTemplate: (id) => request('GET', `/studio/templates/${encodeURIComponent(id)}`),
+  studioSchedules: () => request('GET', '/studio/schedules'),
+  studioScheduleCreate: (payload) => request('POST', '/studio/schedules', payload),
+  studioScheduleStop: (id) => request('POST', `/studio/schedules/${encodeURIComponent(id)}/stop`),
+  approvals: () => request('GET', '/approvals'),
+  approvalRequest: (payload) => request('POST', '/approvals', payload),
+  approvalApprove: (id, maxUses) => request('POST', `/approvals/${encodeURIComponent(id)}/approve`, { max_uses: maxUses || 1 }),
   stepShot: (id, ref) => `${BASE}/executions/${encodeURIComponent(id)}/artifact?kind=stepshot&ref=${encodeURIComponent(ref)}`,
 };
 

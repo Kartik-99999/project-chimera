@@ -35,6 +35,7 @@ class ToolSpec:
     params: Dict[str, type]
     timeout_s: float = 60.0
     description: str = ""
+    required: Optional[tuple] = None  # None means all params
 
 
 @dataclass(frozen=True)
@@ -74,9 +75,13 @@ def _validate_params(spec: ToolSpec, params: Any) -> Dict[str, Any]:
         raise ToolDeniedError(
             f"{spec.name}: unknown params {sorted(unknown)}")
     cleaned: Dict[str, Any] = {}
+    required = set(spec.params) if spec.required is None \
+        else set(spec.required)
     for name, kind in spec.params.items():
         if name not in params:
-            raise ToolError(f"{spec.name}: missing param {name!r}")
+            if name in required:
+                raise ToolError(f"{spec.name}: missing param {name!r}")
+            continue
         value = params[name]
         if kind is bool and type(value) is not bool:
             raise ToolError(f"{spec.name}: {name} must be bool")

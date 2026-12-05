@@ -26,7 +26,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Set, Tuple
 
 from adapters import saucedemo as sauce_adapter
 from guard import targets as targets_module
@@ -41,6 +41,10 @@ STEP_TYPES = (
     "verify-count",
     "capture",
     "verify-state",
+    "branch",
+    "loop",
+    "approval",
+    "verify-contract",
 )
 
 ENVIRONMENTS = ("demo", "saucedemo")
@@ -51,7 +55,8 @@ ACTION_TYPES = ("navigate", "click", "fill", "select")
 #: Safe idempotency defaults. Clicks default non-idempotent (they may
 #: submit, purchase, or create); fills and selects overwrite a value
 #: and default idempotent; navigation, waits, verifications, and
-#: captures are read-only or repeat-safe.
+#: captures are read-only or repeat-safe. Flow control steps are
+#: pure control (no page effects) and repeat-safe.
 DEFAULT_IDEMPOTENT = {
     "navigate": True,
     "click": False,
@@ -62,6 +67,10 @@ DEFAULT_IDEMPOTENT = {
     "verify-count": True,
     "capture": True,
     "verify-state": True,
+    "branch": True,
+    "loop": True,
+    "approval": True,
+    "verify-contract": True,
 }
 
 DEFAULT_TIMEOUT_MS = 5000
@@ -338,6 +347,15 @@ def validate_definition(definition: Mapping[str, Any]) -> List[Dict[str, str]]:
             continue
         if kind == "verify-state":
             terminal_at.append(order)
+        if kind in ("branch", "loop", "approval", "verify-contract"):
+            # Control steps take no browser retry fields (nothing
+            # to retry); their own validation lives in flow.py.
+            for field in ("timeout_ms", "max_attempts"):
+                if field in step:
+                    errors.append({
+                        "step": where, "code": "bad-control-field",
+                        "message": f"{kind} steps take no {field}"})
+            continue
         timeout = step.get("timeout_ms", DEFAULT_TIMEOUT_MS)
         if isinstance(timeout, bool) or not isinstance(timeout, int) \
                 or not MIN_TIMEOUT_MS <= timeout <= MAX_TIMEOUT_MS:
@@ -459,13 +477,22 @@ def validate_definition(definition: Mapping[str, Any]) -> List[Dict[str, str]]:
                     errors.append({"step": where, "code": "unknown-variable",
                                    "message": f"unknown variable "
                                               f"{{{{{ref}}}}}"})
-    for terminal_order in terminal_at:
-        if terminal_order != len(steps):
-            errors.append(
-                {"step": f"step {terminal_order + 1}",
-                 "code": "unreachable-step",
-                 "message": "verify-state is terminal: steps after "
-                            "it never run"})
+    from workbench import flow as flow_module
+
+    flow_defs = [s for s in steps if isinstance(s, dict)]
+    # Flow validation always runs (outputs, failure modes, control
+    # steps, and structure — linear definitions satisfy it
+    # trivially); only the list-order terminal rule is linear-only,
+    # since flow definitions terminate structurally.
+    errors.extend(flow_module.validate_flow(flow_defs, names))
+    if not flow_module.uses_flow(flow_defs):
+        for terminal_order in terminal_at:
+            if terminal_order != len(steps):
+                errors.append(
+                    {"step": f"step {terminal_order + 1}",
+                     "code": "unreachable-step",
+                     "message": "verify-state is terminal: steps after "
+                                "it never run"})
     for text, expects in text_expects.items():
         if expects == {"present", "absent"}:
             errors.append({"step": "", "code": "contradiction",
@@ -477,6 +504,143 @@ def validate_definition(definition: Mapping[str, Any]) -> List[Dict[str, str]]:
                            "message": f"selector {selector!r} counted with "
                                       f"disjoint values {sorted(counts)}"})
     return errors
+
+
+def dry_run(definition: Mapping[str, Any],
+            variables: Optional[Mapping[str, Any]] = None
+            ) -> Dict[str, Any]:
+    """Inspect a definition without executing anything.
+
+    Returns validation errors (empty when valid), the approvals
+    the run would require, the first-pass execution preview, and
+    the resolved variables (secrets redacted). Pure and safe to
+    call on untrusted drafts.
+    """
+    from workbench import flow as flow_module
+
+    errors = validate_definition(definition)
+    steps = [s for s in definition.get("steps", [])
+             if isinstance(s, dict)]
+    approvals = flow_module.collect_approvals(steps)
+    preview: List[str] = []
+    if not errors:
+        try:
+            preview = flow_module.plan_order(steps)
+        except Exception:  # noqa: BLE001 — preview best-effort
+            preview = []
+    shown: Dict[str, Any] = {}
+    try:
+        values = resolve_variables(definition, dict(variables or {}))
+        secrets = secret_values(definition, values)
+        shown = {k: (REDACTED if v in secrets else v)
+                 for k, v in values.items()}
+    except StudioError as exc:
+        errors = errors + [{"step": "", "code": "bad-variables",
+                            "message": str(exc)}]
+    return {"errors": errors, "approvals_needed": approvals,
+            "preview": preview, "variables": shown}
+
+
+STUDIO_EXPORT_FORMAT = "chimera-studio/1"
+
+
+def export_definition(name: str, environment: str,
+                      definition: Mapping[str, Any]) -> Dict[str, Any]:
+    """Serialize a workflow for download (validated before write)."""
+    if environment not in ENVIRONMENTS:
+        raise StudioError(f"bad environment {environment!r}")
+    problems = validate_definition({**definition,
+                                    "environment": environment})
+    if problems:
+        raise StudioError(
+            f"cannot export invalid definition: "
+            f"{problems[0]['message']}")
+    return {"format": STUDIO_EXPORT_FORMAT, "name": str(name),
+            "environment": environment,
+            "definition": json.loads(json.dumps(definition))}
+
+
+def import_definition(payload: Any) -> Dict[str, Any]:
+    """Parse an export back into (name, environment, definition).
+
+    Every byte re-validated: format tag, environment, and the full
+    definition validator. Unknown keys refused, never ignored.
+    """
+    if not isinstance(payload, Mapping):
+        raise StudioError("import must be an object")
+    if set(payload) - {"format", "name", "environment", "definition",
+                       "description"}:
+        raise StudioError("import has unknown keys")
+    if payload.get("format") != STUDIO_EXPORT_FORMAT:
+        raise StudioError(
+            f"unsupported studio format {payload.get('format')!r}")
+    name = payload.get("name")
+    if not isinstance(name, str) or not name.strip() \
+            or len(name) > MAX_LABEL:
+        raise StudioError("import needs a short non-empty name")
+    environment = payload.get("environment")
+    if environment not in ENVIRONMENTS:
+        raise StudioError(f"bad environment {environment!r}")
+    definition = payload.get("definition")
+    if not isinstance(definition, dict):
+        raise StudioError("import definition must be an object")
+    problems = validate_definition(
+        {**definition, "environment": environment})
+    if problems:
+        raise StudioError(
+            f"imported definition invalid: {problems[0]['message']}")
+    return {"name": name.strip(), "environment": environment,
+            "description": str(payload.get("description", "")),
+            "definition": definition}
+
+
+def list_templates() -> List[Dict[str, Any]]:
+    """Reviewed starter workflows (instantiate, never run blind)."""
+    return [
+        {"id": "contact-branch",
+         "title": "Contact form with branch",
+         "description": "Fills the demo contact form, branching on "
+                        "the subject line; verifies the sent entry.",
+         "environment": "demo",
+         "definition": {
+             "variables": [{"name": "subject"},
+                           {"name": "body"}],
+             "steps": [
+                 {"key": "open", "type": "navigate", "url": "contact"},
+                 {"key": "route", "type": "branch",
+                  "condition": {"left": "{{subject}}", "op": "eq",
+                                "right": "hello"},
+                  "then": "short", "else": "long"},
+                 {"key": "short", "type": "fill",
+                  "selector": "#message", "value": "{{body}}"},
+                 {"key": "long", "type": "fill",
+                  "selector": "#message", "value": "{{body}}"},
+                 {"key": "done", "type": "verify-text",
+                  "text": "Message sent"},
+             ]}},
+        {"id": "list-fill-loop",
+         "title": "Repeated compare fill",
+         "description": "Fills the same field twice under a bounded "
+                        "loop to demonstrate iteration + outputs.",
+         "environment": "demo",
+         "definition": {
+             "variables": [{"name": "i"}],
+             "steps": [
+                 {"key": "open", "type": "navigate", "url": "demo"},
+                 {"key": "rep", "type": "loop", "count": 2,
+                  "body": ["poke"], "index_var": "i"},
+                 {"key": "poke", "type": "fill",
+                  "selector": "#project-name",
+                  "value": "iter-{{i}}"},
+             ]}},
+    ]
+
+
+def get_template(template_id: Any) -> Dict[str, Any]:
+    for template in list_templates():
+        if template["id"] == template_id:
+            return json.loads(json.dumps(template))
+    raise StudioError(f"unknown template {template_id!r}")
 
 
 def validate_env_params(env_params: Any) -> List[str]:
@@ -610,12 +774,69 @@ def _eval_evidence_entry(entry: Any) -> Optional[bool]:
         if not isinstance(seen, str) or not isinstance(want, str):
             return None
         return seen == want
+    if kind == "branch":
+        # Re-derive the taken side from the recorded condition.
+        condition = entry.get("condition")
+        side = entry.get("side")
+        if type(condition) is not bool \
+                or side not in ("then", "else"):
+            return None
+        return (condition and side == "then") or \
+            (not condition and side == "else")
+    if kind == "loop":
+        iterations = entry.get("iterations")
+        return True if type(iterations) is int and iterations >= 0 \
+            else None
+    if kind == "approval":
+        approved = entry.get("approved")
+        if type(approved) is not bool:
+            return None
+        return approved
+    if kind == "contract":
+        verdict = entry.get("verdict")
+        if verdict == "verified-success":
+            return True
+        if verdict == "verified-failure":
+            return False
+        return None
     return None
 
 
 def _is_hash(value: Any) -> bool:
     return (isinstance(value, str) and len(value) == 64
             and all(c in "0123456789abcdef" for c in value))
+
+
+def _judge_record(record: Dict[str, Any], order: int, kind: str,
+                  label: str) -> Optional[bool]:
+    """Judge ONE step record from its evidence entries.
+
+    Relevance: action entries must name this step's action;
+    observation entries are relevant by containment. Retries
+    supersede: only the latest attempt's entries decide. Unknown
+    or corrupt shapes abstain (None) — never silently pass/fail.
+    """
+    raw_evidence = record.get("evidence")
+    entries = raw_evidence if isinstance(raw_evidence, list) else []
+    relevant = [
+        e for e in entries
+        if isinstance(e, dict) and (
+            e.get("kind") != "action" or e.get("action") == kind)]
+    if not relevant:
+        return None
+    tagged = [e for e in relevant
+              if type(e.get("attempt")) is int
+              and e["attempt"] >= 0]
+    if not tagged:
+        return None
+    latest = max(e["attempt"] for e in tagged)
+    decided = [_eval_evidence_entry(e) for e in tagged
+               if e["attempt"] == latest]
+    if any(v is False for v in decided):
+        return False
+    if decided and all(v is True for v in decided):
+        return True
+    return None
 
 
 def verify_studio_run(snapshot: Optional[Dict[str, Any]],
@@ -637,8 +858,14 @@ def verify_studio_run(snapshot: Optional[Dict[str, Any]],
     raw_steps = expected.get("steps", [])
     if not isinstance(raw_steps, list):
         raise StudioError("studio expected.steps must be a list")
-    by_order = {r.get("order"): r for r in records
-                if isinstance(r, dict)}
+    # Loop bodies run steps repeatedly: group records by order
+    # and judge EVERY iteration (any False fails, else any None
+    # abstains, else pass). Single-record steps judge exactly as
+    # before.
+    by_order: Dict[Any, List[Dict[str, Any]]] = {}
+    for record in records:
+        if isinstance(record, dict):
+            by_order.setdefault(record.get("order"), []).append(record)
     checks: List[Dict[str, Any]] = []
     for spec in raw_steps:
         if not isinstance(spec, dict):
@@ -655,8 +882,17 @@ def verify_studio_run(snapshot: Optional[Dict[str, Any]],
                 f"studio step type must be a string, got {kind!r}")
         check_id = check_id_for(order, kind)
         label = spec.get("label") or kind
-        record = by_order.get(order)
-        if not isinstance(record, dict):
+        group = [r for r in by_order.get(order, [])
+                 if isinstance(r, dict)
+                 and r.get("status") != "skipped"]
+        if not group:
+            if any(isinstance(r, dict)
+                   and r.get("status") == "skipped"
+                   for r in by_order.get(order, [])):
+                # Skipped by branch design: not part of this run's
+                # claim at all (still auditable in the steps file).
+                # Only aborted/never-ran steps abstain below.
+                continue
             checks.append({
                 "check_id": check_id,
                 "satisfied": None,
@@ -664,54 +900,21 @@ def verify_studio_run(snapshot: Optional[Dict[str, Any]],
                            f"flow stopped before it ran"),
             })
             continue
-        raw_evidence = record.get("evidence")
-        entries = raw_evidence if isinstance(raw_evidence, list) else []
-        # Relevance: action entries must name this step's action
-        # (cross-step confusion is impossible by containment, and
-        # this makes it explicit); observation entries are relevant
-        # by containment in this step's own record.
-        relevant = [
-            e for e in entries
-            if isinstance(e, dict) and (
-                e.get("kind") != "action" or e.get("action") == kind)]
-        if not relevant:
-            checks.append({
-                "check_id": check_id,
-                "satisfied": None,
-                "detail": (f"step {order} ({label}) has no relevant "
-                           f"evidence: cannot decide"),
-            })
-            continue
-        # Retries supersede: only the latest attempt's entries
-        # decide. Entries without a valid attempt tag are corrupt
-        # and excluded (an all-corrupt step abstains below).
-        tagged = [e for e in relevant
-                  if type(e.get("attempt")) is int
-                  and e["attempt"] >= 0]
-        if not tagged:
-            checks.append({
-                "check_id": check_id,
-                "satisfied": None,
-                "detail": (f"step {order} ({label}) evidence is "
-                           f"untagged/corrupt: cannot decide"),
-            })
-            continue
-        latest = max(e["attempt"] for e in tagged)
-        decided = [_eval_evidence_entry(e) for e in tagged
-                   if e["attempt"] == latest]
-        if any(v is False for v in decided):
+        verdicts = [_judge_record(record, order, kind, label)
+                    for record in group]
+        if any(v is False for v in verdicts):
             checks.append({
                 "check_id": check_id,
                 "satisfied": False,
                 "detail": (f"step {order} ({label}): observation "
                            f"contradicts success"),
             })
-        elif decided and all(v is True for v in decided):
+        elif all(v is True for v in verdicts):
             checks.append({
                 "check_id": check_id,
                 "satisfied": True,
                 "detail": (f"step {order} ({label}): "
-                           f"{len(decided)} observation(s) hold"),
+                           f"{len(group)} record(s) hold"),
             })
         else:
             checks.append({
@@ -1193,9 +1396,20 @@ def _postcondition_value(
 
 
 def _render_step(step: Mapping[str, Any],
-                 values: Mapping[str, str]) -> Dict[str, str]:
-    return {field: substitute(step.get(field, ""), values)
+                 values: Mapping[str, str],
+                 outputs: Optional[Mapping[str, Any]] = None,
+                 ) -> Dict[str, str]:
+    if outputs is None:
+        return {field: substitute(step.get(field, ""), values)
+                for field in ("url", "selector", "value", "text")}
+    from workbench import flow as flow_module
+
+    try:
+        return {field: flow_module.render_refs(
+            step.get(field, ""), values, outputs)
             for field in ("url", "selector", "value", "text")}
+    except flow_module.FlowError as exc:
+        raise StudioStepError("output-unavailable", str(exc)) from exc
 
 
 def _render_effect(effect: Mapping[str, Any],
@@ -1213,6 +1427,7 @@ def run_step_chimera(page: Any, step: Mapping[str, Any], order: int,
                      screenshots_dir: Optional[Path] = None,
                      run_id: str = "",
                      env_params: Optional[Mapping[str, Any]] = None,
+                     flow_ctx: Optional[Dict[str, Any]] = None,
                      ) -> Dict[str, Any]:
     """Run one step with evidence-based recovery (Chimera driver).
 
@@ -1221,13 +1436,31 @@ def run_step_chimera(page: Any, step: Mapping[str, Any], order: int,
     entirely. Non-idempotent steps without an observable effect get
     exactly one attempt; further retries are refused rather than
     repeated blindly. Idempotent steps retry to ``max_attempts``.
+    Control steps (branch/approval/verify-contract) delegate to
+    the flow interpreter via ``flow_ctx``; loop headers never
+    dispatch (the interpreter iterates bodies itself).
     """
+    if step.get("type") in ("branch", "approval", "verify-contract"):
+        if flow_ctx is None:
+            raise StudioStepError(
+                "bad-step", "control steps need a flow context")
+        from workbench import flow as flow_module
+
+        return flow_module.execute_control_step(
+            step, order, values=values, secrets=secrets,
+            outputs=flow_ctx["outputs"],
+            approvals=flow_ctx.get("approvals", {}),
+            run_id=run_id)
+    if step.get("type") == "loop":
+        raise StudioStepError(
+            "bad-step", "loop headers run via the interpreter")
+    outputs = flow_ctx["outputs"] if flow_ctx is not None else None
     timeout_ms = int(step.get("timeout_ms", DEFAULT_TIMEOUT_MS))
     max_attempts = int(step.get("max_attempts",
                                 DEFAULT_CHIMERA_ATTEMPTS))
     idempotent = bool(step.get("idempotent",
                                DEFAULT_IDEMPOTENT[step["type"]]))
-    rendered = _render_step(step, values)
+    rendered = _render_step(step, values, outputs)
     effect = step.get("effect")
     attempts: List[Dict[str, Any]] = []
     evidence: List[Dict[str, Any]] = []
@@ -1509,6 +1742,7 @@ def run_step_replay(page: Any, step: Mapping[str, Any], order: int,
                     screenshots_dir: Optional[Path] = None,
                     run_id: str = "",
                     env_params: Optional[Mapping[str, Any]] = None,
+                    flow_ctx: Optional[Dict[str, Any]] = None,
                     ) -> Dict[str, Any]:
     """Run one step with no recovery (Baseline A driver).
 
@@ -1518,7 +1752,22 @@ def run_step_replay(page: Any, step: Mapping[str, Any], order: int,
     out a transient state it did not just cause.
     """
     kind = step["type"]
-    rendered = _render_step(step, values)
+    if kind in ("branch", "approval", "verify-contract"):
+        if flow_ctx is None:
+            raise StudioStepError(
+                "bad-step", "control steps need a flow context")
+        from workbench import flow as flow_module
+
+        return flow_module.execute_control_step(
+            step, order, values=values, secrets=secrets,
+            outputs=flow_ctx["outputs"],
+            approvals=flow_ctx.get("approvals", {}),
+            run_id=run_id)
+    if kind == "loop":
+        raise StudioStepError(
+            "bad-step", "loop headers run via the interpreter")
+    outputs = flow_ctx["outputs"] if flow_ctx is not None else None
+    rendered = _render_step(step, values, outputs)
     attempts: List[Dict[str, Any]] = []
     evidence: List[Dict[str, Any]] = []
     record: Dict[str, Any] = {
@@ -1649,6 +1898,7 @@ def run_studio_chimera(
     observe: Optional[Callable[[Any], Any]] = None,
     browser_factory: Optional[Callable[..., Any]] = None,
     screenshots_dir: Optional[Path] = None,
+    approvals: Optional[Mapping[str, bool]] = None,
 ) -> Dict[str, Any]:
     """Run a studio definition with recovery (Chimera driver).
 
@@ -1724,72 +1974,148 @@ def run_studio_chimera(
             browser, context, raw = browser_factory(playwright)
             page = _wrap_page(raw)
         try:
-            for order, step in enumerate(steps, start=1):
-                _check_cancel()
-                kind = step["type"]
-                recorder.action_attempted(kind)
+            from workbench import flow as flow_module
+
+            by_key = {str(s.get("key") or f"s{i + 1}"): (i + 1, s)
+                      for i, s in enumerate(steps)}
+            flow_ctx: Dict[str, Any] = {
+                "outputs": {},
+                "approvals": dict(approvals or {}),
+            }
+
+            def decide(step: Mapping[str, Any]) -> str:
                 try:
-                    record = run_step_chimera(
-                        page, step, order, values, secrets,
-                        environment, token,
-                        screenshots_dir=shots,
-                        run_id=recorder.run_id,
-                        env_params=env_params)
-                except RunCancelledError:
-                    raise
-                except Exception as exc:  # noqa: BLE001 — step outcome
-                    recorder.action_failed(kind, exc)
-                    record = {
-                        "key": step.get("key", f"s{order}"),
-                        "order": order, "type": kind,
-                        "label": step.get("label", ""),
-                        "attempts": [], "evidence": [],
-                        "status": "failed", "satisfied": False,
-                        "detail": redact(f"{type(exc).__name__}: {exc}",
-                                         secrets),
-                    }
-                    _note(record)
-                    _shot(page, order)
-                    result["error"] = (
-                        f"StudioStepError[{kind}]: {record['detail']}")
-                    break
-                if record.get("satisfied") is True:
-                    recorder.action_succeeded(kind)
-                    if kind in ("verify-text", "verify-count",
-                                "verify-state", "wait"):
-                        recorder.verification_passed(
-                            check_id_for(order, kind))
-                else:
-                    recorder.action_failed(
-                        kind, StudioStepError(
-                            "step-failed",
-                            str(record.get("detail", ""))))
-                    if kind in ("verify-text", "verify-count",
-                                "verify-state", "wait"):
-                        recorder.verification_failed(
-                            check_id_for(order, kind),
-                            StudioStepError(
+                    taken = flow_module.evaluate_condition(
+                        step.get("condition") or {},
+                        lambda text: flow_module.render_refs(
+                            text, values, flow_ctx["outputs"]))
+                except flow_module.FlowError:
+                    # Unresolvable condition routes to else; the
+                    # branch record itself carries the failure and
+                    # on_failure decides whether the run continues.
+                    return step.get("else")
+                return step.get("then") if taken \
+                    else step.get("else")
+
+            walker = flow_module.Walk(steps)
+            executed: Set[str] = set()
+            aborted = False
+            try:
+                events = walker.walk(decide)
+                for event in events:
+                    if event[0] == "loop_iter":
+                        _, loop_key, index = event
+                        index_var = by_key[loop_key][1].get(
+                            "index_var")
+                        if index_var:
+                            values[index_var] = str(index)
+                        continue
+                    if event[0] == "loop_done":
+                        _, loop_key, iterations = event
+                        loop_order, loop_step = by_key[loop_key]
+                        record = flow_module.loop_done_record(
+                            loop_key, loop_order, iterations,
+                            str(loop_step.get("label", "")))
+                        flow_ctx["outputs"].setdefault(
+                            loop_key, {})["iterations"] = iterations
+                        _note(record)
+                        executed.add(loop_key)
+                        continue
+                    _, key = event
+                    order, step = by_key[key]
+                    _check_cancel()
+                    kind = step["type"]
+                    recorder.action_attempted(kind)
+                    try:
+                        record = run_step_chimera(
+                            page, step, order, values, secrets,
+                            environment, token,
+                            screenshots_dir=shots,
+                            run_id=recorder.run_id,
+                            env_params=env_params,
+                            flow_ctx=flow_ctx)
+                    except RunCancelledError:
+                        raise
+                    except Exception as exc:  # noqa: BLE001 — outcome
+                        recorder.action_failed(kind, exc)
+                        record = {
+                            "key": key, "order": order, "type": kind,
+                            "label": step.get("label", ""),
+                            "attempts": [], "evidence": [],
+                            "status": "failed", "satisfied": False,
+                            "detail": redact(
+                                f"{type(exc).__name__}: {exc}",
+                                secrets),
+                        }
+                        _note(record)
+                        executed.add(key)
+                        _shot(page, order)
+                        result["error"] = (
+                            f"StudioStepError[{kind}]: "
+                            f"{record['detail']}")
+                        aborted = True
+                        break
+                    if record.get("satisfied") is True:
+                        recorder.action_succeeded(kind)
+                        if kind in ("verify-text", "verify-count",
+                                    "verify-state", "wait",
+                                    "verify-contract"):
+                            recorder.verification_passed(
+                                check_id_for(order, kind))
+                        try:
+                            flow_ctx["outputs"].setdefault(
+                                key, {}).update(
+                                    flow_module.harvest(
+                                        step, record, values,
+                                        flow_ctx["outputs"]))
+                        except flow_module.FlowError as exc:
+                            record.update(
+                                status="failed", satisfied=False,
+                                detail=f"output error: {exc}")
+                    else:
+                        recorder.action_failed(
+                            kind, StudioStepError(
                                 "step-failed",
                                 str(record.get("detail", ""))))
-                    _shot(page, order)
-                _note(record)
-                if record.get("satisfied") is not True:
-                    result["error"] = (
-                        f"StudioStepError[{kind}]: "
-                        f"{record.get('detail', '')}")
-                    break
-            else:
-                result["success"] = True
-                result["status"] = "succeeded"
+                        if kind in ("verify-text", "verify-count",
+                                    "verify-state", "wait",
+                                    "verify-contract"):
+                            recorder.verification_failed(
+                                check_id_for(order, kind),
+                                StudioStepError(
+                                    "step-failed",
+                                    str(record.get("detail", ""))))
+                        _shot(page, order)
+                    _note(record)
+                    executed.add(key)
+                    if record.get("satisfied") is not True:
+                        if step.get("on_failure",
+                                    "abort") == "continue":
+                            continue
+                        result["error"] = (
+                            f"StudioStepError[{kind}]: "
+                            f"{record.get('detail', '')}")
+                        aborted = True
+                        break
+                else:
+                    result["success"] = True
+                    result["status"] = "succeeded"
+            except flow_module.FlowError as exc:
+                result["error"] = f"FlowError: {exc}"
+                aborted = True
             for order, step in enumerate(steps, start=1):
-                if order > len(records):
+                key = str(step.get("key") or f"s{order}")
+                if key not in executed:
                     records.append({
-                        "key": step.get("key", f"s{order}"),
+                        "key": key,
                         "order": order, "type": step["type"],
                         "label": step.get("label", ""),
                         "attempts": [], "evidence": [],
-                        "status": "not-run", "satisfied": None,
-                        "detail": "flow stopped before this step ran",
+                        "status": "not-run" if aborted else "skipped",
+                        "satisfied": None,
+                        "detail": "flow stopped before this step ran"
+                        if aborted else
+                        "branch not taken: step skipped",
                     })
             write_steps(trace_dir, recorder.run_id, records)
         except RunCancelledError as exc:
@@ -1833,6 +2159,7 @@ def run_studio_replay(
     page_factory: Optional[Callable[[], Any]] = None,
     run_id: Optional[str] = None,
     screenshots_dir: Optional[Path] = None,
+    approvals: Optional[Mapping[str, bool]] = None,
 ):
     """Run a studio definition without recovery (Baseline A driver).
 
@@ -1886,41 +2213,117 @@ def run_studio_replay(
     page = raw_page if isinstance(raw_page, RecordingPage) \
         else RecordingPage(raw_page, log)
     try:
-        for order, step in enumerate(steps, start=1):
-            _check_cancel()
+        from workbench import flow as flow_module
+
+        by_key = {str(s.get("key") or f"s{i + 1}"): (i + 1, s)
+                  for i, s in enumerate(steps)}
+        flow_ctx: Dict[str, Any] = {
+            "outputs": {},
+            "approvals": dict(approvals or {}),
+        }
+
+        def decide(step: Mapping[str, Any]) -> str:
             try:
-                record = run_step_replay(
-                    page, step, order, values, secrets, environment,
-                    token, screenshots_dir=shots, run_id=run_id,
-                    env_params=env_params)
-            except RunCancelledError:
-                raise
-            except Exception as exc:  # noqa: BLE001 — step outcome
-                record = {
-                    "key": step.get("key", f"s{order}"),
-                    "order": order, "type": step.get("type", "?"),
-                    "label": step.get("label", ""), "attempts": [],
-                    "evidence": [], "status": "failed",
-                    "satisfied": False,
-                    "detail": redact(f"{type(exc).__name__}: {exc}",
-                                     secrets),
-                }
-            records.append(record)
-            write_steps(trace_dir, run_id, records)
-            if record.get("satisfied") is not True:
-                terminal = "failed"
-                error = (f"StudioStepError[{record['type']}]: "
-                         f"{record.get('detail', '')}")
-                break
+                taken = flow_module.evaluate_condition(
+                    step.get("condition") or {},
+                    lambda text: flow_module.render_refs(
+                        text, values, flow_ctx["outputs"]))
+            except flow_module.FlowError:
+                return step.get("else")
+            return step.get("then") if taken else step.get("else")
+
+        walker = flow_module.Walk(steps)
+        executed: Set[str] = set()
+        aborted = False
+        try:
+            for event in walker.walk(decide):
+                if event[0] == "loop_iter":
+                    _, loop_key, index = event
+                    index_var = by_key[loop_key][1].get("index_var")
+                    if index_var:
+                        values[index_var] = str(index)
+                    continue
+                if event[0] == "loop_done":
+                    _, loop_key, iterations = event
+                    loop_order, loop_step = by_key[loop_key]
+                    record = flow_module.loop_done_record(
+                        loop_key, loop_order, iterations,
+                        str(loop_step.get("label", "")))
+                    flow_ctx["outputs"].setdefault(
+                        loop_key, {})["iterations"] = iterations
+                    records.append(record)
+                    write_steps(trace_dir, run_id, records)
+                    executed.add(loop_key)
+                    continue
+                _, key = event
+                order, step = by_key[key]
+                _check_cancel()
+                try:
+                    record = run_step_replay(
+                        page, step, order, values, secrets,
+                        environment, token,
+                        screenshots_dir=shots, run_id=run_id,
+                        env_params=env_params,
+                        flow_ctx=flow_ctx)
+                except RunCancelledError:
+                    raise
+                except Exception as exc:  # noqa: BLE001 — outcome
+                    record = {
+                        "key": key,
+                        "order": order, "type": step.get("type", "?"),
+                        "label": step.get("label", ""), "attempts": [],
+                        "evidence": [], "status": "failed",
+                        "satisfied": False,
+                        "detail": redact(
+                            f"{type(exc).__name__}: {exc}",
+                            secrets),
+                    }
+                    records.append(record)
+                    write_steps(trace_dir, run_id, records)
+                    executed.add(key)
+                    terminal = "failed"
+                    error = (f"StudioStepError[{record['type']}]: "
+                             f"{record.get('detail', '')}")
+                    aborted = True
+                    break
+                if record.get("satisfied") is True:
+                    try:
+                        flow_ctx["outputs"].setdefault(
+                            key, {}).update(flow_module.harvest(
+                                step, record, values,
+                                flow_ctx["outputs"]))
+                    except flow_module.FlowError as exc:
+                        record.update(
+                            status="failed", satisfied=False,
+                            detail=f"output error: {exc}")
+                records.append(record)
+                write_steps(trace_dir, run_id, records)
+                executed.add(key)
+                if record.get("satisfied") is not True:
+                    if step.get("on_failure", "abort") == "continue":
+                        continue
+                    terminal = "failed"
+                    error = (f"StudioStepError[{record['type']}]: "
+                             f"{record.get('detail', '')}")
+                    aborted = True
+                    break
+        except flow_module.FlowError as exc:
+            terminal = "failed"
+            error = f"FlowError: {exc}"
+            aborted = True
         for order, step in enumerate(steps, start=1):
-            if order > len(records):
+            key = str(step.get("key") or f"s{order}")
+            if key not in executed:
                 records.append({
-                    "key": step.get("key", f"s{order}"),
+                    "key": key,
                     "order": order, "type": step.get("type", "?"),
                     "label": step.get("label", ""), "attempts": [],
-                    "evidence": [], "status": "not-run",
+                    "evidence": [],
+                    "status": "not-run" if aborted else "skipped",
                     "satisfied": None,
-                    "detail": "flow stopped before this step ran",
+                    "detail": "flow stopped before this step ran"
+                    if aborted else
+                    "branch not taken: step skipped",
                 })
         write_steps(trace_dir, run_id, records)
     except RunCancelledError as exc:
