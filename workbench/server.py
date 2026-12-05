@@ -369,6 +369,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._send(404, {"error": "unknown execution"})
             record["stages_available"] = self._has_stages(record)
             record["steps_available"] = self._has_steps(record)
+            record["receipt"] = self._read_receipt(record)
             record["seal"] = seal_module.verify_seal(
                 record.get("seal_path"), self.state.root,
                 expected={"trace": record.get("trace_path"),
@@ -681,6 +682,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _read_receipt(self, record: Mapping[str, Any]) -> Any:
+        """Best-effort parsed receipt for the detail view (or None)."""
+        raw = record.get("receipt_path")
+        if not raw:
+            return None
+        path = Path(raw)
+        if not path.is_absolute():
+            path = self.state.root / path
+        try:
+            resolved = path.resolve()
+            resolved.relative_to(self.state.root.resolve())
+            with open(resolved, "rb") as fh:
+                data = fh.read(1024 * 1024 + 1)
+            if len(data) > 1024 * 1024:
+                return None
+            doc = json.loads(data.decode("utf-8"))
+        except (OSError, ValueError):
+            return None
+        return doc if isinstance(doc, dict) else None
+
     def _has_steps(self, record: Mapping[str, Any]) -> bool:
         from workbench import studio as studio_module
 
@@ -724,6 +745,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         mapping = {"trace": ("trace_path", "application/json"),
                    "snapshot": ("snapshot_path", "application/json"),
                    "actions": ("actions_path", "application/json"),
+                   "receipt": ("receipt_path", "application/json"),
                    "screenshot": ("screenshot_path", "image/png")}
         raw: Optional[str]
         if kind == "stages":

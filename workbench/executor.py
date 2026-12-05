@@ -16,6 +16,7 @@ log while the driver runs, and cancellation flows through
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import threading
@@ -313,11 +314,17 @@ class Executor:
 
     def _require_approval(self, action: str, scope: Dict[str, Any],
                           params: Mapping[str, Any],
-                          approval: Optional[str]) -> None:
-        """Enforce the authorization gateway for one sensitive call."""
+                          approval: Optional[str]) -> Dict[str, Any]:
+        """Enforce the gateway; return the decision record for receipts.
+
+        Raises on deny / missing token / rejected token (no record:
+        refused submits create no run). Allowed and approved calls
+        return a record WITHOUT token material.
+        """
         decision = self.authz.decide(action, scope)
         if decision.effect == "allow":
-            return
+            return {"action": action, "scope": dict(scope),
+                    "decision": "allow", "at": utcnow()}
         if decision.effect == "deny":
             raise authz_module.ApprovalDeniedError(
                 f"policy denies {action}: {decision.reason}")
@@ -326,6 +333,8 @@ class Executor:
                 f"{action} needs operator approval: request one at "
                 f"POST /api/workbench/approvals ({decision.reason})")
         self.authz.authorize(approval, action, scope, params)
+        return {"action": action, "scope": dict(scope),
+                "decision": "approved", "at": utcnow()}
 
     def _admit_or_raise(self) -> None:
         """Bounded admission: refuse when too many runs are open.
@@ -404,15 +413,16 @@ class Executor:
                 "profile must be a non-empty string: an empty "
                 "profile name is refused rather than silently "
                 "downgrading to a clean session")
+        policy_log: List[Dict[str, Any]] = []
         if profile:
             # Consequential: a logged-in browser session. The
             # confirm flag states intent IN the call; the approval
             # token proves a separate operator step bound to this
             # exact task, profile, and parameters.
-            self._require_approval(
+            policy_log.append(self._require_approval(
                 "run.profile",
                 {"task": workflow_id, "profile": profile}, params,
-                approval)
+                approval))
         if workflow_id.startswith("studio:"):
             if profile:
                 raise WorkflowValidationError(
@@ -420,7 +430,7 @@ class Executor:
             return self._submit_studio(
                 workflow_id[len("studio:"):], driver, params or {},
                 campaign_id, trial_seq, trial_kind,
-                sequence_id, step_seq, approval)
+                sequence_id, step_seq, approval, policy_log)
         workflow = get_workflow(workflow_id)
         if driver not in workflow.drivers:
             raise WorkflowValidationError(
@@ -440,8 +450,16 @@ class Executor:
             raise WorkflowValidationError(
                 "Chimera uses its fixed 5 s per-action timeout; the "
                 "override applies to Baseline A only")
+        if not profile:
+            # Routine local runs consult the policy too (default
+            # allow): a tighter policy denies here, and the
+            # decision is receipted either way.
+            policy_log.append(self._require_approval(
+                "run.local", {"task": workflow_id}, params or {},
+                approval))
         spec = _run_spec(workflow_id, cleaned)
         spec["session_factory"] = session_factory
+        spec["_policy"] = policy_log
         if "scenario" in cleaned:
             faults = SCENARIO_FAULTS[cleaned["scenario"]]
             slow_ms = (cleaned["slow_ms"] if faults["slow_ms"] is None
@@ -496,7 +514,9 @@ class Executor:
                        trial_kind: Optional[str],
                        sequence_id: Optional[str] = None,
                        step_seq: Optional[int] = None,
-                       approval: Optional[str] = None) -> str:
+                       approval: Optional[str] = None,
+                       policy_log: Optional[List[Dict[str, Any]]] = None,
+                       ) -> str:
         from workbench import studio as studio_module
 
         if driver not in ("chimera", "baseline-a"):
@@ -542,22 +562,28 @@ class Executor:
                  for k, v in values.items()}
         environment = definition["environment"]
         origin = "external" if environment == "saucedemo" else "local"
+        log = policy_log if policy_log is not None else []
+        task_id = studio_module.studio_workflow_id(studio_id)
         if origin == "external":
             # Consequential: outside side effects. The bound
             # parameters pin the exact variables (by hash — secrets
             # never travel) and the exact definition version.
-            self._require_approval(
-                "run.external",
-                {"task": studio_module.studio_workflow_id(studio_id)},
+            log.append(self._require_approval(
+                "run.external", {"task": task_id},
                 studio_module.approval_params(
                     dict(variables), record["version"]),
-                approval)
+                approval))
+        else:
+            log.append(self._require_approval(
+                "run.local", {"task": task_id}, params or {},
+                approval))
         scenario_id = (f"studio:{environment}:v{record['version']}")
         cleaned_params = {"workflow_name": record["name"],
                           "version": record["version"],
                           "variables": shown}
         spec = {
             "label": record["name"],
+            "_policy": log,
             "expected": {"steps": [
                 {"key": s.get("key", f"s{i}"), "order": i,
                  "type": s.get("type"), "label": s.get("label", "")}
@@ -1202,13 +1228,25 @@ class Executor:
             error = (f"artifact budget exceeded: {artifact_bytes} "
                      f"bytes > {MAX_ARTIFACT_BYTES_PER_RUN}")
             error_type = "ArtifactBudgetError"
+        completed_at = utcnow()
+        # Portable receipt (G09, unsigned — the worker never signs).
+        # Best effort like sealing: no receipt file on failure.
+        receipt_path = None
+        try:
+            receipt_path = self._write_receipt(
+                exec_id, row or {}, spec, status, verdict, error,
+                error_type, checks, all_satisfied, bundle_path,
+                progress.get("started_at"), completed_at,
+                origin)
+        except Exception:  # noqa: BLE001 — receipts never fail a run
+            receipt_path = None
         # Conditional settle: whoever commits first (worker, timeout
         # monitor, error path) wins; a loser here means the run was
         # already finalized (timeout/cancel) and must not overwrite.
         self._store.complete_execution_if_open(exec_id, {
             "status": status,
             "verdict": verdict,
-            "completed_at": utcnow(),
+            "completed_at": completed_at,
             "duration_ms": duration_ms,
             "stage_timings_json": _stage_timings(spec, trace_path),
             "error": error,
@@ -1225,8 +1263,62 @@ class Executor:
             "artifact_bytes": artifact_bytes,
             "verifier_error": verifier_error,
             "bundle_path": bundle_path,
+            "receipt_path": receipt_path,
             "progress_json": json.dumps({**progress, "phase": "done"}),
         })
+
+    def _write_receipt(self, exec_id: str, row: Dict[str, Any],
+                       spec: Dict[str, Any], status: str,
+                       verdict: str, error: Any, error_type: Any,
+                       checks: Any, all_satisfied: Any,
+                       bundle_path: Optional[str],
+                       started_at: Any, completed_at: str,
+                       origin: str) -> Optional[str]:
+        """Build the run's UNSIGNED receipt file; return its path."""
+        from benchmarks import contracts as contracts_module
+        from benchmarks import receipts as receipts_module
+
+        manifest_root: Optional[str] = None
+        digests: Dict[str, str] = {}
+        if bundle_path:
+            try:
+                raw = Path(bundle_path, "manifest.json").read_bytes()
+                manifest_root = hashlib.sha256(raw).hexdigest()
+                doc = json.loads(raw.decode("utf-8"))
+                for ref in doc.get("artifacts", []):
+                    if isinstance(ref, dict) and ref.get("id") \
+                            and ref.get("sha256"):
+                        digests[ref["id"]] = ref["sha256"]
+            except (OSError, ValueError):
+                manifest_root, digests = None, {}
+        verify = spec.get("verify")
+        contract_name = verify if isinstance(verify, str) else None
+        receipt = receipts_module.build_receipt(
+            task_id=str(row.get("workflow_id") or "?"),
+            run_id=exec_id,
+            claim=(f"{row.get('workflow_id') or '?'} "
+                   f"{row.get('driver') or '?'} run: {verdict}"),
+            status=status, verdict=verdict,
+            error_type=error_type if isinstance(error_type, str)
+            else None,
+            error=error if isinstance(error, str) else None,
+            contract=contract_name,
+            contract_version=(contracts_module.CONTRACT_VERSION
+                              if contract_name else None),
+            checks=[c for c in (checks or [])
+                    if isinstance(c, dict)],
+            all_satisfied=all_satisfied,
+            evidence_root=manifest_root,
+            evidence_digests=digests,
+            policy_decisions=[d for d in spec.get("_policy", [])
+                              if isinstance(d, dict)],
+            started_at=started_at
+            if isinstance(started_at, str) else None,
+            completed_at=completed_at,
+            origin=origin)
+        path = self._traces / f"{exec_id}.receipt.json"
+        path.write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+        return str(path)
 
     def _collect_actions(self, exec_id: str, outcome: Dict[str, Any],
                          trace_path: Optional[str]

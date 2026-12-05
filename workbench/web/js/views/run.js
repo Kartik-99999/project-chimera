@@ -89,6 +89,11 @@ export async function viewRun(el, id, badges) {
     const prog = r.progress || {};
     badges.innerHTML = statusPill(r.status) + ' ' + verdictPill(r.verdict);
 
+    const rc = (r.receipt && typeof r.receipt === 'object') ? r.receipt : null;
+    const rcLine = rc ? ((rc.signer && rc.signer.kid ? `signed by ${rc.signer.kid}` : 'unsigned')
+      + (rc.evidence && rc.evidence.manifest_root ? ` · evidence ${String(rc.evidence.manifest_root).slice(0, 12)}…` : '')
+      + (rc.redacted ? ' · redacted (outcomes only)' : '')) : '';
+
     const checks = (r.checks || []).map((c) => {
       const mark = c.satisfied === 1 || c.satisfied === true ? ['t', '✓']
         : c.satisfied === 0 || c.satisfied === false ? ['f', '✗'] : ['u', '?'];
@@ -358,6 +363,7 @@ export async function viewRun(el, id, badges) {
       + (r.trace_path ? `<li><span><strong>Trace</strong> — <a href="${api.artifact(r.id, 'trace')}">step-by-step event log</a></span></li>` : '')
       + (r.snapshot_path ? `<li><span><strong>Snapshot</strong> — <a href="${api.artifact(r.id, 'snapshot')}">independent page state</a></span></li>` : '')
       + (r.actions_path ? `<li><span><strong>Action log</strong> — <a href="${api.artifact(r.id, 'actions')}">observed actions</a></span></li>` : '')
+      + (rc ? `<li><span><strong>Receipt</strong> — <a href="${api.artifact(r.id, 'receipt')}">portable proof</a> (${esc(rcLine)})</span></li>` : '')
       + (r.stages_available ? `<li><span><strong>Stage states</strong> — <a href="${api.artifact(r.id, 'stages')}">per-page evidence for ${r.workflow_id === 'saucedemo-stress' ? 'T1–T6' : 'S1–S5'}</a></span></li>` : '')
       + (r.steps_available ? `<li><span><strong>Step records</strong> — <a href="${api.artifact(r.id, 'steps')}">per-attempt evidence for every step</a></span></li>` : '')
       + `</ul>`
