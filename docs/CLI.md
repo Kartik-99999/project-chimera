@@ -122,6 +122,18 @@ without executing anything. Get the token via the run page's Recovery
 panel (Request + approve) or the approvals API. The original run
 keeps its verdict either way. Exit 1 when the plan is refused.
 
+## Claim ledger
+
+```sh
+chimera lab claims [--status SUPPORTED] [--type experimental-data]
+chimera lab show --id arena-h1-precision
+chimera lab verify --id arena-h1-precision
+```
+
+Lists ledger claims, traces one claim to its evidence trail, or
+re-runs its checks. Verification only ever demotes (toward
+CONTRADICTED/PARTIAL); nothing is promoted automatically.
+
 ## Coding-agent claims
 
 ```sh

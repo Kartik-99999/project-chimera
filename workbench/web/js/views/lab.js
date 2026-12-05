@@ -144,9 +144,101 @@ async function viewList(el) {
       + `<div class="help">Total trials = repetitions × drivers × conditions (max 2000). Verified-failure verdicts are legitimate `
       + `outcomes and never trigger the stop safeguard — only infrastructure errors do.</div>`
       + `<div class="btn-row"><button class="btn primary" type="submit" id="lc-create">Create campaign</button></div>`
-      + `</form></div>`;
+      + `</form></div>`
+      + `<div class="panel"><h2>Claim ledger</h2>`
+      + `<p class="dim" style="margin-top:0">Structured research claims with evidence trails. `
+      + `Select a claim to trace it to raw evidence; checks only ever demote — nothing here certifies truth automatically.</p>`
+      + `<div id="lab-claims"><p class="dim">Loading claims…</p></div>`
+      + `<div id="lab-claim-detail"></div></div>`;
     wire();
     loadTable();
+    loadClaims();
+  }
+
+  function claimPill(status) {
+    const cls = status === 'SUPPORTED' ? 'ok' : status === 'CONTRADICTED' ? 'bad'
+      : status === 'PARTIAL' ? 'warn' : '';
+    return `<span class="pill ${cls}">${esc(status)}</span>`;
+  }
+
+  async function loadClaims() {
+    const box = el.querySelector('#lab-claims');
+    if (!box) return;
+    try {
+      const { claims } = await api.claims();
+      if (!claims.length) {
+        box.innerHTML = `<p class="dim">No claims registered.</p>`;
+        return;
+      }
+      box.innerHTML = `<div class="table-wrap"><table class="data"><thead><tr>`
+        + `<th>Claim</th><th>Type</th><th>Status</th></tr></thead><tbody>`
+        + claims.map((c) => `<tr><td><a href="#" data-claim="${esc(c.id)}">${esc(c.text.slice(0, 90))}</a>`
+          + (c.example ? ` <span class="dim">(example)</span>` : '') + `</td>`
+          + `<td><code>${esc(c.type)}</code></td>`
+          + `<td>${claimPill(c.status)}</td></tr>`).join('')
+        + `</tbody></table></div>`;
+      box.querySelectorAll('[data-claim]').forEach((a) => a.addEventListener('click', (e) => {
+        e.preventDefault();
+        showClaim(a.dataset.claim);
+      }));
+    } catch {
+      box.innerHTML = `<p class="dim">Claims unavailable: could not reach the server.</p>`;
+    }
+  }
+
+  async function showClaim(id) {
+    const detail = el.querySelector('#lab-claim-detail');
+    if (!detail) return;
+    detail.innerHTML = `<p class="dim">Tracing evidence…</p>`;
+    try {
+      const chain = await api.claim(id);
+      const c = chain.claim;
+      const nodes = (chain.nodes || []).map((n) => {
+        if (n.kind === 'file') {
+          return `<li><span><strong>${esc(n.location)}</strong> `
+            + `<span class="dim">${esc(String(n.lines))} lines</span>`
+            + `<pre class="mono" style="white-space:pre-wrap">${esc((n.head || []).join('\n'))}</pre></span></li>`;
+        }
+        return `<li><span><strong>${esc(n.location)}</strong> — ${esc(n.note || n.kind)}</span></li>`;
+      }).join('') || '<li><span class="dim">No support locations recorded.</span></li>';
+      const findings = (chain.findings || []).map((f) =>
+        `<li><span><code>${esc(f.code)}</code> — ${esc(f.detail)}</span></li>`).join('')
+        || '<li><span class="dim">No findings: every check holds.</span></li>';
+      detail.innerHTML = `<h3>Evidence trail: ${esc(c.id)}</h3>`
+        + `<p>${claimPill(c.status)} <code>${esc(c.type)}</code></p>`
+        + `<p><strong>${esc(c.text)}</strong></p>`
+        + `<p class="dim">Method: ${esc(c.method)}</p>`
+        + `<p class="dim">Limitations: ${esc(c.limitations || '—')}</p>`
+        + (c.detail ? `<p class="dim">Detail: ${esc(c.detail)}</p>` : '')
+        + `<h4>Trail (${esc(chain.trail_end || 'complete')})</h4>`
+        + `<ul class="checks">${nodes}</ul>`
+        + `<h4>Check findings (${(chain.findings || []).length})</h4>`
+        + `<ul class="checks">${findings}</ul>`
+        + `<div class="btn-row"><button class="btn" id="lab-verify">Re-run checks</button>`
+        + `<span class="dim" id="lab-verify-msg"></span></div>`;
+      detail.querySelector('#lab-verify').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const msg = detail.querySelector('#lab-verify-msg');
+        btn.disabled = true;
+        msg.textContent = 'checking…';
+        try {
+          const verdict = await api.verifyClaim(id);
+          if (verdict.demoted_to) {
+            msg.textContent = `Demoted to ${verdict.demoted_to}.`;
+            loadClaims();
+            showClaim(id);
+          } else {
+            msg.textContent = `Clean: ${(verdict.findings || []).length} finding(s), status kept.`;
+            btn.disabled = false;
+          }
+        } catch (err) {
+          msg.textContent = `Failed: ${err.message || err}`;
+          btn.disabled = false;
+        }
+      });
+    } catch (err) {
+      detail.innerHTML = `<p class="dim">Could not trace this claim: ${esc(err.message || err)}.</p>`;
+    }
   }
 
   function readConditions() {

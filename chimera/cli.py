@@ -356,6 +356,29 @@ def cmd_studio(args: Any) -> int:
         return EXIT_ERROR
 
 
+def cmd_lab(args: Any) -> int:
+    from chimera.sdk import ChimeraError, Client
+
+    try:
+        client = Client(args.server, timeout=args.timeout)
+        if args.action == "claims":
+            print(_json(client.claims(
+                status=args.status, claim_type=args.claim_type)))
+        elif args.action in ("show", "verify"):
+            if not args.id:
+                print(f"chimera: error: {args.action} needs --id",
+                      file=sys.stderr)
+                return EXIT_USAGE
+            if args.action == "show":
+                print(_json(client.claim(args.id)))
+            else:
+                print(_json(client.verify_claim(args.id)))
+        return EXIT_OK
+    except ChimeraError as exc:
+        print(f"chimera: error: {exc.message}", file=sys.stderr)
+        return EXIT_ERROR
+
+
 def cmd_openapi(args: Any) -> int:
     from workbench.openapi import spec as openapi_spec
 
@@ -464,6 +487,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--server", default="http://127.0.0.1:8130")
     p.add_argument("--timeout", type=float, default=300.0)
 
+    p = sub.add_parser("lab", help="claim ledger over HTTP")
+    p.add_argument("action", choices=["claims", "show", "verify"])
+    p.add_argument("--server", default="http://127.0.0.1:8130")
+    p.add_argument("--id", default=None)
+    p.add_argument("--status", default=None)
+    p.add_argument("--type", dest="claim_type", default=None)
+    p.add_argument("--timeout", type=float, default=120.0)
+
     p = sub.add_parser("openapi", help="print the API specification")
     p.add_argument("--write", default=None,
                    help="write docs/openapi.json instead of printing")
@@ -505,6 +536,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             return cmd_openapi(args)
         if args.command == "studio":
             return cmd_studio(args)
+        if args.command == "lab":
+            return cmd_lab(args)
     except BrokenPipeError:
         return EXIT_ERROR
     except SystemExit as exc:

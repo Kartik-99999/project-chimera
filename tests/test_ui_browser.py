@@ -213,6 +213,39 @@ def test_cancel_flow_shows_real_state_until_settled(served):
 
 
 @needs_browser_ui
+def test_lab_view_lists_and_traces_claims(served):
+    from playwright.sync_api import sync_playwright
+
+    base, state = served
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.goto(f"{base}/workbench/#/lab",
+                      wait_until="networkidle")
+            page.wait_for_selector("#lab-claims table",
+                                   timeout=30000)
+            body = page.inner_text("#lab-claims")
+            assert "precision 12/12" in body
+            # Trace one claim to its raw evidence through the page.
+            page.click('[data-claim="arena-h1-precision"]')
+            page.wait_for_selector(
+                "#lab-claim-detail h3", timeout=30000)
+            detail = page.inner_text("#lab-claim-detail")
+            assert "run.json" in detail
+            assert "No findings" in detail
+            # Re-running checks keeps a clean claim's status.
+            page.click("#lab-verify")
+            page.wait_for_selector(
+                "#lab-verify-msg:has-text('Clean')",
+                timeout=120000)
+            assert state.ledger.get(
+                "arena-h1-precision").status == "SUPPORTED"
+        finally:
+            browser.close()
+
+
+@needs_browser_ui
 def test_recovery_panel_binds_and_runs_manual_plan(served):
     import json as _json
 

@@ -461,6 +461,43 @@ def _paths() -> Dict[str, Any]:
                          "400": _err("Illegal transition"),
                          "403": _err(),
                          "404": _err("Unknown campaign")}}},
+        "/lab/claims": {
+            "get": {"summary": "List claim-ledger entries",
+                    "parameters": [{
+                        "name": "status", "in": "query",
+                        "required": False,
+                        "schema": {"type": "string"}}, {
+                        "name": "type", "in": "query",
+                        "required": False,
+                        "schema": {"type": "string"}}],
+                    "responses": {
+                        "200": _json("ClaimList", "ok"),
+                        "403": _err()}},
+            "post": {"summary": "Register a claim (UNVERIFIED)",
+                     "requestBody": {
+                         "required": True,
+                         "content": {"application/json": {
+                             "schema": {"$ref":
+                                        "#/components/schemas/"
+                                        "ClaimIn"}}}},
+                     "responses": {
+                         "201": _json("Claim", "created"),
+                         "400": _err("Validation failure"),
+                         "403": _err()}}},
+        "/lab/claims/{id}": {
+            "get": {"summary": "One claim with its evidence chain",
+                    "parameters": [get_id],
+                    "responses": {
+                        "200": _json("ClaimChain", "ok"),
+                        "403": _err(),
+                        "404": _err("Unknown claim")}}},
+        "/lab/claims/{id}/verify": {
+            "post": {"summary": "Run claim checks (downgrades only)",
+                     "parameters": [get_id],
+                     "responses": {
+                         "200": _json("ClaimVerdict", "ok"),
+                         "403": _err(),
+                         "404": _err("Unknown claim")}}},
         "/sequences": {
             "get": {"summary": "List sequences",
                     "responses": {
@@ -920,6 +957,48 @@ def _schemas() -> Dict[str, Any]:
         "Campaign": {
             "type": "object",
             "properties": {"campaign": {"type": "object"}}},
+        "ClaimList": {
+            "type": "object",
+            "properties": {"claims": {
+                "type": "array", "items": {"type": "object"}}}},
+        "Claim": {
+            "type": "object",
+            "properties": {"claim": {"type": "object"}}},
+        "ClaimIn": {
+            "type": "object",
+            "required": ["id", "text", "type", "source",
+                         "support", "method", "artifacts",
+                         "provenance", "limitations", "status"],
+            "properties": {
+                "id": {"type": "string"},
+                "text": {"type": "string"},
+                "type": {"type": "string"},
+                "source": {"type": "string"},
+                "support": {"type": "array",
+                            "items": {"type": "string"}},
+                "method": {"type": "string"},
+                "artifacts": {"type": "array",
+                              "items": {"type": "string"}},
+                "provenance": {"type": "object"},
+                "limitations": {"type": "string"},
+                "status": {"type": "string"}}},
+        "ClaimChain": {
+            "type": "object",
+            "properties": {
+                "claim": {"type": "object"},
+                "nodes": {"type": "array",
+                          "items": {"type": "object"}},
+                "findings": {"type": "array",
+                             "items": {"type": "object"}},
+                "trail_end": {"type": "string"}}},
+        "ClaimVerdict": {
+            "type": "object",
+            "properties": {
+                "claim": {"type": "object"},
+                "findings": {"type": "array",
+                             "items": {"type": "object"}},
+                "demoted_to": {"type": "string",
+                               "nullable": True}}},
         "SequenceList": {
             "type": "object",
             "properties": {"sequences": {

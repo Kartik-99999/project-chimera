@@ -290,6 +290,26 @@ class Client:
             "POST", f"/executions/{exec_id}/recovery-binding",
             {"plan": {"strategy": strategy, "reason": reason}})
 
+    def claims(self, status: Optional[str] = None,
+               claim_type: Optional[str] = None) -> Dict[str, Any]:
+        query = "&".join(
+            f"{key}={value}"
+            for key, value in (("status", status),
+                               ("type", claim_type))
+            if value)
+        return self._call(
+            "GET", f"/lab/claims{'?' + query if query else ''}")
+
+    def claim(self, claim_id: str) -> Dict[str, Any]:
+        return self._call("GET", f"/lab/claims/{claim_id}")
+
+    def register_claim(self, claim: Dict[str, Any]) -> Dict[str, Any]:
+        return self._call("POST", "/lab/claims", claim)
+
+    def verify_claim(self, claim_id: str) -> Dict[str, Any]:
+        return self._call(
+            "POST", f"/lab/claims/{claim_id}/verify", {})
+
     def workers(self) -> Dict[str, Any]:
         return self._call("GET", "/workers")
 

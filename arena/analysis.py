@@ -162,6 +162,15 @@ def render_markdown(result: Mapping[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def main() -> None:
+    import sys
+
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: analysis.py <run.json>")
+    print(render_markdown(
+        analyze_run(Path(sys.argv[1]))), end="")
+
+
 def _render_scope(lines: List[str], scope: str,
                   m: Mapping[str, Any]) -> None:
     lines.append(f"## {scope}")
@@ -203,3 +212,7 @@ def _render_scope(lines: List[str], scope: str,
     lines.append(f"- evidence complete: {ev['p']:.3f} "
                  f"({ev['k']}/{ev['n']})")
     lines.append("")
+
+
+if __name__ == "__main__":
+    main()

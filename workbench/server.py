@@ -94,6 +94,28 @@ class WorkbenchState:
             self.store, self.executor)
         self.alert_lock = threading.Lock()
         self._alert_seen: Dict[str, float] = {}
+        self._ledger: Any = None
+        self._ledger_lock = threading.Lock()
+
+    @property
+    def ledger(self) -> Any:
+        """Claim ledger, seeded from the committed seed on first use."""
+        from lab.ledger import Ledger
+
+        with self._ledger_lock:
+            if self._ledger is None:
+                path = Path(self.root) / "lab" / "claims.json"
+                ledger = Ledger(path)
+                if not path.exists():
+
+                    import lab as _lab
+
+                    seed_path = Path(_lab.__file__).resolve(
+                    ).parent / "seed_claims.json"
+                    ledger.seed(json.loads(seed_path.read_text(
+                        encoding="utf-8")))
+                self._ledger = ledger
+            return self._ledger
 
     def ensure_history(self) -> Dict[str, int]:
         if self.store.count() > 0:
@@ -577,6 +599,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if parts == ["sequences"]:
             return self._send(200, {"sequences":
                                     store.list_sequences()})
+        if parts == ["lab", "claims"]:
+            from dataclasses import asdict as _asdict
+
+            return self._send(200, {"claims": [
+                _asdict(c) for c in self.state.ledger.list(
+                    status=query.get("status", [None])[0],
+                    claim_type=query.get("type", [None])[0])]})
+        if len(parts) == 3 and parts[:2] == ["lab", "claims"]:
+            import lab as _lab
+            from dataclasses import asdict as _asdict
+
+            from lab import explorer as explorer_module
+
+            claim = self.state.ledger.get(parts[2])
+            if claim is None:
+                return self._send(404, {"error": "unknown claim"})
+            root = Path(_lab.__file__).resolve().parent.parent
+            chain = explorer_module.build_chain(claim, root)
+            chain["claim"] = _asdict(claim)
+            return self._send(200, chain)
         if len(parts) == 2 and parts[0] == "sequences":
             record = store.get_sequence(parts[1])
             if record is None:
@@ -917,6 +959,45 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except WorkflowValidationError as exc:
                 return self._send(400, {"error": str(exc)})
             return self._send(201, {"id": campaign_id})
+        if parts == ["lab", "claims"]:
+            from dataclasses import asdict as _asdict
+
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            try:
+                claim = self.state.ledger.register(body)
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            return self._send(201, {"claim": _asdict(claim)})
+        if len(parts) == 4 and parts[:2] == ["lab", "claims"] \
+                and parts[3] == "verify":
+            import lab as _lab
+            from dataclasses import asdict as _asdict
+
+            from lab import checks as checks_module
+
+            claim = self.state.ledger.get(parts[2])
+            if claim is None:
+                return self._send(404, {"error": "unknown claim"})
+            root = Path(_lab.__file__).resolve().parent.parent
+            findings = checks_module.verify_claim(claim, root)
+            demotion = checks_module.suggest_status(claim, findings)
+            severity = {"SUPPORTED": 4, "PARTIAL": 3,
+                        "UNVERIFIED": 2, "UNAVAILABLE": 1,
+                        "CONTRADICTED": 0}
+            applied = None
+            if demotion is not None and severity.get(
+                    demotion, -1) < severity.get(claim.status, -1):
+                claim = self.state.ledger.set_status(
+                    claim.id, demotion,
+                    f"verify: {len(findings)} finding(s); "
+                    f"first: {findings[0]['code']}")
+                applied = demotion
+            return self._send(200, {
+                "claim": _asdict(claim), "findings": findings,
+                "demoted_to": applied})
         if parts == ["sequences"]:
             try:
                 body = self._read_json()
