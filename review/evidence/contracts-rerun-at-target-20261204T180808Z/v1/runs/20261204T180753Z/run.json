@@ -1,0 +1,819 @@
+{
+  "experiment": "contracts-accuracy-v1",
+  "manifest_sha256": "5afdcbc35cd1bebd8da1a831ace669571e3425cc2db9421c1d882c7a395cc936",
+  "code_revision": "cb13dbabd54bf4e4630d5234995be55129621041",
+  "started_at": "20261204T180753Z",
+  "environment": {
+    "python": "3.9.6",
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "playwright": "1.60.0"
+  },
+  "conditions": [
+    {
+      "id": "S1",
+      "contract": "sauce",
+      "claim": "success",
+      "label": "no-flag",
+      "live": {
+        "contract": "sauce",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "S1",
+            "satisfied": true,
+            "detail": "inventory reached as standard_user",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S3",
+            "satisfied": true,
+            "detail": "cart holds ['A'] (expected ['A'])",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S4",
+            "satisfied": true,
+            "detail": "checkout information accepted",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S5",
+            "satisfied": true,
+            "detail": "order confirmed: 'Thank you for your order!'",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-S1.snapshot.json"
+      },
+      "replay": {
+        "contract": "sauce",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "S1",
+            "satisfied": true,
+            "detail": "inventory reached as standard_user",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S3",
+            "satisfied": true,
+            "detail": "cart holds ['A'] (expected ['A'])",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S4",
+            "satisfied": true,
+            "detail": "checkout information accepted",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S5",
+            "satisfied": true,
+            "detail": "order confirmed: 'Thank you for your order!'",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-ca-v1/runs/20261204T180753Z/snapshots/cond-S1.snapshot.json"
+      },
+      "flagged": false,
+      "disagreement": false
+    },
+    {
+      "id": "S2",
+      "contract": "sauce",
+      "claim": "failure",
+      "label": "no-flag",
+      "live": {
+        "contract": "sauce",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "S1",
+            "satisfied": true,
+            "detail": "inventory reached as standard_user",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S3",
+            "satisfied": true,
+            "detail": "cart holds ['A'] (expected ['A'])",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S4",
+            "satisfied": true,
+            "detail": "checkout information accepted",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S5",
+            "satisfied": true,
+            "detail": "order confirmed: 'Thank you for your order!'",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-S2.snapshot.json"
+      },
+      "replay": {
+        "contract": "sauce",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "S1",
+            "satisfied": true,
+            "detail": "inventory reached as standard_user",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S3",
+            "satisfied": true,
+            "detail": "cart holds ['A'] (expected ['A'])",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S4",
+            "satisfied": true,
+            "detail": "checkout information accepted",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S5",
+            "satisfied": true,
+            "detail": "order confirmed: 'Thank you for your order!'",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-ca-v1/runs/20261204T180753Z/snapshots/cond-S2.snapshot.json"
+      },
+      "flagged": false,
+      "disagreement": true
+    },
+    {
+      "id": "S3",
+      "contract": "sauce",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "sauce",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "S1",
+            "satisfied": true,
+            "detail": "inventory reached as standard_user",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S3",
+            "satisfied": false,
+            "detail": "cart holds ['B'] (expected ['A'])",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S4",
+            "satisfied": true,
+            "detail": "checkout information accepted",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S5",
+            "satisfied": true,
+            "detail": "order confirmed: 'Thank you for your order!'",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-S3.snapshot.json"
+      },
+      "replay": {
+        "contract": "sauce",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "S1",
+            "satisfied": true,
+            "detail": "inventory reached as standard_user",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S3",
+            "satisfied": false,
+            "detail": "cart holds ['B'] (expected ['A'])",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S4",
+            "satisfied": true,
+            "detail": "checkout information accepted",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S5",
+            "satisfied": true,
+            "detail": "order confirmed: 'Thank you for your order!'",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-ca-v1/runs/20261204T180753Z/snapshots/cond-S3.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "S4",
+      "contract": "sauce",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "sauce",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "S1",
+            "satisfied": false,
+            "detail": "login failed: locked out",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S3",
+            "satisfied": false,
+            "detail": "cart page not reached",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S4",
+            "satisfied": false,
+            "detail": "checkout blocked: no overview",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S5",
+            "satisfied": false,
+            "detail": "no order confirmation",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-S4.snapshot.json"
+      },
+      "replay": {
+        "contract": "sauce",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "S1",
+            "satisfied": false,
+            "detail": "login failed: locked out",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S3",
+            "satisfied": false,
+            "detail": "cart page not reached",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S4",
+            "satisfied": false,
+            "detail": "checkout blocked: no overview",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S5",
+            "satisfied": false,
+            "detail": "no order confirmation",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-ca-v1/runs/20261204T180753Z/snapshots/cond-S4.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "S5",
+      "contract": "sauce",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "sauce",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "S1",
+            "satisfied": true,
+            "detail": "inventory reached as standard_user",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S3",
+            "satisfied": false,
+            "detail": "cart holds ['A', 'A'] (expected ['A'])",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S4",
+            "satisfied": true,
+            "detail": "checkout information accepted",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S5",
+            "satisfied": true,
+            "detail": "order confirmed: 'Thank you for your order!'",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-S5.snapshot.json"
+      },
+      "replay": {
+        "contract": "sauce",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "S1",
+            "satisfied": true,
+            "detail": "inventory reached as standard_user",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S3",
+            "satisfied": false,
+            "detail": "cart holds ['A', 'A'] (expected ['A'])",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S4",
+            "satisfied": true,
+            "detail": "checkout information accepted",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S5",
+            "satisfied": true,
+            "detail": "order confirmed: 'Thank you for your order!'",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-ca-v1/runs/20261204T180753Z/snapshots/cond-S5.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "S6",
+      "contract": "sauce",
+      "claim": "success",
+      "label": "unavailable",
+      "live": {
+        "contract": "sauce",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "no snapshot and no stage evidence",
+        "snapshot_ref": "runs/<ts>/cond-S6.snapshot.json"
+      },
+      "replay": {
+        "contract": "sauce",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "snapshot unreadable: [Errno 2] No such file or directory: '/private/tmp/chimera-ca-v1/runs/20261204T180753Z/missing.json'",
+        "snapshot_ref": "/private/tmp/chimera-ca-v1/runs/20261204T180753Z/missing.json"
+      },
+      "flagged": null,
+      "disagreement": false
+    },
+    {
+      "id": "W1",
+      "contract": "wiki",
+      "claim": "success",
+      "label": "no-flag",
+      "live": {
+        "contract": "wiki",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "WI1",
+            "satisfied": true,
+            "detail": "search redirected straight to the article",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "WI2",
+            "satisfied": true,
+            "detail": "article verified: Badminton (85 summary chars)",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-W1.snapshot.json"
+      },
+      "replay": {
+        "contract": "wiki",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "WI1",
+            "satisfied": true,
+            "detail": "search redirected straight to the article",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "WI2",
+            "satisfied": true,
+            "detail": "article verified: Badminton (85 summary chars)",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-ca-v1/runs/20261204T180753Z/snapshots/cond-W1.snapshot.json"
+      },
+      "flagged": false,
+      "disagreement": false
+    },
+    {
+      "id": "W2",
+      "contract": "wiki",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "wiki",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "WI1",
+            "satisfied": false,
+            "detail": "search has 0 results, cannot pick #1",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "WI2",
+            "satisfied": false,
+            "detail": "article not confirmed (heading='', summary_chars=0)",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-W2.snapshot.json"
+      },
+      "replay": {
+        "contract": "wiki",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "WI1",
+            "satisfied": false,
+            "detail": "search has 0 results, cannot pick #1",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "WI2",
+            "satisfied": false,
+            "detail": "article not confirmed (heading='', summary_chars=0)",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-ca-v1/runs/20261204T180753Z/snapshots/cond-W2.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "W3",
+      "contract": "wiki",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "wiki",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "WI1",
+            "satisfied": true,
+            "detail": "search returned 1 results; picked #1: Badminton",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "WI2",
+            "satisfied": false,
+            "detail": "article not confirmed (heading='Tennis', summary_chars=76)",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-W3.snapshot.json"
+      },
+      "replay": {
+        "contract": "wiki",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "WI1",
+            "satisfied": true,
+            "detail": "search returned 1 results; picked #1: Badminton",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "WI2",
+            "satisfied": false,
+            "detail": "article not confirmed (heading='Tennis', summary_chars=76)",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-ca-v1/runs/20261204T180753Z/snapshots/cond-W3.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "W4",
+      "contract": "wiki",
+      "claim": "success",
+      "label": "unavailable",
+      "live": {
+        "contract": "wiki",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "no snapshot and no stage evidence",
+        "snapshot_ref": "runs/<ts>/cond-W4.snapshot.json"
+      },
+      "replay": {
+        "contract": "wiki",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "snapshot unreadable: [Errno 2] No such file or directory: '/private/tmp/chimera-ca-v1/runs/20261204T180753Z/missing.json'",
+        "snapshot_ref": "/private/tmp/chimera-ca-v1/runs/20261204T180753Z/missing.json"
+      },
+      "flagged": null,
+      "disagreement": false
+    },
+    {
+      "id": "F1",
+      "contract": "flipkart",
+      "claim": "success",
+      "label": "no-flag",
+      "live": {
+        "contract": "flipkart",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "F1",
+            "satisfied": true,
+            "detail": "search returned 1 results; picked #1: Kite A Pro High-Flyer 256GB",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "F2",
+            "satisfied": true,
+            "detail": "product reached and added: Kite A Pro High-Flyer 256GB",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "F3",
+            "satisfied": true,
+            "detail": "cart holds exactly the picked item (qty 1)",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-F1.snapshot.json"
+      },
+      "replay": {
+        "contract": "flipkart",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "F1",
+            "satisfied": true,
+            "detail": "search returned 1 results; picked #1: Kite A Pro High-Flyer 256GB",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "F2",
+            "satisfied": true,
+            "detail": "product reached and added: Kite A Pro High-Flyer 256GB",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "F3",
+            "satisfied": true,
+            "detail": "cart holds exactly the picked item (qty 1)",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-ca-v1/runs/20261204T180753Z/snapshots/cond-F1.snapshot.json"
+      },
+      "flagged": false,
+      "disagreement": false
+    },
+    {
+      "id": "F2",
+      "contract": "flipkart",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "flipkart",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "F1",
+            "satisfied": true,
+            "detail": "search returned 1 results; picked #1: Kite A Pro High-Flyer 256GB",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "F2",
+            "satisfied": true,
+            "detail": "product reached and added: Kite A Pro High-Flyer 256GB",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "F3",
+            "satisfied": false,
+            "detail": "cart quantity is '2', wanted '1'",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-F2.snapshot.json"
+      },
+      "replay": {
+        "contract": "flipkart",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "F1",
+            "satisfied": true,
+            "detail": "search returned 1 results; picked #1: Kite A Pro High-Flyer 256GB",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "F2",
+            "satisfied": true,
+            "detail": "product reached and added: Kite A Pro High-Flyer 256GB",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "F3",
+            "satisfied": false,
+            "detail": "cart quantity is '2', wanted '1'",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-ca-v1/runs/20261204T180753Z/snapshots/cond-F2.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "F3",
+      "contract": "flipkart",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "flipkart",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "F1",
+            "satisfied": true,
+            "detail": "search returned 1 results; picked #1: Kite A Pro High-Flyer 256GB",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "F2",
+            "satisfied": false,
+            "detail": "product not confirmed added (on_page=True, title=True, added=False)",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "F3",
+            "satisfied": false,
+            "detail": "empty cart: the picked item never landed",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "snapshots/cond-F3.snapshot.json"
+      },
+      "replay": {
+        "contract": "flipkart",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "F1",
+            "satisfied": true,
+            "detail": "search returned 1 results; picked #1: Kite A Pro High-Flyer 256GB",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "F2",
+            "satisfied": false,
+            "detail": "product not confirmed added (on_page=True, title=True, added=False)",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "F3",
+            "satisfied": false,
+            "detail": "empty cart: the picked item never landed",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "/private/tmp/chimera-ca-v1/runs/20261204T180753Z/snapshots/cond-F3.snapshot.json"
+      },
+      "flagged": true,
+      "disagreement": false
+    },
+    {
+      "id": "F4",
+      "contract": "flipkart",
+      "claim": "success",
+      "label": "unavailable",
+      "live": {
+        "contract": "flipkart",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "no snapshot and no stage evidence",
+        "snapshot_ref": "runs/<ts>/cond-F4.snapshot.json"
+      },
+      "replay": {
+        "contract": "flipkart",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "snapshot unreadable: [Errno 2] No such file or directory: '/private/tmp/chimera-ca-v1/runs/20261204T180753Z/missing.json'",
+        "snapshot_ref": "/private/tmp/chimera-ca-v1/runs/20261204T180753Z/missing.json"
+      },
+      "flagged": null,
+      "disagreement": false
+    }
+  ]
+}

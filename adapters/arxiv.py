@@ -187,7 +187,30 @@ def verify_arxiv_search(snapshot: Dict[str, Any] | None,
 
     found = states.get("search", {})
     count = int(found.get("count") or 0)
-    served = count >= 1
+    url = found.get("url")
+    if not isinstance(url, str) or not url.strip():
+        return {"status": "unavailable", "checks": []}
+    want_query = expected.get("query")
+    try:
+        parsed_url = urlsplit(url)
+        valid_target = bool(
+            parsed_url
+            and parsed_url.scheme == "https"
+            and parsed_url.netloc == urlsplit(APPROVED_ORIGIN).netloc
+            and parsed_url.path == SEARCH_PATH)
+        query_values = ([value for key, value in parse_qsl(
+            parsed_url.query, keep_blank_values=True) if key == "query"]
+            if valid_target and parsed_url else [])
+    except ValueError:
+        valid_target = False
+        query_values = []
+    query_matches = (
+        valid_target and isinstance(want_query, str)
+        and bool(want_query.strip())
+        and len(query_values) == 1
+        and " ".join(query_values[0].split())
+        == " ".join(want_query.split()))
+    served = count >= 1 and query_matches
     summary = str(found.get("summary") or "")
     checks.append({
         "check_id": "AX1",

@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any, Dict, List
+from urllib.parse import urlsplit
 
 APPROVED_ORIGIN = "https://www.bbc.com"
 
@@ -186,9 +187,21 @@ def verify_bbc_headlines(snapshot: Dict[str, Any] | None,
     found = states.get("section", {})
     heading = str(found.get("heading") or "")
     url = str(found.get("url") or "")
+    try:
+        parsed_url = urlsplit(url)
+        valid_origin = (parsed_url.scheme == "https"
+                        and parsed_url.hostname == "www.bbc.com"
+                        and parsed_url.port in (None, 443))
+    except ValueError:
+        parsed_url = None
+        valid_origin = False
+    section_path = f"/{section}"
+    valid_path = bool(
+        parsed_url and (parsed_url.path == section_path
+                        or parsed_url.path.startswith(section_path + "/")))
     served = bool(
         want_label and heading == want_label
-        and f"/{section}" in url.split("?")[0].split("#")[0])
+        and valid_origin and valid_path)
     checks.append({
         "check_id": "BB1",
         "satisfied": bool(served),

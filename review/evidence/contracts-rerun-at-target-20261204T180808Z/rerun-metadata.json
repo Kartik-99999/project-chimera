@@ -1,0 +1,18 @@
+{
+  "target_revision": "cb13dbabd54bf4e4630d5234995be55129621041",
+  "kind": "fresh deterministic contracts-accuracy reruns before review fixes",
+  "scope": "constructed stage evidence and scripted claims; no browser/model/network",
+  "runs": {
+    "v1": "20261204T180753Z",
+    "v2": "20261204T180808Z",
+    "v3": "20261204T180808Z",
+    "v4": "20261204T180808Z"
+  },
+  "results": {
+    "v1": "7/7 expected flags; no false flags",
+    "v2": "5/5 expected flags; no false flags",
+    "v3": "4/4 expected flags; no false flags",
+    "v4": "4/4 expected flags; no false flags"
+  },
+  "source": "copied from independent rerun outputs produced in /private/tmp; originals preserved there"
+}

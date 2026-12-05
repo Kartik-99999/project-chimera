@@ -1,0 +1,8 @@
+{
+  "status": "BLOCKED",
+  "command": "Imported experiments/verifier-accuracy-v1/run_experiment.py, copied the manifest and fixtures to this output directory, set HERE to the output and ROOT to the checkout, then called main().",
+  "observed_exception": "playwright._impl._errors.TargetClosedError: BrowserType.launch: Target page, context or browser has been closed",
+  "browser_stderr": "[FATAL] bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer: Permission denied (1100); process exited SIGTRAP",
+  "classification": "No run.json was produced; this is a blocked reproduction, not a failed verifier condition.",
+  "source": "independent rerun output and exception reported by delegated reviewer; copied inputs are preserved here"
+}

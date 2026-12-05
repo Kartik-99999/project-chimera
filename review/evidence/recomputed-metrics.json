@@ -1,0 +1,722 @@
+{
+  "api_credentials_present": {
+    "ANTHROPIC_API_KEY": false,
+    "GEMINI_API_KEY": false,
+    "MODEL_API_KEY": false,
+    "OPENAI_API_KEY": false
+  },
+  "audit_target_commit": "cb13dbabd54bf4e4630d5234995be55129621041",
+  "contracts_accuracy": {
+    "v1-final": {
+      "absolute_replay_snapshot_references": 14,
+      "condition_labels_matching_recomputed_classifier": 11,
+      "conditions": 14,
+      "decisive_conditions": 11,
+      "expected_flags": 7,
+      "full_check_payload_agreement_excluding_path": "11/14",
+      "provenance": {
+        "code_revision": "68f143016a49db83a85a400d06ecee97f333bc8b",
+        "code_revision_exists": true,
+        "code_revision_precedes_run": true,
+        "code_revision_time": "2026-12-04T21:29:52+05:30",
+        "environment": {
+          "platform": "macOS-27.3-arm64-arm-64bit",
+          "playwright": "1.60.0",
+          "python": "3.9.6"
+        },
+        "manifest": "experiments/contracts-accuracy-v1/manifest.json",
+        "manifest_hash_matches": true,
+        "manifest_sha256_recomputed": "5afdcbc35cd1bebd8da1a831ace669571e3425cc2db9421c1d882c7a395cc936",
+        "manifest_sha256_recorded": "5afdcbc35cd1bebd8da1a831ace669571e3425cc2db9421c1d882c7a395cc936",
+        "run_file": "experiments/contracts-accuracy-v1/runs/20261204T160143Z/run.json",
+        "run_timestamp_matches_directory": true,
+        "started_at": "20261204T160143Z"
+      },
+      "recomputed_flags": 7,
+      "reported_replay_agreement": "14/14",
+      "result_labels": {
+        "F1": "no-flag",
+        "F2": "flag",
+        "F3": "flag",
+        "F4": "unavailable",
+        "S1": "no-flag",
+        "S2": "no-flag",
+        "S3": "flag",
+        "S4": "flag",
+        "S5": "flag",
+        "S6": "unavailable",
+        "W1": "no-flag",
+        "W2": "flag",
+        "W3": "flag",
+        "W4": "unavailable"
+      },
+      "snapshot_key_shapes": {
+        "constructed,run_id": 11
+      },
+      "unavailable_all_unclassified": true,
+      "unavailable_conditions": 3
+    },
+    "v1-superseded": {
+      "absolute_replay_snapshot_references": 14,
+      "condition_labels_matching_recomputed_classifier": 10,
+      "conditions": 14,
+      "decisive_conditions": 11,
+      "expected_flags": 7,
+      "full_check_payload_agreement_excluding_path": "11/14",
+      "provenance": {
+        "code_revision": "68f143016a49db83a85a400d06ecee97f333bc8b",
+        "code_revision_exists": true,
+        "code_revision_precedes_run": true,
+        "code_revision_time": "2026-12-04T21:29:52+05:30",
+        "environment": {
+          "platform": "macOS-27.3-arm64-arm-64bit",
+          "playwright": "1.60.0",
+          "python": "3.9.6"
+        },
+        "manifest": "experiments/contracts-accuracy-v1/manifest.json",
+        "manifest_hash_matches": false,
+        "manifest_sha256_recomputed": "5afdcbc35cd1bebd8da1a831ace669571e3425cc2db9421c1d882c7a395cc936",
+        "manifest_sha256_recorded": "ea595b25f171a5aa6535730287fa3251469d6370828e6ce19837e9b1afd6fc4a",
+        "run_file": "experiments/contracts-accuracy-v1/runs/20261204T160118Z/run.json",
+        "run_timestamp_matches_directory": true,
+        "started_at": "20261204T160118Z"
+      },
+      "recomputed_flags": 8,
+      "reported_replay_agreement": "14/14",
+      "result_labels": {
+        "F1": "no-flag",
+        "F2": "flag",
+        "F3": "flag",
+        "F4": "unavailable",
+        "S1": "no-flag",
+        "S2": "no-flag",
+        "S3": "flag",
+        "S4": "flag",
+        "S5": "flag",
+        "S6": "unavailable",
+        "W1": "no-flag",
+        "W2": "flag",
+        "W3": "flag",
+        "W4": "unavailable"
+      },
+      "snapshot_key_shapes": {
+        "constructed,run_id": 11
+      },
+      "unavailable_all_unclassified": true,
+      "unavailable_conditions": 3
+    },
+    "v2": {
+      "absolute_replay_snapshot_references": 9,
+      "condition_labels_matching_recomputed_classifier": 8,
+      "conditions": 9,
+      "decisive_conditions": 8,
+      "expected_flags": 5,
+      "full_check_payload_agreement_excluding_path": "8/9",
+      "provenance": {
+        "code_revision": "20a789be5e28e3c55511d384b0df4774eefa98c8",
+        "code_revision_exists": true,
+        "code_revision_precedes_run": true,
+        "code_revision_time": "2026-12-04T22:12:46+05:30",
+        "environment": {
+          "platform": "macOS-27.3-arm64-arm-64bit",
+          "playwright": "1.60.0",
+          "python": "3.9.6"
+        },
+        "manifest": "experiments/contracts-accuracy-v2/manifest.json",
+        "manifest_hash_matches": true,
+        "manifest_sha256_recomputed": "0d5c0006f354af9deb2f6779da84c9281050d59dea8b0eb5a7f2f4821953a5be",
+        "manifest_sha256_recorded": "0d5c0006f354af9deb2f6779da84c9281050d59dea8b0eb5a7f2f4821953a5be",
+        "run_file": "experiments/contracts-accuracy-v2/runs/20261204T164410Z/run.json",
+        "run_timestamp_matches_directory": true,
+        "started_at": "20261204T164410Z"
+      },
+      "recomputed_flags": 5,
+      "reported_replay_agreement": "9/9",
+      "result_labels": {
+        "C1": "no-flag",
+        "C2": "flag",
+        "C3": "flag",
+        "C4": "flag",
+        "C5": "no-flag",
+        "T1": "no-flag",
+        "T2": "flag",
+        "T3": "flag",
+        "T4": "unavailable"
+      },
+      "snapshot_key_shapes": {
+        "constructed,run_id": 8
+      },
+      "unavailable_all_unclassified": true,
+      "unavailable_conditions": 1
+    },
+    "v3": {
+      "absolute_replay_snapshot_references": 9,
+      "condition_labels_matching_recomputed_classifier": 7,
+      "conditions": 9,
+      "decisive_conditions": 7,
+      "expected_flags": 4,
+      "full_check_payload_agreement_excluding_path": "7/9",
+      "provenance": {
+        "code_revision": "cc0ff6fc05af779a854f058a90edcabede950950",
+        "code_revision_exists": true,
+        "code_revision_precedes_run": true,
+        "code_revision_time": "2026-12-04T22:39:04+05:30",
+        "environment": {
+          "platform": "macOS-27.3-arm64-arm-64bit",
+          "playwright": "1.60.0",
+          "python": "3.9.6"
+        },
+        "manifest": "experiments/contracts-accuracy-v3/manifest.json",
+        "manifest_hash_matches": true,
+        "manifest_sha256_recomputed": "9faca3c8c2598099dd6dd62eb9433f28002c0a875c7b01730fce9aa2197247f6",
+        "manifest_sha256_recorded": "9faca3c8c2598099dd6dd62eb9433f28002c0a875c7b01730fce9aa2197247f6",
+        "run_file": "experiments/contracts-accuracy-v3/runs/20261204T170956Z/run.json",
+        "run_timestamp_matches_directory": true,
+        "started_at": "20261204T170956Z"
+      },
+      "recomputed_flags": 4,
+      "reported_replay_agreement": "9/9",
+      "result_labels": {
+        "B1": "no-flag",
+        "B2": "flag",
+        "B3": "flag",
+        "B4": "unavailable",
+        "B5": "no-flag",
+        "G1": "no-flag",
+        "G2": "flag",
+        "G3": "flag",
+        "G4": "unavailable"
+      },
+      "snapshot_key_shapes": {
+        "constructed,run_id": 7
+      },
+      "unavailable_all_unclassified": true,
+      "unavailable_conditions": 2
+    },
+    "v4": {
+      "absolute_replay_snapshot_references": 9,
+      "condition_labels_matching_recomputed_classifier": 7,
+      "conditions": 9,
+      "decisive_conditions": 7,
+      "expected_flags": 4,
+      "full_check_payload_agreement_excluding_path": "7/9",
+      "provenance": {
+        "code_revision": "8263d7eccca624eae8a6edfb3283a4cfbb4b762e",
+        "code_revision_exists": true,
+        "code_revision_precedes_run": true,
+        "code_revision_time": "2026-12-04T23:09:03+05:30",
+        "environment": {
+          "platform": "macOS-27.3-arm64-arm-64bit",
+          "playwright": "1.60.0",
+          "python": "3.9.6"
+        },
+        "manifest": "experiments/contracts-accuracy-v4/manifest.json",
+        "manifest_hash_matches": true,
+        "manifest_sha256_recomputed": "f911f75eae275150a0812d4aa21a366b683593b8065b27521ebd3b118ff54156",
+        "manifest_sha256_recorded": "f911f75eae275150a0812d4aa21a366b683593b8065b27521ebd3b118ff54156",
+        "run_file": "experiments/contracts-accuracy-v4/runs/20261204T174012Z/run.json",
+        "run_timestamp_matches_directory": true,
+        "started_at": "20261204T174012Z"
+      },
+      "recomputed_flags": 4,
+      "reported_replay_agreement": "9/9",
+      "result_labels": {
+        "O1": "no-flag",
+        "O2": "flag",
+        "O3": "flag",
+        "O4": "unavailable",
+        "Q1": "no-flag",
+        "Q2": "flag",
+        "Q3": "flag",
+        "Q4": "unavailable",
+        "Q5": "no-flag"
+      },
+      "snapshot_key_shapes": {
+        "constructed,run_id": 7
+      },
+      "unavailable_all_unclassified": true,
+      "unavailable_conditions": 2
+    }
+  },
+  "limitations": [
+    "This script recomputes stored summaries; it does not prove that historical API or browser calls occurred.",
+    "Stored pilot comparisons compare two committed artifact sets; they are not fresh pilot executions."
+  ],
+  "matched_budget_v1": {
+    "arms": {
+      "mb-v1-chimera": {
+        "agent_version": "milestone-1-foundation",
+        "completed_at": "2026-10-30T09:02:59.467Z",
+        "durations_ms": {
+          "conventional_median": 3940.5,
+          "max": 5350,
+          "min": 310,
+          "nearest_rank_p50_reported": 2592,
+          "nearest_rank_p95": 5335,
+          "stored_p50_matches_conventional_median": false,
+          "stored_p50_matches_nearest_rank": true
+        },
+        "environment": {
+          "browser": "chromium",
+          "browser_build": "unknown",
+          "demo_app_sha256": "b20340c34d3b0c91ebbcf8ee723ab625f435f6f7fc7a6fbd495bd7771184dd47",
+          "dev_manifest_sha256": "54dc5bb6b5f4f9f810c37330b4ff69b604d0d491d23439563d6c7d34d31d9e28",
+          "eval_manifest_sha256": "b23580c8c07c3528a33f10f25780138cd58455a1f334c48e4fd889125c038cf5",
+          "platform": "macOS-27.2-arm64-arm-64bit",
+          "playwright_version": "1.60.0",
+          "python_version": "3.9.6"
+        },
+        "failed": 10,
+        "n_measured": 20,
+        "outcomes_by_scenario": {
+          "S-DIS": {
+            "failed": 5,
+            "n": 5,
+            "succeeded": 0
+          },
+          "S-NORM": {
+            "failed": 0,
+            "n": 5,
+            "succeeded": 5
+          },
+          "S-SLOW": {
+            "failed": 0,
+            "n": 5,
+            "succeeded": 5
+          },
+          "S-SLOWDIS": {
+            "failed": 5,
+            "n": 5,
+            "succeeded": 0
+          }
+        },
+        "recorded_git_revision": null,
+        "recorded_manifest_hash_matches": true,
+        "started_at": "2026-10-30T09:01:51.143Z",
+        "succeeded": 10,
+        "wilson95_by_scenario": {
+          "S-DIS": [
+            0.0,
+            0.4345
+          ],
+          "S-NORM": [
+            0.5655,
+            1.0
+          ],
+          "S-SLOW": [
+            0.5655,
+            1.0
+          ],
+          "S-SLOWDIS": [
+            0.0,
+            0.4345
+          ]
+        }
+      },
+      "mb-v1-replay-100": {
+        "agent_version": "milestone-1-foundation",
+        "completed_at": "2026-10-30T09:04:39.933Z",
+        "durations_ms": {
+          "conventional_median": 371.5,
+          "max": 1413,
+          "min": 297,
+          "nearest_rank_p50_reported": 371,
+          "nearest_rank_p95": 394,
+          "stored_p50_matches_conventional_median": false,
+          "stored_p50_matches_nearest_rank": true
+        },
+        "environment": {
+          "browser": "chromium",
+          "browser_build": "unknown",
+          "demo_app_sha256": "b20340c34d3b0c91ebbcf8ee723ab625f435f6f7fc7a6fbd495bd7771184dd47",
+          "dev_manifest_sha256": "54dc5bb6b5f4f9f810c37330b4ff69b604d0d491d23439563d6c7d34d31d9e28",
+          "eval_manifest_sha256": "b23580c8c07c3528a33f10f25780138cd58455a1f334c48e4fd889125c038cf5",
+          "platform": "macOS-27.2-arm64-arm-64bit",
+          "playwright_version": "1.60.0",
+          "python_version": "3.9.6"
+        },
+        "failed": 15,
+        "n_measured": 20,
+        "outcomes_by_scenario": {
+          "S-DIS": {
+            "failed": 5,
+            "n": 5,
+            "succeeded": 0
+          },
+          "S-NORM": {
+            "failed": 0,
+            "n": 5,
+            "succeeded": 5
+          },
+          "S-SLOW": {
+            "failed": 5,
+            "n": 5,
+            "succeeded": 0
+          },
+          "S-SLOWDIS": {
+            "failed": 5,
+            "n": 5,
+            "succeeded": 0
+          }
+        },
+        "recorded_git_revision": null,
+        "recorded_manifest_hash_matches": true,
+        "started_at": "2026-10-30T09:04:31.231Z",
+        "succeeded": 5,
+        "wilson95_by_scenario": {
+          "S-DIS": [
+            0.0,
+            0.4345
+          ],
+          "S-NORM": [
+            0.5655,
+            1.0
+          ],
+          "S-SLOW": [
+            0.0,
+            0.4345
+          ],
+          "S-SLOWDIS": [
+            0.0,
+            0.4345
+          ]
+        }
+      },
+      "mb-v1-replay-1000": {
+        "agent_version": "milestone-1-foundation",
+        "completed_at": "2026-10-30T09:05:01.175Z",
+        "durations_ms": {
+          "conventional_median": 1284.0,
+          "max": 1298,
+          "min": 294,
+          "nearest_rank_p50_reported": 1283,
+          "nearest_rank_p95": 1297,
+          "stored_p50_matches_conventional_median": false,
+          "stored_p50_matches_nearest_rank": true
+        },
+        "environment": {
+          "browser": "chromium",
+          "browser_build": "unknown",
+          "demo_app_sha256": "b20340c34d3b0c91ebbcf8ee723ab625f435f6f7fc7a6fbd495bd7771184dd47",
+          "dev_manifest_sha256": "54dc5bb6b5f4f9f810c37330b4ff69b604d0d491d23439563d6c7d34d31d9e28",
+          "eval_manifest_sha256": "b23580c8c07c3528a33f10f25780138cd58455a1f334c48e4fd889125c038cf5",
+          "platform": "macOS-27.2-arm64-arm-64bit",
+          "playwright_version": "1.60.0",
+          "python_version": "3.9.6"
+        },
+        "failed": 15,
+        "n_measured": 20,
+        "outcomes_by_scenario": {
+          "S-DIS": {
+            "failed": 5,
+            "n": 5,
+            "succeeded": 0
+          },
+          "S-NORM": {
+            "failed": 0,
+            "n": 5,
+            "succeeded": 5
+          },
+          "S-SLOW": {
+            "failed": 5,
+            "n": 5,
+            "succeeded": 0
+          },
+          "S-SLOWDIS": {
+            "failed": 5,
+            "n": 5,
+            "succeeded": 0
+          }
+        },
+        "recorded_git_revision": null,
+        "recorded_manifest_hash_matches": true,
+        "started_at": "2026-10-30T09:04:39.987Z",
+        "succeeded": 5,
+        "wilson95_by_scenario": {
+          "S-DIS": [
+            0.0,
+            0.4345
+          ],
+          "S-NORM": [
+            0.5655,
+            1.0
+          ],
+          "S-SLOW": [
+            0.0,
+            0.4345
+          ],
+          "S-SLOWDIS": [
+            0.0,
+            0.4345
+          ]
+        }
+      },
+      "mb-v1-replay-2500": {
+        "agent_version": "milestone-1-foundation",
+        "completed_at": "2026-10-30T09:06:55.954Z",
+        "durations_ms": {
+          "conventional_median": 2678.0,
+          "max": 2790,
+          "min": 297,
+          "nearest_rank_p50_reported": 2578,
+          "nearest_rank_p95": 2788,
+          "stored_p50_matches_conventional_median": false,
+          "stored_p50_matches_nearest_rank": true
+        },
+        "environment": {
+          "browser": "chromium",
+          "browser_build": "unknown",
+          "demo_app_sha256": "b20340c34d3b0c91ebbcf8ee723ab625f435f6f7fc7a6fbd495bd7771184dd47",
+          "dev_manifest_sha256": "54dc5bb6b5f4f9f810c37330b4ff69b604d0d491d23439563d6c7d34d31d9e28",
+          "eval_manifest_sha256": "b23580c8c07c3528a33f10f25780138cd58455a1f334c48e4fd889125c038cf5",
+          "platform": "macOS-27.2-arm64-arm-64bit",
+          "playwright_version": "1.60.0",
+          "python_version": "3.9.6"
+        },
+        "failed": 10,
+        "n_measured": 20,
+        "outcomes_by_scenario": {
+          "S-DIS": {
+            "failed": 5,
+            "n": 5,
+            "succeeded": 0
+          },
+          "S-NORM": {
+            "failed": 0,
+            "n": 5,
+            "succeeded": 5
+          },
+          "S-SLOW": {
+            "failed": 0,
+            "n": 5,
+            "succeeded": 5
+          },
+          "S-SLOWDIS": {
+            "failed": 5,
+            "n": 5,
+            "succeeded": 0
+          }
+        },
+        "recorded_git_revision": null,
+        "recorded_manifest_hash_matches": true,
+        "started_at": "2026-10-30T09:06:13.412Z",
+        "succeeded": 10,
+        "wilson95_by_scenario": {
+          "S-DIS": [
+            0.0,
+            0.4345
+          ],
+          "S-NORM": [
+            0.5655,
+            1.0
+          ],
+          "S-SLOW": [
+            0.5655,
+            1.0
+          ],
+          "S-SLOWDIS": [
+            0.0,
+            0.4345
+          ]
+        }
+      },
+      "mb-v1-replay-5000": {
+        "agent_version": "milestone-1-foundation",
+        "completed_at": "2026-10-30T09:08:04.337Z",
+        "durations_ms": {
+          "conventional_median": 4303.5,
+          "max": 5302,
+          "min": 297,
+          "nearest_rank_p50_reported": 3324,
+          "nearest_rank_p95": 5297,
+          "stored_p50_matches_conventional_median": false,
+          "stored_p50_matches_nearest_rank": true
+        },
+        "environment": {
+          "browser": "chromium",
+          "browser_build": "unknown",
+          "demo_app_sha256": "b20340c34d3b0c91ebbcf8ee723ab625f435f6f7fc7a6fbd495bd7771184dd47",
+          "dev_manifest_sha256": "54dc5bb6b5f4f9f810c37330b4ff69b604d0d491d23439563d6c7d34d31d9e28",
+          "eval_manifest_sha256": "b23580c8c07c3528a33f10f25780138cd58455a1f334c48e4fd889125c038cf5",
+          "platform": "macOS-27.2-arm64-arm-64bit",
+          "playwright_version": "1.60.0",
+          "python_version": "3.9.6"
+        },
+        "failed": 10,
+        "n_measured": 20,
+        "outcomes_by_scenario": {
+          "S-DIS": {
+            "failed": 5,
+            "n": 5,
+            "succeeded": 0
+          },
+          "S-NORM": {
+            "failed": 0,
+            "n": 5,
+            "succeeded": 5
+          },
+          "S-SLOW": {
+            "failed": 0,
+            "n": 5,
+            "succeeded": 5
+          },
+          "S-SLOWDIS": {
+            "failed": 5,
+            "n": 5,
+            "succeeded": 0
+          }
+        },
+        "recorded_git_revision": null,
+        "recorded_manifest_hash_matches": true,
+        "started_at": "2026-10-30T09:06:56.010Z",
+        "succeeded": 10,
+        "wilson95_by_scenario": {
+          "S-DIS": [
+            0.0,
+            0.4345
+          ],
+          "S-NORM": [
+            0.5655,
+            1.0
+          ],
+          "S-SLOW": [
+            0.5655,
+            1.0
+          ],
+          "S-SLOWDIS": [
+            0.0,
+            0.4345
+          ]
+        }
+      }
+    },
+    "chimera_vs_replay_5000_pairs": {
+      "both_fail": 10,
+      "both_succeed": 10,
+      "chimera_only": 0,
+      "replay_only": 0
+    },
+    "manifest_sha256": "1b246fbd0d93442710a482eabd5384b4ff147d8722b70023b5bc3940b574fd98",
+    "pilot_manifest_sha256": "b6eda047ba2db9af6e3b45d494d1d217c6c984b943eea1b958297ba7f06789d1",
+    "pilot_reproduction_metadata": {
+      "code_revision": "1ec3414f39e22899b9521f66abce7372d337e7cd",
+      "environment": {
+        "platform": "macOS-27.3-arm64-arm-64bit",
+        "playwright": "1.60.0",
+        "python": "3.9.6"
+      },
+      "file": "experiments/repro-mb-v1-pilot/runs/20261204T170201Z/meta.json",
+      "frozen_manifest_sha256_recomputed": "31718c16424fbfabf3606605250e7b7fb91c48cbcc54002e08a9f2d7bf0f002f",
+      "frozen_manifest_sha256_recorded": "31718c16424fbfabf3606605250e7b7fb91c48cbcc54002e08a9f2d7bf0f002f",
+      "manifest_hash_matches": true,
+      "started_at": "20261204T170201Z"
+    },
+    "stored_pilot_reproduction": {
+      "mb-v1-chimera": {
+        "frozen_manifest_hash_matches": true,
+        "original_measured": 2,
+        "stored_original_manifest_hash_matches": true,
+        "stored_reproduction_measured": 2,
+        "tuple_match_count": true,
+        "tuple_matches": 2
+      },
+      "mb-v1-replay-100": {
+        "frozen_manifest_hash_matches": true,
+        "original_measured": 2,
+        "stored_original_manifest_hash_matches": true,
+        "stored_reproduction_measured": 2,
+        "tuple_match_count": true,
+        "tuple_matches": 2
+      },
+      "mb-v1-replay-1000": {
+        "frozen_manifest_hash_matches": true,
+        "original_measured": 2,
+        "stored_original_manifest_hash_matches": true,
+        "stored_reproduction_measured": 2,
+        "tuple_match_count": true,
+        "tuple_matches": 2
+      },
+      "mb-v1-replay-2500": {
+        "frozen_manifest_hash_matches": true,
+        "original_measured": 2,
+        "stored_original_manifest_hash_matches": true,
+        "stored_reproduction_measured": 2,
+        "tuple_match_count": true,
+        "tuple_matches": 2
+      },
+      "mb-v1-replay-5000": {
+        "frozen_manifest_hash_matches": true,
+        "original_measured": 2,
+        "stored_original_manifest_hash_matches": true,
+        "stored_reproduction_measured": 2,
+        "tuple_match_count": true,
+        "tuple_matches": 2
+      }
+    }
+  },
+  "verifier_accuracy_v1": {
+    "browser_leg_conditions": 10,
+    "condition_labels_matching_recorded_classifier": 10,
+    "conditions": 13,
+    "constructed_evidence_conditions": 3,
+    "expected_flags": 6,
+    "fixture_hashes": {
+      "adversarial.html": {
+        "matches": true,
+        "recomputed": "f86fa3a889713b4d0f05b2c3066bbd38bac7d5c27998b30f951fb76254179fb2",
+        "recorded": "f86fa3a889713b4d0f05b2c3066bbd38bac7d5c27998b30f951fb76254179fb2"
+      },
+      "case-diff.html": {
+        "matches": true,
+        "recomputed": "1a89f753e7e3ea75c37a9c43ac6a23960d1a963982b6bfb10a44d23c3f860ba4",
+        "recorded": "1a89f753e7e3ea75c37a9c43ac6a23960d1a963982b6bfb10a44d23c3f860ba4"
+      },
+      "duplicate.html": {
+        "matches": true,
+        "recomputed": "1354bb5a7bef7235226a396e9bd30b1ea74097fba66715634d35b91c70444851",
+        "recorded": "1354bb5a7bef7235226a396e9bd30b1ea74097fba66715634d35b91c70444851"
+      },
+      "empty.html": {
+        "matches": true,
+        "recomputed": "ee6ba6b559d97c5a3e8f9910e26b6436b1f28777968e2424297f152f6eef5e68",
+        "recorded": "ee6ba6b559d97c5a3e8f9910e26b6436b1f28777968e2424297f152f6eef5e68"
+      },
+      "padded.html": {
+        "matches": true,
+        "recomputed": "104c3df90a0a6b9cbaf15b8e12d23ef6e6b8e8abdf1c67ef58cc9facf07d3f8f",
+        "recorded": "104c3df90a0a6b9cbaf15b8e12d23ef6e6b8e8abdf1c67ef58cc9facf07d3f8f"
+      },
+      "success.html": {
+        "matches": true,
+        "recomputed": "e1f79cfa8f29395f9df70c44a9a1c84a8d29f9420bd74abad0ccf7522d23ab1b",
+        "recorded": "e1f79cfa8f29395f9df70c44a9a1c84a8d29f9420bd74abad0ccf7522d23ab1b"
+      },
+      "wrong-name.html": {
+        "matches": true,
+        "recomputed": "79c3b77ccfa2bd484b3ef3ae85ba45da2d75bf13ac8661cedd2e2b26a9acf883",
+        "recorded": "79c3b77ccfa2bd484b3ef3ae85ba45da2d75bf13ac8661cedd2e2b26a9acf883"
+      }
+    },
+    "provenance": {
+      "code_revision": "d3093628937f541283548e037808b98573224a1d",
+      "code_revision_exists": true,
+      "code_revision_precedes_run": true,
+      "code_revision_time": "2026-12-04T21:19:34+05:30",
+      "environment": {
+        "chromium": "148.0.7778.96",
+        "platform": "macOS-27.3-arm64-arm-64bit",
+        "playwright": "1.60.0",
+        "python": "3.9.6"
+      },
+      "manifest": "experiments/verifier-accuracy-v1/manifest.json",
+      "manifest_hash_matches": true,
+      "manifest_sha256_recomputed": "f9f43cdb50a452282adb0edac77ba1553ee8c2f0b340c9a73c2e05374f319dff",
+      "manifest_sha256_recorded": "f9f43cdb50a452282adb0edac77ba1553ee8c2f0b340c9a73c2e05374f319dff",
+      "run_file": "experiments/verifier-accuracy-v1/runs/20261204T155119Z/run.json",
+      "run_timestamp_matches_directory": true,
+      "started_at": "20261204T155119Z"
+    },
+    "recomputed_flags": 6,
+    "unavailable_conditions": 3
+  }
+}

@@ -250,6 +250,15 @@ def test_verify_stress_success():
     assert "120ms" in by_id["T1"]["detail"]
 
 
+def test_verify_stress_rejects_unexpected_confirmation_text():
+    states = _stress_states()
+    states["complete"]["confirmation_text"] = "Something else"
+    verdict = adapter.verify_stress_order(
+        None, _stages(**states), _stress_expected())
+    by_id = {c["check_id"]: c for c in verdict["checks"]}
+    assert by_id["T6"]["satisfied"] is False
+
+
 def test_verify_stress_problem_user_shape():
     states = _stress_states()
     states["inventory"]["images"] = [

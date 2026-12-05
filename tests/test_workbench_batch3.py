@@ -311,6 +311,16 @@ def test_weather_verify_failures():
         None, [], {"city": "london"})["status"] == "unavailable"
 
 
+def test_weather_verify_rejects_foreign_origin():
+    report = weather.verify_bbc_weather(
+        None, _weather_stages(forecast={
+            "url": "https://attacker.example/weather/2643743",
+            "heading": "London - Fake forecast", "count": 1,
+            "temps": ["12°"]}),
+        {"city": "london"})
+    assert [c["satisfied"] for c in report["checks"]] == [False, False]
+
+
 def test_weather_end_to_end_success(tmp_path):
     store = Store(tmp_path / "w.db")
     try:
@@ -452,6 +462,38 @@ def test_gsearch_verify_failures():
         ("GS1", True), ("GS2", False)]
     assert gsearch.verify_github_search(
         None, [], {"query": "x"})["status"] == "unavailable"
+
+
+def test_gsearch_verify_rejects_wrong_query_and_non_boolean_served():
+    report = gsearch.verify_github_search(
+        None, _gsearch_stages(search={
+            "url": "https://github.com/search?q=unrelated",
+            "served": True, "count": 2, "titles": ["unrelated repo"]}),
+        {"query": "requested topic"})
+    assert [c["satisfied"] for c in report["checks"]] == [False, False]
+    report = gsearch.verify_github_search(
+        None, _gsearch_stages(search={
+            "url": "https://github.com/search?q=requested+topic",
+            "served": "false", "count": 2, "titles": ["repo"]}),
+        {"query": "requested topic"})
+    assert [c["satisfied"] for c in report["checks"]] == [False, False]
+
+
+def test_gsearch_verify_rejects_matching_query_on_unapproved_url():
+    report = gsearch.verify_github_search(
+        None, _gsearch_stages(search={
+            "url": "https://attacker.example/search?q=requested+topic",
+            "served": True, "count": 2, "titles": ["repo"]}),
+        {"query": "requested topic"})
+    assert [c["satisfied"] for c in report["checks"]] == [False, False]
+
+
+def test_gsearch_verify_marks_missing_search_url_unavailable():
+    report = gsearch.verify_github_search(
+        None, _gsearch_stages(search={
+            "served": True, "count": 2, "titles": ["repo"]}),
+        {"query": "requested topic"})
+    assert report == {"status": "unavailable", "checks": []}
 
 
 def test_gsearch_end_to_end_success(tmp_path):

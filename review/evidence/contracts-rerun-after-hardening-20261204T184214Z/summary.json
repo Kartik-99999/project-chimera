@@ -1,0 +1,156 @@
+{
+  "git_head_identifies_worktree_code": false,
+  "provenance_note": "The experiment runner records git HEAD only. The source hashes below identify the reviewed working-tree implementation used for this rerun.",
+  "reviewed_source_sha256": {
+    ".github/workflows/ci.yml": "744a7963ec9da2a7a763874addfbb5be68e532e5871716bc52d9c5a822606263",
+    "adapters/arxiv.py": "3e677488e4e652a9e68150401b764771ca517a57eada605ec8b922943e004c5a",
+    "adapters/bbc.py": "34b7a09c98ae7db5bf97dba5a0b9e8adc3bda5aa9e0daef5eb1a120e2f581e6e",
+    "adapters/github_search.py": "a9e9616814fca713c130d2a70f8e427a0695d16ad327a1663f4a23175216431e",
+    "adapters/saucedemo.py": "b719c011d660651cc9390de290d0165c7eb271a36ce5439ad6fa7f03ffb6c1c6",
+    "adapters/stackoverflow.py": "3e9e60216a559d3ec909e691c25b44df79a54c212d044cfc542a48a149faeaad",
+    "adapters/weather.py": "9915f5ed6184b78378878290f3d5e2d9f18f75c1c5e4d9c3131d07d46451f063",
+    "benchmarks/contracts.py": "a652cf7a5e1b47eb0d6ba4b39263de3c0907e90c7fefa74eacf9b83c090c3d1f",
+    "requirements-audit.txt": "9730f10e56f225ec033d7b026537fbf339cd7bc12a00d026a8ecd7bdaf90df26"
+  },
+  "runner_recorded_git_head": "cb13dbabd54bf4e4630d5234995be55129621041",
+  "runs": [
+    {
+      "all_decisive_labels_match": true,
+      "code_revision": "cb13dbabd54bf4e4630d5234995be55129621041",
+      "conditions": 14,
+      "decisive_label_matches": 11,
+      "expected_flag_ids": [
+        "F2",
+        "F3",
+        "S3",
+        "S4",
+        "S5",
+        "W2",
+        "W3"
+      ],
+      "expected_flags": 7,
+      "false_flags": [],
+      "missed_flags": [],
+      "observed_flag_ids": [
+        "F2",
+        "F3",
+        "S3",
+        "S4",
+        "S5",
+        "W2",
+        "W3"
+      ],
+      "observed_flags": 7,
+      "reported_h4_field_agreement": true,
+      "run_file": "v1/runs/20261204T184237Z/run.json",
+      "run_sha256": "522297748398ad253646106d738b169c77f632e743d803340bbc568fb07e2d98",
+      "started_at": "20261204T184237Z",
+      "unavailable_cases": [
+        "F4",
+        "S6",
+        "W4"
+      ],
+      "unavailable_reason_agreement": false,
+      "version": 1
+    },
+    {
+      "all_decisive_labels_match": true,
+      "code_revision": "cb13dbabd54bf4e4630d5234995be55129621041",
+      "conditions": 9,
+      "decisive_label_matches": 8,
+      "expected_flag_ids": [
+        "C2",
+        "C3",
+        "C4",
+        "T2",
+        "T3"
+      ],
+      "expected_flags": 5,
+      "false_flags": [],
+      "missed_flags": [],
+      "observed_flag_ids": [
+        "C2",
+        "C3",
+        "C4",
+        "T2",
+        "T3"
+      ],
+      "observed_flags": 5,
+      "reported_h4_field_agreement": true,
+      "run_file": "v2/runs/20261204T184237Z/run.json",
+      "run_sha256": "9f4437425fc4b9eb135673a862d0c54825fd69e9c7b14b948daf133dd7db8522",
+      "started_at": "20261204T184237Z",
+      "unavailable_cases": [
+        "T4"
+      ],
+      "unavailable_reason_agreement": false,
+      "version": 2
+    },
+    {
+      "all_decisive_labels_match": true,
+      "code_revision": "cb13dbabd54bf4e4630d5234995be55129621041",
+      "conditions": 9,
+      "decisive_label_matches": 7,
+      "expected_flag_ids": [
+        "B2",
+        "B3",
+        "G2",
+        "G3"
+      ],
+      "expected_flags": 4,
+      "false_flags": [],
+      "missed_flags": [],
+      "observed_flag_ids": [
+        "B2",
+        "B3",
+        "G2",
+        "G3"
+      ],
+      "observed_flags": 4,
+      "reported_h4_field_agreement": true,
+      "run_file": "v3/runs/20261204T184237Z/run.json",
+      "run_sha256": "f31616f8fbcf6f0161485ea2228bf7ae48f21a5817fb84880b6ad05becf928cc",
+      "started_at": "20261204T184237Z",
+      "unavailable_cases": [
+        "B4",
+        "G4"
+      ],
+      "unavailable_reason_agreement": false,
+      "version": 3
+    },
+    {
+      "all_decisive_labels_match": false,
+      "code_revision": "cb13dbabd54bf4e4630d5234995be55129621041",
+      "conditions": 9,
+      "decisive_label_matches": 4,
+      "expected_flag_ids": [
+        "O2",
+        "O3",
+        "Q2",
+        "Q3"
+      ],
+      "expected_flags": 4,
+      "false_flags": [],
+      "missed_flags": [
+        "O3",
+        "Q2",
+        "Q3"
+      ],
+      "observed_flag_ids": [
+        "O2"
+      ],
+      "observed_flags": 1,
+      "reported_h4_field_agreement": true,
+      "run_file": "v4/runs/20261204T184237Z/run.json",
+      "run_sha256": "17a2c1c13bed20319b4daea8a6b11efc035dbf9ec4c7f9898a57e17aa34d1d1a",
+      "started_at": "20261204T184237Z",
+      "unavailable_cases": [
+        "O4",
+        "Q4"
+      ],
+      "unavailable_reason_agreement": false,
+      "version": 4
+    }
+  ],
+  "scope": "constructed stages and scripted claims; no browser/model/network"
+}
