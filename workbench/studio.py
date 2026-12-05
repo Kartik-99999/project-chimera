@@ -1899,6 +1899,7 @@ def run_studio_chimera(
     browser_factory: Optional[Callable[..., Any]] = None,
     screenshots_dir: Optional[Path] = None,
     approvals: Optional[Mapping[str, bool]] = None,
+    playwright: Any = None,
 ) -> Dict[str, Any]:
     """Run a studio definition with recovery (Chimera driver).
 
@@ -1972,13 +1973,19 @@ def run_studio_chimera(
 
     from playwright.sync_api import sync_playwright
 
-    with sync_playwright() as playwright:
+    from contextlib import ExitStack
+
+    # An external handle (rehearsals) avoids nesting sync_playwright
+    # contexts, which Playwright refuses in one thread.
+    with ExitStack() as stack:
+        handle = playwright if playwright is not None \
+            else stack.enter_context(sync_playwright())
         if browser_factory is None:
-            browser = playwright.chromium.launch(headless=True)
+            browser = handle.chromium.launch(headless=True)
             context = browser.new_context()
             page = _wrap_page(context.new_page())
         else:
-            browser, context, raw = browser_factory(playwright)
+            browser, context, raw = browser_factory(handle)
             page = _wrap_page(raw)
         try:
             from workbench import flow as flow_module
