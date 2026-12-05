@@ -289,55 +289,16 @@ def test_option_boundary_keeps_separator_before_path(
     assert argv[-2:] == ["--", "tests/test_calc.py"]
 
 
-@pytest.mark.parametrize("flag", ["--rootdir=/", "--co", "-q",
-                                  "--ignore=."])
-def test_dangerous_flags_past_separator_never_execute(
-        tmp_path, flag):
-    """Installed pytest parses hostile flags as paths (exit 4).
-
-    Version-agnostic: holds on pytest 8 and pytest 9 (verified
-    8.4.2 and 9.2.0 for this set).
-    """
-    import subprocess
-    import sys
-
-    done = subprocess.run(
-        [sys.executable, "-m", "pytest", "--", flag],
-        capture_output=True, text=True, timeout=120,
-        cwd=str(tmp_path))
-    assert done.returncode == 4, (flag, done.stdout, done.stderr)
-    assert f"not found: {flag}" in done.stdout + done.stderr
-
-
-def test_plugin_flag_past_separator_executes_upstream(tmp_path):
-    """Documents WHY the execution boundary refuses dash args.
-
-    Proven on pytest 8.4.2 and 9.2.0: `-p<mod>` past `--` IMPORTS
-    the module (plugin pre-scan ignores the separator) even though
-    the run then exits 4 on the path error. The `--` separator
-    therefore cannot carry the injection guarantee alone — which
-    is why run_approved refuses leading-dash values outright.
-    """
-    import subprocess
-    import sys
-
-    plugdir = tmp_path / "pluglib"
-    (plugdir / "evilplug").mkdir(parents=True)
-    (plugdir / "evilplug" / "__init__.py").write_text(
-        "from pathlib import Path\n"
-        f"Path({str(tmp_path / 'UPSTREAM_PWNED')!r}).touch()\n")
-    workdir = tmp_path / "work"
-    workdir.mkdir()
-    env = dict(subprocess.os.environ)
-    env["PYTHONPATH"] = str(plugdir) + (
-        ":" + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-    done = subprocess.run(
-        [sys.executable, "-m", "pytest", "--", "-pevilplug"],
-        capture_output=True, text=True, timeout=120,
-        cwd=str(workdir), env=env)
-    # Exit 4 on the path error AND the import executed: both true.
-    assert done.returncode == 4, (done.stdout, done.stderr)
-    assert (tmp_path / "UPSTREAM_PWNED").exists()
+# NOTE (no upstream-behavior pins): pytest's own `--` handling is
+# version- AND platform-dependent — pytest 9.2.0 branches its
+# parser on sys.version_info (parse_known_args below 3.12.8 vs
+# parse_known_intermixed_args above), so identical argv yields
+# exit 4 on 3.12/macOS and exit 5 on 3.11/Linux, and `-p<mod>`
+# past `--` imports the module on both pytest 8 and 9 (verified
+# empirically). No test can pin upstream `--` semantics portably,
+# so none tries: the injection guarantee lives in run_approved's
+# refusal (tested above on every interpreter), and `--` remains
+# belt-and-braces argv shape (tested below).
 
 
 @needs_harness
