@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 
 from benchmarks.baseline_a import ReplayOutcome
-from benchmarks.contracts import ContractError
 from benchmarks.observer import ActionLog
 from workbench.executor import Executor, classify_failure
 from workbench.store import Store
