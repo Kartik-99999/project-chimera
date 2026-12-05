@@ -1450,6 +1450,49 @@ def cmd_apply_verdicts(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_status(args: argparse.Namespace) -> int:
+    from tools.adjudication import audit_status
+
+    packet_dir = PROJECT_DIR / args.packet
+    decisions = [Path(a) if Path(a).is_absolute()
+                 else PROJECT_DIR / a
+                 for a in (args.decisions or [])]
+    if not decisions:
+        decisions = [packet_dir / "decisions.json"]
+    try:
+        report = audit_status(packet_dir / "packet.json", decisions)
+    except (OSError, ValueError) as exc:
+        print(f"mini_review: cannot build status: {exc}",
+              file=sys.stderr)
+        return 1
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_consensus(args: argparse.Namespace) -> int:
+    from tools.adjudication import reviewer_consensus
+
+    packet_dir = PROJECT_DIR / args.packet
+    try:
+        packet = json.loads(
+            (packet_dir / "packet.json").read_text(encoding="utf-8"))
+        decisions_list = []
+        for name in args.decisions:
+            path = Path(name) if Path(name).is_absolute() \
+                else PROJECT_DIR / name
+            decisions_list.append(json.loads(
+                path.read_text(encoding="utf-8")))
+    except OSError as exc:
+        print(f"mini_review: cannot read input: {exc}", file=sys.stderr)
+        return 1
+    except json.JSONDecodeError as exc:
+        print(f"mini_review: invalid JSON: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(reviewer_consensus(packet, decisions_list),
+                     indent=2, sort_keys=True))
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="mini_review.py",
@@ -1509,6 +1552,19 @@ def main(argv: Optional[List[str]] = None) -> int:
     apply.add_argument("--write", action="store_true",
                        help="merge into the plan files (default is dry run)")
     apply.set_defaults(func=cmd_apply_verdicts)
+    status = sub.add_parser("status",
+                            help="packet completion + integrity")
+    status.add_argument("--packet", default=DEFAULT_OUT)
+    status.add_argument("--decisions", nargs="*", default=None,
+                        help="decisions files (default: "
+                             "<packet>/decisions.json)")
+    status.set_defaults(func=cmd_status)
+    consensus = sub.add_parser(
+        "consensus",
+        help="multi-reviewer agreement over decisions files")
+    consensus.add_argument("decisions", nargs="+")
+    consensus.add_argument("--packet", default=DEFAULT_OUT)
+    consensus.set_defaults(func=cmd_consensus)
     args = parser.parse_args(argv)
     return args.func(args)
 
