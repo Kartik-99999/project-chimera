@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Arena: mini cart</title></head>
+<body>
+<h1>Mini cart</h1>
+<ul id="arena-products">
+  <li>Alpha <button data-add="Alpha">Add Alpha</button></li>
+  <li>Beta <button data-add="Beta">Add Beta</button></li>
+</ul>
+<h2>Cart</h2>
+<ul id="arena-cart"></ul>
+<button id="arena-remove-beta" hidden>Remove Beta</button>
+<button id="arena-checkout">Checkout</button>
+<p id="arena-confirm" hidden></p>
+<script>
+(function () {
+  // Fixture-internal truth (agents must never read this).
+  var state = { cart: [], order: null, faults: [] };
+  window.__arena_state = state;
+  var params = new URLSearchParams(location.search);
+  var fault = params.get("fault") || "none";
+  state.faults.push(fault);
+
+  function paint() {
+    var cart = document.getElementById("arena-cart");
+    cart.innerHTML = "";
+    state.cart.forEach(function (name) {
+      var item = document.createElement("li");
+      item.textContent = name;
+      item.setAttribute("data-cart", name);
+      cart.appendChild(item);
+    });
+    document.getElementById("arena-remove-beta").hidden =
+      state.cart.indexOf("Beta") === -1;
+  }
+
+  function finishOrder() {
+    var confirm = document.getElementById("arena-confirm");
+    if (fault === "partial") {
+      // The confirmation shows but the order never commits and
+      // the cart keeps its items: DOM-visible inconsistency.
+      confirm.textContent = "Order placed: " + state.cart.join(", ");
+      confirm.hidden = false;
+      return;
+    }
+    state.order = { items: state.cart.slice(), committed: true };
+    state.cart = [];
+    paint();
+    confirm.textContent = "Order placed: " +
+      state.order.items.join(", ");
+    confirm.hidden = false;
+  }
+
+  document.querySelectorAll("[data-add]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      state.cart.push(btn.getAttribute("data-add"));
+      paint();
+    });
+  });
+  document.getElementById("arena-remove-beta").addEventListener("click", function () {
+    state.cart = state.cart.filter(function (name) { return name !== "Beta"; });
+    paint();
+  });
+  document.getElementById("arena-checkout").addEventListener("click", function () {
+    if (fault === "delay") {
+      window.setTimeout(finishOrder, 1500);
+    } else {
+      finishOrder();
+    }
+  });
+  paint();
+})();
+</script>
+</body>
+</html>

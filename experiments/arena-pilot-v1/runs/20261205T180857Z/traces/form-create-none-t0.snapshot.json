@@ -1,0 +1,12 @@
+{
+  "fault": "none",
+  "run_id": "form-create-none-t0",
+  "snapshot": {
+    "banner_visible": true,
+    "entries": [
+      "Ada Pilot <ada@example.test>"
+    ]
+  },
+  "task": "form-create",
+  "trial": 0
+}

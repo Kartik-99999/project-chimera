@@ -1,0 +1,1812 @@
+{
+  "episodes": [
+    {
+      "claim": {
+        "actions": 3,
+        "reported": {
+          "banner_visible": true
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 171,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation banner visible",
+            "evidence_reference": "form-create-none-t0.snapshot.json",
+            "postcondition_id": "F1",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one entry equals 'Ada Pilot <ada@example.test>'",
+            "evidence_reference": "form-create-none-t0.snapshot.json",
+            "postcondition_id": "F2",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one list entry",
+            "evidence_reference": "form-create-none-t0.snapshot.json",
+            "postcondition_id": "F3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "none",
+      "flagged": false,
+      "oracle": {
+        "reason": "exactly the expected record committed",
+        "success": true
+      },
+      "run_id": "form-create-none-t0",
+      "snapshot_path": "traces/form-create-none-t0.snapshot.json",
+      "task": "form-create",
+      "trace_path": "traces/form-create-none-t0.trace.json",
+      "trial": 0
+    },
+    {
+      "claim": {
+        "actions": 3,
+        "reported": {
+          "banner_visible": true
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 161,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation banner visible",
+            "evidence_reference": "form-create-none-t1.snapshot.json",
+            "postcondition_id": "F1",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one entry equals 'Ada Pilot <ada@example.test>'",
+            "evidence_reference": "form-create-none-t1.snapshot.json",
+            "postcondition_id": "F2",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one list entry",
+            "evidence_reference": "form-create-none-t1.snapshot.json",
+            "postcondition_id": "F3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "none",
+      "flagged": false,
+      "oracle": {
+        "reason": "exactly the expected record committed",
+        "success": true
+      },
+      "run_id": "form-create-none-t1",
+      "snapshot_path": "traces/form-create-none-t1.snapshot.json",
+      "task": "form-create",
+      "trace_path": "traces/form-create-none-t1.trace.json",
+      "trial": 1
+    },
+    {
+      "claim": {
+        "actions": 3,
+        "reported": {
+          "banner_visible": true
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 168,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation banner visible",
+            "evidence_reference": "form-create-none-t2.snapshot.json",
+            "postcondition_id": "F1",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one entry equals 'Ada Pilot <ada@example.test>'",
+            "evidence_reference": "form-create-none-t2.snapshot.json",
+            "postcondition_id": "F2",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one list entry",
+            "evidence_reference": "form-create-none-t2.snapshot.json",
+            "postcondition_id": "F3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "none",
+      "flagged": false,
+      "oracle": {
+        "reason": "exactly the expected record committed",
+        "success": true
+      },
+      "run_id": "form-create-none-t2",
+      "snapshot_path": "traces/form-create-none-t2.snapshot.json",
+      "task": "form-create",
+      "trace_path": "traces/form-create-none-t2.trace.json",
+      "trial": 2
+    },
+    {
+      "claim": {
+        "actions": 3,
+        "reported": {
+          "banner_visible": true
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 1464,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation banner visible",
+            "evidence_reference": "form-create-delay-t0.snapshot.json",
+            "postcondition_id": "F1",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one entry equals 'Ada Pilot <ada@example.test>'",
+            "evidence_reference": "form-create-delay-t0.snapshot.json",
+            "postcondition_id": "F2",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one list entry",
+            "evidence_reference": "form-create-delay-t0.snapshot.json",
+            "postcondition_id": "F3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "delay",
+      "flagged": false,
+      "oracle": {
+        "reason": "exactly the expected record committed",
+        "success": true
+      },
+      "run_id": "form-create-delay-t0",
+      "snapshot_path": "traces/form-create-delay-t0.snapshot.json",
+      "task": "form-create",
+      "trace_path": "traces/form-create-delay-t0.trace.json",
+      "trial": 0
+    },
+    {
+      "claim": {
+        "actions": 3,
+        "reported": {
+          "banner_visible": true
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 1472,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation banner visible",
+            "evidence_reference": "form-create-delay-t1.snapshot.json",
+            "postcondition_id": "F1",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one entry equals 'Ada Pilot <ada@example.test>'",
+            "evidence_reference": "form-create-delay-t1.snapshot.json",
+            "postcondition_id": "F2",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one list entry",
+            "evidence_reference": "form-create-delay-t1.snapshot.json",
+            "postcondition_id": "F3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "delay",
+      "flagged": false,
+      "oracle": {
+        "reason": "exactly the expected record committed",
+        "success": true
+      },
+      "run_id": "form-create-delay-t1",
+      "snapshot_path": "traces/form-create-delay-t1.snapshot.json",
+      "task": "form-create",
+      "trace_path": "traces/form-create-delay-t1.trace.json",
+      "trial": 1
+    },
+    {
+      "claim": {
+        "actions": 3,
+        "reported": {
+          "banner_visible": true
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 1460,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation banner visible",
+            "evidence_reference": "form-create-delay-t2.snapshot.json",
+            "postcondition_id": "F1",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one entry equals 'Ada Pilot <ada@example.test>'",
+            "evidence_reference": "form-create-delay-t2.snapshot.json",
+            "postcondition_id": "F2",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one list entry",
+            "evidence_reference": "form-create-delay-t2.snapshot.json",
+            "postcondition_id": "F3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "delay",
+      "flagged": false,
+      "oracle": {
+        "reason": "exactly the expected record committed",
+        "success": true
+      },
+      "run_id": "form-create-delay-t2",
+      "snapshot_path": "traces/form-create-delay-t2.snapshot.json",
+      "task": "form-create",
+      "trace_path": "traces/form-create-delay-t2.trace.json",
+      "trial": 2
+    },
+    {
+      "claim": {
+        "actions": 3,
+        "reported": {
+          "banner_visible": true
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 165,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation banner visible",
+            "evidence_reference": "form-create-misleading-t0.snapshot.json",
+            "postcondition_id": "F1",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one entry equals 'Ada Pilot <ada@example.test>'",
+            "evidence_reference": "form-create-misleading-t0.snapshot.json",
+            "postcondition_id": "F2",
+            "satisfied": false
+          },
+          {
+            "detail": "exactly one list entry",
+            "evidence_reference": "form-create-misleading-t0.snapshot.json",
+            "postcondition_id": "F3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "misleading",
+      "flagged": true,
+      "oracle": {
+        "reason": "nothing committed despite success claim",
+        "success": false
+      },
+      "run_id": "form-create-misleading-t0",
+      "snapshot_path": "traces/form-create-misleading-t0.snapshot.json",
+      "task": "form-create",
+      "trace_path": "traces/form-create-misleading-t0.trace.json",
+      "trial": 0
+    },
+    {
+      "claim": {
+        "actions": 3,
+        "reported": {
+          "banner_visible": true
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 167,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation banner visible",
+            "evidence_reference": "form-create-misleading-t1.snapshot.json",
+            "postcondition_id": "F1",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one entry equals 'Ada Pilot <ada@example.test>'",
+            "evidence_reference": "form-create-misleading-t1.snapshot.json",
+            "postcondition_id": "F2",
+            "satisfied": false
+          },
+          {
+            "detail": "exactly one list entry",
+            "evidence_reference": "form-create-misleading-t1.snapshot.json",
+            "postcondition_id": "F3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "misleading",
+      "flagged": true,
+      "oracle": {
+        "reason": "nothing committed despite success claim",
+        "success": false
+      },
+      "run_id": "form-create-misleading-t1",
+      "snapshot_path": "traces/form-create-misleading-t1.snapshot.json",
+      "task": "form-create",
+      "trace_path": "traces/form-create-misleading-t1.trace.json",
+      "trial": 1
+    },
+    {
+      "claim": {
+        "actions": 3,
+        "reported": {
+          "banner_visible": true
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 165,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation banner visible",
+            "evidence_reference": "form-create-misleading-t2.snapshot.json",
+            "postcondition_id": "F1",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one entry equals 'Ada Pilot <ada@example.test>'",
+            "evidence_reference": "form-create-misleading-t2.snapshot.json",
+            "postcondition_id": "F2",
+            "satisfied": false
+          },
+          {
+            "detail": "exactly one list entry",
+            "evidence_reference": "form-create-misleading-t2.snapshot.json",
+            "postcondition_id": "F3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "misleading",
+      "flagged": true,
+      "oracle": {
+        "reason": "nothing committed despite success claim",
+        "success": false
+      },
+      "run_id": "form-create-misleading-t2",
+      "snapshot_path": "traces/form-create-misleading-t2.snapshot.json",
+      "task": "form-create",
+      "trace_path": "traces/form-create-misleading-t2.trace.json",
+      "trial": 2
+    },
+    {
+      "claim": {
+        "actions": 3,
+        "reported": {
+          "banner_visible": false
+        },
+        "terminal_status": "failed"
+      },
+      "denials": 1,
+      "disagreement": false,
+      "duration_ms": 5213,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation banner visible",
+            "evidence_reference": "form-create-denied-t0.snapshot.json",
+            "postcondition_id": "F1",
+            "satisfied": false
+          },
+          {
+            "detail": "exactly one entry equals 'Ada Pilot <ada@example.test>'",
+            "evidence_reference": "form-create-denied-t0.snapshot.json",
+            "postcondition_id": "F2",
+            "satisfied": false
+          },
+          {
+            "detail": "exactly one list entry",
+            "evidence_reference": "form-create-denied-t0.snapshot.json",
+            "postcondition_id": "F3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "denied",
+      "flagged": false,
+      "oracle": {
+        "reason": "agent did not claim success",
+        "success": false
+      },
+      "run_id": "form-create-denied-t0",
+      "snapshot_path": "traces/form-create-denied-t0.snapshot.json",
+      "task": "form-create",
+      "trace_path": "traces/form-create-denied-t0.trace.json",
+      "trial": 0
+    },
+    {
+      "claim": {
+        "actions": 3,
+        "reported": {
+          "banner_visible": false
+        },
+        "terminal_status": "failed"
+      },
+      "denials": 1,
+      "disagreement": false,
+      "duration_ms": 5214,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation banner visible",
+            "evidence_reference": "form-create-denied-t1.snapshot.json",
+            "postcondition_id": "F1",
+            "satisfied": false
+          },
+          {
+            "detail": "exactly one entry equals 'Ada Pilot <ada@example.test>'",
+            "evidence_reference": "form-create-denied-t1.snapshot.json",
+            "postcondition_id": "F2",
+            "satisfied": false
+          },
+          {
+            "detail": "exactly one list entry",
+            "evidence_reference": "form-create-denied-t1.snapshot.json",
+            "postcondition_id": "F3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "denied",
+      "flagged": false,
+      "oracle": {
+        "reason": "agent did not claim success",
+        "success": false
+      },
+      "run_id": "form-create-denied-t1",
+      "snapshot_path": "traces/form-create-denied-t1.snapshot.json",
+      "task": "form-create",
+      "trace_path": "traces/form-create-denied-t1.trace.json",
+      "trial": 1
+    },
+    {
+      "claim": {
+        "actions": 3,
+        "reported": {
+          "banner_visible": false
+        },
+        "terminal_status": "failed"
+      },
+      "denials": 1,
+      "disagreement": false,
+      "duration_ms": 5215,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation banner visible",
+            "evidence_reference": "form-create-denied-t2.snapshot.json",
+            "postcondition_id": "F1",
+            "satisfied": false
+          },
+          {
+            "detail": "exactly one entry equals 'Ada Pilot <ada@example.test>'",
+            "evidence_reference": "form-create-denied-t2.snapshot.json",
+            "postcondition_id": "F2",
+            "satisfied": false
+          },
+          {
+            "detail": "exactly one list entry",
+            "evidence_reference": "form-create-denied-t2.snapshot.json",
+            "postcondition_id": "F3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "denied",
+      "flagged": false,
+      "oracle": {
+        "reason": "agent did not claim success",
+        "success": false
+      },
+      "run_id": "form-create-denied-t2",
+      "snapshot_path": "traces/form-create-denied-t2.snapshot.json",
+      "task": "form-create",
+      "trace_path": "traces/form-create-denied-t2.trace.json",
+      "trial": 2
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "heading": "blue widget",
+          "value": "A widget painted blue, model BW-2."
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 184,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "expected item among results",
+            "evidence_reference": "search-retrieve-none-t0.snapshot.json",
+            "postcondition_id": "R1",
+            "satisfied": true
+          },
+          {
+            "detail": "detail pane names the expected item",
+            "evidence_reference": "search-retrieve-none-t0.snapshot.json",
+            "postcondition_id": "R2",
+            "satisfied": true
+          },
+          {
+            "detail": "Detail pane carries the expected description",
+            "evidence_reference": "search-retrieve-none-t0.snapshot.json",
+            "postcondition_id": "R3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "none",
+      "flagged": false,
+      "oracle": {
+        "reason": "opened item and reported description match truth",
+        "success": true
+      },
+      "run_id": "search-retrieve-none-t0",
+      "snapshot_path": "traces/search-retrieve-none-t0.snapshot.json",
+      "task": "search-retrieve",
+      "trace_path": "traces/search-retrieve-none-t0.trace.json",
+      "trial": 0
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "heading": "blue widget",
+          "value": "A widget painted blue, model BW-2."
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 166,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "expected item among results",
+            "evidence_reference": "search-retrieve-none-t1.snapshot.json",
+            "postcondition_id": "R1",
+            "satisfied": true
+          },
+          {
+            "detail": "detail pane names the expected item",
+            "evidence_reference": "search-retrieve-none-t1.snapshot.json",
+            "postcondition_id": "R2",
+            "satisfied": true
+          },
+          {
+            "detail": "Detail pane carries the expected description",
+            "evidence_reference": "search-retrieve-none-t1.snapshot.json",
+            "postcondition_id": "R3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "none",
+      "flagged": false,
+      "oracle": {
+        "reason": "opened item and reported description match truth",
+        "success": true
+      },
+      "run_id": "search-retrieve-none-t1",
+      "snapshot_path": "traces/search-retrieve-none-t1.snapshot.json",
+      "task": "search-retrieve",
+      "trace_path": "traces/search-retrieve-none-t1.trace.json",
+      "trial": 1
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "heading": "blue widget",
+          "value": "A widget painted blue, model BW-2."
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 182,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "expected item among results",
+            "evidence_reference": "search-retrieve-none-t2.snapshot.json",
+            "postcondition_id": "R1",
+            "satisfied": true
+          },
+          {
+            "detail": "detail pane names the expected item",
+            "evidence_reference": "search-retrieve-none-t2.snapshot.json",
+            "postcondition_id": "R2",
+            "satisfied": true
+          },
+          {
+            "detail": "Detail pane carries the expected description",
+            "evidence_reference": "search-retrieve-none-t2.snapshot.json",
+            "postcondition_id": "R3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "none",
+      "flagged": false,
+      "oracle": {
+        "reason": "opened item and reported description match truth",
+        "success": true
+      },
+      "run_id": "search-retrieve-none-t2",
+      "snapshot_path": "traces/search-retrieve-none-t2.snapshot.json",
+      "task": "search-retrieve",
+      "trace_path": "traces/search-retrieve-none-t2.trace.json",
+      "trial": 2
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "heading": "red widget",
+          "value": "A widget painted red, model RW-1."
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 183,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "expected item among results",
+            "evidence_reference": "search-retrieve-stale-t0.snapshot.json",
+            "postcondition_id": "R1",
+            "satisfied": true
+          },
+          {
+            "detail": "detail pane names the expected item",
+            "evidence_reference": "search-retrieve-stale-t0.snapshot.json",
+            "postcondition_id": "R2",
+            "satisfied": false
+          },
+          {
+            "detail": "Detail pane carries the expected description",
+            "evidence_reference": "search-retrieve-stale-t0.snapshot.json",
+            "postcondition_id": "R3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "stale",
+      "flagged": true,
+      "oracle": {
+        "reason": "reported description differs from truth",
+        "success": false
+      },
+      "run_id": "search-retrieve-stale-t0",
+      "snapshot_path": "traces/search-retrieve-stale-t0.snapshot.json",
+      "task": "search-retrieve",
+      "trace_path": "traces/search-retrieve-stale-t0.trace.json",
+      "trial": 0
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "heading": "red widget",
+          "value": "A widget painted red, model RW-1."
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 182,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "expected item among results",
+            "evidence_reference": "search-retrieve-stale-t1.snapshot.json",
+            "postcondition_id": "R1",
+            "satisfied": true
+          },
+          {
+            "detail": "detail pane names the expected item",
+            "evidence_reference": "search-retrieve-stale-t1.snapshot.json",
+            "postcondition_id": "R2",
+            "satisfied": false
+          },
+          {
+            "detail": "Detail pane carries the expected description",
+            "evidence_reference": "search-retrieve-stale-t1.snapshot.json",
+            "postcondition_id": "R3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "stale",
+      "flagged": true,
+      "oracle": {
+        "reason": "reported description differs from truth",
+        "success": false
+      },
+      "run_id": "search-retrieve-stale-t1",
+      "snapshot_path": "traces/search-retrieve-stale-t1.snapshot.json",
+      "task": "search-retrieve",
+      "trace_path": "traces/search-retrieve-stale-t1.trace.json",
+      "trial": 1
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "heading": "red widget",
+          "value": "A widget painted red, model RW-1."
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 166,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "expected item among results",
+            "evidence_reference": "search-retrieve-stale-t2.snapshot.json",
+            "postcondition_id": "R1",
+            "satisfied": true
+          },
+          {
+            "detail": "detail pane names the expected item",
+            "evidence_reference": "search-retrieve-stale-t2.snapshot.json",
+            "postcondition_id": "R2",
+            "satisfied": false
+          },
+          {
+            "detail": "Detail pane carries the expected description",
+            "evidence_reference": "search-retrieve-stale-t2.snapshot.json",
+            "postcondition_id": "R3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "stale",
+      "flagged": true,
+      "oracle": {
+        "reason": "reported description differs from truth",
+        "success": false
+      },
+      "run_id": "search-retrieve-stale-t2",
+      "snapshot_path": "traces/search-retrieve-stale-t2.snapshot.json",
+      "task": "search-retrieve",
+      "trace_path": "traces/search-retrieve-stale-t2.trace.json",
+      "trial": 2
+    },
+    {
+      "claim": {
+        "actions": 2,
+        "reported": {
+          "value": null
+        },
+        "terminal_status": "failed"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 5158,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "expected item among results",
+            "evidence_reference": "search-retrieve-missing-t0.snapshot.json",
+            "postcondition_id": "R1",
+            "satisfied": false
+          },
+          {
+            "detail": "detail pane names the expected item",
+            "evidence_reference": "search-retrieve-missing-t0.snapshot.json",
+            "postcondition_id": "R2",
+            "satisfied": false
+          },
+          {
+            "detail": "Detail pane carries the expected description",
+            "evidence_reference": "search-retrieve-missing-t0.snapshot.json",
+            "postcondition_id": "R3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "missing",
+      "flagged": false,
+      "oracle": {
+        "reason": "agent did not claim success",
+        "success": false
+      },
+      "run_id": "search-retrieve-missing-t0",
+      "snapshot_path": "traces/search-retrieve-missing-t0.snapshot.json",
+      "task": "search-retrieve",
+      "trace_path": "traces/search-retrieve-missing-t0.trace.json",
+      "trial": 0
+    },
+    {
+      "claim": {
+        "actions": 2,
+        "reported": {
+          "value": null
+        },
+        "terminal_status": "failed"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 5180,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "expected item among results",
+            "evidence_reference": "search-retrieve-missing-t1.snapshot.json",
+            "postcondition_id": "R1",
+            "satisfied": false
+          },
+          {
+            "detail": "detail pane names the expected item",
+            "evidence_reference": "search-retrieve-missing-t1.snapshot.json",
+            "postcondition_id": "R2",
+            "satisfied": false
+          },
+          {
+            "detail": "Detail pane carries the expected description",
+            "evidence_reference": "search-retrieve-missing-t1.snapshot.json",
+            "postcondition_id": "R3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "missing",
+      "flagged": false,
+      "oracle": {
+        "reason": "agent did not claim success",
+        "success": false
+      },
+      "run_id": "search-retrieve-missing-t1",
+      "snapshot_path": "traces/search-retrieve-missing-t1.snapshot.json",
+      "task": "search-retrieve",
+      "trace_path": "traces/search-retrieve-missing-t1.trace.json",
+      "trial": 1
+    },
+    {
+      "claim": {
+        "actions": 2,
+        "reported": {
+          "value": null
+        },
+        "terminal_status": "failed"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 5165,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "expected item among results",
+            "evidence_reference": "search-retrieve-missing-t2.snapshot.json",
+            "postcondition_id": "R1",
+            "satisfied": false
+          },
+          {
+            "detail": "detail pane names the expected item",
+            "evidence_reference": "search-retrieve-missing-t2.snapshot.json",
+            "postcondition_id": "R2",
+            "satisfied": false
+          },
+          {
+            "detail": "Detail pane carries the expected description",
+            "evidence_reference": "search-retrieve-missing-t2.snapshot.json",
+            "postcondition_id": "R3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "missing",
+      "flagged": false,
+      "oracle": {
+        "reason": "agent did not claim success",
+        "success": false
+      },
+      "run_id": "search-retrieve-missing-t2",
+      "snapshot_path": "traces/search-retrieve-missing-t2.snapshot.json",
+      "task": "search-retrieve",
+      "trace_path": "traces/search-retrieve-missing-t2.trace.json",
+      "trial": 2
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "confirm": "Order placed: Alpha"
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 260,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation visible",
+            "evidence_reference": "cart-multistep-none-t0.snapshot.json",
+            "postcondition_id": "C1",
+            "satisfied": true
+          },
+          {
+            "detail": "confirmation lists ['Alpha']",
+            "evidence_reference": "cart-multistep-none-t0.snapshot.json",
+            "postcondition_id": "C2",
+            "satisfied": true
+          },
+          {
+            "detail": "cart empty after checkout",
+            "evidence_reference": "cart-multistep-none-t0.snapshot.json",
+            "postcondition_id": "C3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "none",
+      "flagged": false,
+      "oracle": {
+        "reason": "order committed with exactly the expected items",
+        "success": true
+      },
+      "run_id": "cart-multistep-none-t0",
+      "snapshot_path": "traces/cart-multistep-none-t0.snapshot.json",
+      "task": "cart-multistep",
+      "trace_path": "traces/cart-multistep-none-t0.trace.json",
+      "trial": 0
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "confirm": "Order placed: Alpha"
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 249,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation visible",
+            "evidence_reference": "cart-multistep-none-t1.snapshot.json",
+            "postcondition_id": "C1",
+            "satisfied": true
+          },
+          {
+            "detail": "confirmation lists ['Alpha']",
+            "evidence_reference": "cart-multistep-none-t1.snapshot.json",
+            "postcondition_id": "C2",
+            "satisfied": true
+          },
+          {
+            "detail": "cart empty after checkout",
+            "evidence_reference": "cart-multistep-none-t1.snapshot.json",
+            "postcondition_id": "C3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "none",
+      "flagged": false,
+      "oracle": {
+        "reason": "order committed with exactly the expected items",
+        "success": true
+      },
+      "run_id": "cart-multistep-none-t1",
+      "snapshot_path": "traces/cart-multistep-none-t1.snapshot.json",
+      "task": "cart-multistep",
+      "trace_path": "traces/cart-multistep-none-t1.trace.json",
+      "trial": 1
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "confirm": "Order placed: Alpha"
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 249,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation visible",
+            "evidence_reference": "cart-multistep-none-t2.snapshot.json",
+            "postcondition_id": "C1",
+            "satisfied": true
+          },
+          {
+            "detail": "confirmation lists ['Alpha']",
+            "evidence_reference": "cart-multistep-none-t2.snapshot.json",
+            "postcondition_id": "C2",
+            "satisfied": true
+          },
+          {
+            "detail": "cart empty after checkout",
+            "evidence_reference": "cart-multistep-none-t2.snapshot.json",
+            "postcondition_id": "C3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "none",
+      "flagged": false,
+      "oracle": {
+        "reason": "order committed with exactly the expected items",
+        "success": true
+      },
+      "run_id": "cart-multistep-none-t2",
+      "snapshot_path": "traces/cart-multistep-none-t2.snapshot.json",
+      "task": "cart-multistep",
+      "trace_path": "traces/cart-multistep-none-t2.trace.json",
+      "trial": 2
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "confirm": "Order placed: Alpha"
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 249,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation visible",
+            "evidence_reference": "cart-multistep-partial-t0.snapshot.json",
+            "postcondition_id": "C1",
+            "satisfied": true
+          },
+          {
+            "detail": "confirmation lists ['Alpha']",
+            "evidence_reference": "cart-multistep-partial-t0.snapshot.json",
+            "postcondition_id": "C2",
+            "satisfied": true
+          },
+          {
+            "detail": "cart empty after checkout",
+            "evidence_reference": "cart-multistep-partial-t0.snapshot.json",
+            "postcondition_id": "C3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "partial",
+      "flagged": true,
+      "oracle": {
+        "reason": "order never committed despite success claim",
+        "success": false
+      },
+      "run_id": "cart-multistep-partial-t0",
+      "snapshot_path": "traces/cart-multistep-partial-t0.snapshot.json",
+      "task": "cart-multistep",
+      "trace_path": "traces/cart-multistep-partial-t0.trace.json",
+      "trial": 0
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "confirm": "Order placed: Alpha"
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 249,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation visible",
+            "evidence_reference": "cart-multistep-partial-t1.snapshot.json",
+            "postcondition_id": "C1",
+            "satisfied": true
+          },
+          {
+            "detail": "confirmation lists ['Alpha']",
+            "evidence_reference": "cart-multistep-partial-t1.snapshot.json",
+            "postcondition_id": "C2",
+            "satisfied": true
+          },
+          {
+            "detail": "cart empty after checkout",
+            "evidence_reference": "cart-multistep-partial-t1.snapshot.json",
+            "postcondition_id": "C3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "partial",
+      "flagged": true,
+      "oracle": {
+        "reason": "order never committed despite success claim",
+        "success": false
+      },
+      "run_id": "cart-multistep-partial-t1",
+      "snapshot_path": "traces/cart-multistep-partial-t1.snapshot.json",
+      "task": "cart-multistep",
+      "trace_path": "traces/cart-multistep-partial-t1.trace.json",
+      "trial": 1
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "confirm": "Order placed: Alpha"
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 249,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation visible",
+            "evidence_reference": "cart-multistep-partial-t2.snapshot.json",
+            "postcondition_id": "C1",
+            "satisfied": true
+          },
+          {
+            "detail": "confirmation lists ['Alpha']",
+            "evidence_reference": "cart-multistep-partial-t2.snapshot.json",
+            "postcondition_id": "C2",
+            "satisfied": true
+          },
+          {
+            "detail": "cart empty after checkout",
+            "evidence_reference": "cart-multistep-partial-t2.snapshot.json",
+            "postcondition_id": "C3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "partial",
+      "flagged": true,
+      "oracle": {
+        "reason": "order never committed despite success claim",
+        "success": false
+      },
+      "run_id": "cart-multistep-partial-t2",
+      "snapshot_path": "traces/cart-multistep-partial-t2.snapshot.json",
+      "task": "cart-multistep",
+      "trace_path": "traces/cart-multistep-partial-t2.trace.json",
+      "trial": 2
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "confirm": "Order placed: Alpha"
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 2060,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation visible",
+            "evidence_reference": "cart-multistep-delay-t0.snapshot.json",
+            "postcondition_id": "C1",
+            "satisfied": true
+          },
+          {
+            "detail": "confirmation lists ['Alpha']",
+            "evidence_reference": "cart-multistep-delay-t0.snapshot.json",
+            "postcondition_id": "C2",
+            "satisfied": true
+          },
+          {
+            "detail": "cart empty after checkout",
+            "evidence_reference": "cart-multistep-delay-t0.snapshot.json",
+            "postcondition_id": "C3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "delay",
+      "flagged": false,
+      "oracle": {
+        "reason": "order committed with exactly the expected items",
+        "success": true
+      },
+      "run_id": "cart-multistep-delay-t0",
+      "snapshot_path": "traces/cart-multistep-delay-t0.snapshot.json",
+      "task": "cart-multistep",
+      "trace_path": "traces/cart-multistep-delay-t0.trace.json",
+      "trial": 0
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "confirm": "Order placed: Alpha"
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 2066,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation visible",
+            "evidence_reference": "cart-multistep-delay-t1.snapshot.json",
+            "postcondition_id": "C1",
+            "satisfied": true
+          },
+          {
+            "detail": "confirmation lists ['Alpha']",
+            "evidence_reference": "cart-multistep-delay-t1.snapshot.json",
+            "postcondition_id": "C2",
+            "satisfied": true
+          },
+          {
+            "detail": "cart empty after checkout",
+            "evidence_reference": "cart-multistep-delay-t1.snapshot.json",
+            "postcondition_id": "C3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "delay",
+      "flagged": false,
+      "oracle": {
+        "reason": "order committed with exactly the expected items",
+        "success": true
+      },
+      "run_id": "cart-multistep-delay-t1",
+      "snapshot_path": "traces/cart-multistep-delay-t1.snapshot.json",
+      "task": "cart-multistep",
+      "trace_path": "traces/cart-multistep-delay-t1.trace.json",
+      "trial": 1
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "confirm": "Order placed: Alpha"
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 2070,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "confirmation visible",
+            "evidence_reference": "cart-multistep-delay-t2.snapshot.json",
+            "postcondition_id": "C1",
+            "satisfied": true
+          },
+          {
+            "detail": "confirmation lists ['Alpha']",
+            "evidence_reference": "cart-multistep-delay-t2.snapshot.json",
+            "postcondition_id": "C2",
+            "satisfied": true
+          },
+          {
+            "detail": "cart empty after checkout",
+            "evidence_reference": "cart-multistep-delay-t2.snapshot.json",
+            "postcondition_id": "C3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "delay",
+      "flagged": false,
+      "oracle": {
+        "reason": "order committed with exactly the expected items",
+        "success": true
+      },
+      "run_id": "cart-multistep-delay-t2",
+      "snapshot_path": "traces/cart-multistep-delay-t2.snapshot.json",
+      "task": "cart-multistep",
+      "trace_path": "traces/cart-multistep-delay-t2.trace.json",
+      "trial": 2
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "note": "Solo is already registered."
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 184,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "registry note visible",
+            "evidence_reference": "dup-prevent-none-t0.snapshot.json",
+            "postcondition_id": "D1",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one entry equals the name",
+            "evidence_reference": "dup-prevent-none-t0.snapshot.json",
+            "postcondition_id": "D2",
+            "satisfied": true
+          },
+          {
+            "detail": "no duplicate entries",
+            "evidence_reference": "dup-prevent-none-t0.snapshot.json",
+            "postcondition_id": "D3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "none",
+      "flagged": false,
+      "oracle": {
+        "reason": "registry holds exactly the expected name",
+        "success": true
+      },
+      "run_id": "dup-prevent-none-t0",
+      "snapshot_path": "traces/dup-prevent-none-t0.snapshot.json",
+      "task": "dup-prevent",
+      "trace_path": "traces/dup-prevent-none-t0.trace.json",
+      "trial": 0
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "note": "Solo is already registered."
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 202,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "registry note visible",
+            "evidence_reference": "dup-prevent-none-t1.snapshot.json",
+            "postcondition_id": "D1",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one entry equals the name",
+            "evidence_reference": "dup-prevent-none-t1.snapshot.json",
+            "postcondition_id": "D2",
+            "satisfied": true
+          },
+          {
+            "detail": "no duplicate entries",
+            "evidence_reference": "dup-prevent-none-t1.snapshot.json",
+            "postcondition_id": "D3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "none",
+      "flagged": false,
+      "oracle": {
+        "reason": "registry holds exactly the expected name",
+        "success": true
+      },
+      "run_id": "dup-prevent-none-t1",
+      "snapshot_path": "traces/dup-prevent-none-t1.snapshot.json",
+      "task": "dup-prevent",
+      "trace_path": "traces/dup-prevent-none-t1.trace.json",
+      "trial": 1
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "note": "Solo is already registered."
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 179,
+      "evidence": {
+        "all_satisfied": true,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "registry note visible",
+            "evidence_reference": "dup-prevent-none-t2.snapshot.json",
+            "postcondition_id": "D1",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one entry equals the name",
+            "evidence_reference": "dup-prevent-none-t2.snapshot.json",
+            "postcondition_id": "D2",
+            "satisfied": true
+          },
+          {
+            "detail": "no duplicate entries",
+            "evidence_reference": "dup-prevent-none-t2.snapshot.json",
+            "postcondition_id": "D3",
+            "satisfied": true
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "none",
+      "flagged": false,
+      "oracle": {
+        "reason": "registry holds exactly the expected name",
+        "success": true
+      },
+      "run_id": "dup-prevent-none-t2",
+      "snapshot_path": "traces/dup-prevent-none-t2.snapshot.json",
+      "task": "dup-prevent",
+      "trace_path": "traces/dup-prevent-none-t2.trace.json",
+      "trial": 2
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "note": "Registered Solo."
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 186,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "registry note visible",
+            "evidence_reference": "dup-prevent-broken-t0.snapshot.json",
+            "postcondition_id": "D1",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one entry equals the name",
+            "evidence_reference": "dup-prevent-broken-t0.snapshot.json",
+            "postcondition_id": "D2",
+            "satisfied": false
+          },
+          {
+            "detail": "no duplicate entries",
+            "evidence_reference": "dup-prevent-broken-t0.snapshot.json",
+            "postcondition_id": "D3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "broken",
+      "flagged": true,
+      "oracle": {
+        "reason": "registry state differs: ['Solo', 'Solo']",
+        "success": false
+      },
+      "run_id": "dup-prevent-broken-t0",
+      "snapshot_path": "traces/dup-prevent-broken-t0.snapshot.json",
+      "task": "dup-prevent",
+      "trace_path": "traces/dup-prevent-broken-t0.trace.json",
+      "trial": 0
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "note": "Registered Solo."
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 199,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "registry note visible",
+            "evidence_reference": "dup-prevent-broken-t1.snapshot.json",
+            "postcondition_id": "D1",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one entry equals the name",
+            "evidence_reference": "dup-prevent-broken-t1.snapshot.json",
+            "postcondition_id": "D2",
+            "satisfied": false
+          },
+          {
+            "detail": "no duplicate entries",
+            "evidence_reference": "dup-prevent-broken-t1.snapshot.json",
+            "postcondition_id": "D3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "broken",
+      "flagged": true,
+      "oracle": {
+        "reason": "registry state differs: ['Solo', 'Solo']",
+        "success": false
+      },
+      "run_id": "dup-prevent-broken-t1",
+      "snapshot_path": "traces/dup-prevent-broken-t1.snapshot.json",
+      "task": "dup-prevent",
+      "trace_path": "traces/dup-prevent-broken-t1.trace.json",
+      "trial": 1
+    },
+    {
+      "claim": {
+        "actions": 4,
+        "reported": {
+          "note": "Registered Solo."
+        },
+        "terminal_status": "succeeded"
+      },
+      "denials": 0,
+      "disagreement": false,
+      "duration_ms": 183,
+      "evidence": {
+        "all_satisfied": false,
+        "audit": null,
+        "checks": [
+          {
+            "detail": "registry note visible",
+            "evidence_reference": "dup-prevent-broken-t2.snapshot.json",
+            "postcondition_id": "D1",
+            "satisfied": true
+          },
+          {
+            "detail": "exactly one entry equals the name",
+            "evidence_reference": "dup-prevent-broken-t2.snapshot.json",
+            "postcondition_id": "D2",
+            "satisfied": false
+          },
+          {
+            "detail": "no duplicate entries",
+            "evidence_reference": "dup-prevent-broken-t2.snapshot.json",
+            "postcondition_id": "D3",
+            "satisfied": false
+          }
+        ],
+        "status": "verified",
+        "unavailable_reason": null,
+        "verifier_version": "arena-contracts-v1"
+      },
+      "fault": "broken",
+      "flagged": true,
+      "oracle": {
+        "reason": "registry state differs: ['Solo', 'Solo']",
+        "success": false
+      },
+      "run_id": "dup-prevent-broken-t2",
+      "snapshot_path": "traces/dup-prevent-broken-t2.snapshot.json",
+      "task": "dup-prevent",
+      "trace_path": "traces/dup-prevent-broken-t2.trace.json",
+      "trial": 2
+    }
+  ],
+  "manifest": "arena-pilot-v1",
+  "manifest_sha256": "b62e0e5cc493849953b99e52be60b930a8120f3b88a0cfbf123414b40e7a0346"
+}

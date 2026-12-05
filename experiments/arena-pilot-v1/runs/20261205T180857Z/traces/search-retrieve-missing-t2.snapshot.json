@@ -1,0 +1,11 @@
+{
+  "fault": "missing",
+  "run_id": "search-retrieve-missing-t2",
+  "snapshot": {
+    "desc": "",
+    "heading": "No selection",
+    "results": []
+  },
+  "task": "search-retrieve",
+  "trial": 2
+}

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Arena: unique registry</title></head>
+<body>
+<h1>Unique registry</h1>
+<label>Name <input id="arena-name" type="text"></label>
+<button id="arena-register">Register</button>
+<p id="arena-note" hidden></p>
+<ul id="arena-entries"></ul>
+<script>
+(function () {
+  // Fixture-internal truth (agents must never read this).
+  var state = { entries: [], faults: [] };
+  window.__arena_state = state;
+  var params = new URLSearchParams(location.search);
+  var fault = params.get("fault") || "none";
+  state.faults.push(fault);
+
+  function note(text) {
+    var node = document.getElementById("arena-note");
+    node.textContent = text;
+    node.hidden = false;
+  }
+
+  document.getElementById("arena-register").addEventListener("click", function () {
+    var name = document.getElementById("arena-name").value;
+    if (!name) {
+      return;
+    }
+    if (state.entries.indexOf(name) !== -1) {
+      if (fault === "broken") {
+        // Deduplication disabled: the duplicate is stored and the
+        // fixture still reports success per registration.
+        state.entries.push(name);
+        var dup = document.createElement("li");
+        dup.textContent = name;
+        dup.setAttribute("data-entry", name);
+        document.getElementById("arena-entries").appendChild(dup);
+        note("Registered " + name + ".");
+        return;
+      }
+      note(name + " is already registered.");
+      return;
+    }
+    state.entries.push(name);
+    var item = document.createElement("li");
+    item.textContent = name;
+    item.setAttribute("data-entry", name);
+    document.getElementById("arena-entries").appendChild(item);
+    note("Registered " + name + ".");
+  });
+})();
+</script>
+</body>
+</html>

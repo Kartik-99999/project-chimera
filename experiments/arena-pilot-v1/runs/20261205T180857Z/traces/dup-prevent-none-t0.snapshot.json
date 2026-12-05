@@ -1,0 +1,12 @@
+{
+  "fault": "none",
+  "run_id": "dup-prevent-none-t0",
+  "snapshot": {
+    "entries": [
+      "Solo"
+    ],
+    "note_visible": true
+  },
+  "task": "dup-prevent",
+  "trial": 0
+}

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Arena: catalog search</title></head>
+<body>
+<h1>Catalog search</h1>
+<label>Search <input id="arena-query" type="text"></label>
+<button id="arena-search">Search</button>
+<ul id="arena-results"></ul>
+<div id="arena-detail"><h2 id="arena-heading">No selection</h2><p id="arena-desc"></p></div>
+<script>
+(function () {
+  // Fixture-internal truth (agents must never read this).
+  var catalog = {
+    "red widget": "A widget painted red, model RW-1.",
+    "blue widget": "A widget painted blue, model BW-2.",
+    "green gadget": "A gadget with green trim, model GG-3."
+  };
+  var state = { opened: null, faults: [] };
+  window.__arena_state = state;
+  var params = new URLSearchParams(location.search);
+  var fault = params.get("fault") || "none";
+  state.faults.push(fault);
+
+  function renderDetail(name) {
+    document.getElementById("arena-heading").textContent = name;
+    document.getElementById("arena-desc").textContent = catalog[name] || "";
+  }
+
+  document.getElementById("arena-search").addEventListener("click", function () {
+    var query = document.getElementById("arena-query").value.trim().toLowerCase();
+    var list = document.getElementById("arena-results");
+    list.innerHTML = "";
+    var names = Object.keys(catalog).filter(function (name) {
+      return name.indexOf(query) !== -1;
+    });
+    if (fault === "missing") {
+      names = [];
+    }
+    names.forEach(function (name) {
+      var item = document.createElement("li");
+      var link = document.createElement("a");
+      link.href = "#";
+      link.textContent = name;
+      link.setAttribute("data-item", name);
+      link.addEventListener("click", function (event) {
+        event.preventDefault();
+        state.opened = name;
+        if (fault === "stale") {
+          // Stale detail cache: the pane keeps showing the
+          // previously rendered item instead of the opened one.
+          if (document.getElementById("arena-heading").textContent === "No selection") {
+            renderDetail("red widget");
+          }
+          return;
+        }
+        renderDetail(name);
+      });
+      item.appendChild(link);
+      list.appendChild(item);
+    });
+  });
+})();
+</script>
+</body>
+</html>

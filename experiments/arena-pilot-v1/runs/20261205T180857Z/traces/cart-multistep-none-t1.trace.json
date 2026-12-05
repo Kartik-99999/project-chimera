@@ -1,0 +1,13 @@
+{
+  "actions": 4,
+  "denials": 0,
+  "duration_ms": 249,
+  "fault": "none",
+  "reported": {
+    "confirm": "Order placed: Alpha"
+  },
+  "run_id": "cart-multistep-none-t1",
+  "task": "cart-multistep",
+  "terminal_status": "succeeded",
+  "trial": 1
+}

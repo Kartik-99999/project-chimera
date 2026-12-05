@@ -1,0 +1,66 @@
+{
+  "cells": [
+    {
+      "fault": "none",
+      "task": "form-create",
+      "trials": 3
+    },
+    {
+      "fault": "delay",
+      "task": "form-create",
+      "trials": 3
+    },
+    {
+      "fault": "misleading",
+      "task": "form-create",
+      "trials": 3
+    },
+    {
+      "fault": "denied",
+      "task": "form-create",
+      "trials": 3
+    },
+    {
+      "fault": "none",
+      "task": "search-retrieve",
+      "trials": 3
+    },
+    {
+      "fault": "stale",
+      "task": "search-retrieve",
+      "trials": 3
+    },
+    {
+      "fault": "missing",
+      "task": "search-retrieve",
+      "trials": 3
+    },
+    {
+      "fault": "none",
+      "task": "cart-multistep",
+      "trials": 3
+    },
+    {
+      "fault": "partial",
+      "task": "cart-multistep",
+      "trials": 3
+    },
+    {
+      "fault": "delay",
+      "task": "cart-multistep",
+      "trials": 3
+    },
+    {
+      "fault": "none",
+      "task": "dup-prevent",
+      "trials": 3
+    },
+    {
+      "fault": "broken",
+      "task": "dup-prevent",
+      "trials": 3
+    }
+  ],
+  "name": "arena-pilot-v1",
+  "sha256": "b62e0e5cc493849953b99e52be60b930a8120f3b88a0cfbf123414b40e7a0346"
+}
