@@ -27,7 +27,7 @@ revision. No invented percentages.
 
 | Goal | Status | Notes |
 |------|--------|-------|
-| G07 contract SDK | PARTIAL | Python contract API exists; no CLI, predicate vocabulary, or fs/git/db adapters. |
+| G07 contract SDK | VERIFIED | `veritas/` package: declarative predicate vocabulary (eq/count/member/range/transition/hash/provenance + all/any, tri-state, no eval), typed input + input refs, observation binding (task/run/target/time/producer, observed-vs-inferred), deterministic adapters (browser/http pure, fs, git read-only, SQLite SELECT-only read-only), plugin trust tiers (reviewed location + manifests + isolation refusal), CLI with stable exit codes (0/1/2/3). Gate: fs + git + sqlite end-to-end success/failure/abstain, malformed specs rejected, pure keyless path. 17 tests. |
 | G08 auth gateway | PARTIAL | Submit guards + profile confirm exist; no typed capabilities, policy engine, or approvals flow. |
 | G09 receipts | NOT_STARTED | Seals exist but are not portable/signed receipts. |
 | G10 evidence graph | PARTIAL | Trace recorder + run view exist; no causal graph, redaction-at-collection unverified. |
