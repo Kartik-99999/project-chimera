@@ -251,8 +251,8 @@ def test_unapproved_command_never_runs(tmp_path):
 
 
 @pytest.mark.parametrize("hostile",
-                         ["--version", "-pevilplug", "--ignore=.",
-                          "-q"])
+                         ["--version", "-V", "-pevilplug",
+                          "--ignore=.", "-q"])
 def test_option_boundary_refuses_dash_arg_before_execution(
         tmp_path, hostile):
     """Hostile test_file never reaches argv (B2, pytest-9-proof).
