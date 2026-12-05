@@ -86,7 +86,12 @@ def test_verify_failures_are_verified_not_missing():
     by_id = {c["check_id"]: c for c in report["checks"]}
     assert by_id["S1"]["satisfied"] is False
     assert "locked out" in by_id["S1"]["detail"]
-    assert by_id["S3"]["satisfied"] is False  # cart never reached
+    # G06: steps never reached abstain (None) instead of failing —
+    # missing evidence is not failure evidence (the S1 failure still
+    # makes the aggregate a verified failure).
+    assert by_id["S3"]["satisfied"] is None
+    assert by_id["S4"]["satisfied"] is None
+    assert by_id["S5"]["satisfied"] is None
     # Empty cart that stays empty matches honestly.
     states = _full_states()
     states["cart"] = {"badge": None, "reached": True, "items": []}

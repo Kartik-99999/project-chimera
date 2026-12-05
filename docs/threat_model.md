@@ -482,3 +482,56 @@ model
   planned capabilities.
 - `CURRENT_STATUS.md` — the running session log with measured results.
 - `PROJECT_CHIMERA_SRS.md` — the requirements authority.
+
+---
+
+## 8. G06 addendum (2026-12-05) — verified controls vs residual risks
+
+Sections 1–7 above are the Milestone-1 assessment, preserved as
+written. This section maps every threat and gap to its status after
+the G01–G05 foundation work on `eng/chimera-supertool`, with the
+evidence that proves each claim. "Verified" means covered by an
+executed test named here; anything else stays a residual.
+
+### Threats
+
+| ID | Status | Control (verified) / residual |
+|----|--------|-------------------------------|
+| T-1 prompt injection | PARTIAL | Model arm validates every action (`validate_action` allowlist, index ranges, value caps) and re-enumerates + revalidates targets before acting (`tests/test_baseline_b.py`); boundary guards + netguard abort off-task navigation/fetch (`tests/test_netguard*.py`). Residual: no dedicated prompt-injection adversarial suite per §12.4 (planner trusts enumerated text within the allowlist). |
+| T-2 navigation | VERIFIED | G01 per-task network authorization: scheme/origin/method/DNS policy enforced pre-flight on navigation, resources, fetch/XHR, forms, popups; WebSockets constructor-disabled; redirect chains mediated per hop (`tests/test_netguard_browser.py` proves zero bytes to forbidden servers). Residual: origin-policy redirect-hop gap documented in code; file episodes airtight. |
+| T-3 unsafe click | VERIFIED | G03 handle-bound target capabilities: authorize-then-act through the inspected node with witness token, context/frame/document/action/expiry binding (`tests/test_g03_targets.py`: replacement, frame-swap, detachment, stale, hidden, morph, unauthorized-action all refused with zero effect). Residual: ms check-and-act race (no atomic primitive in Playwright); verification READS still re-resolve. |
+| T-4/T-13 secrets | VERIFIED (workflows) | Secret values redacted (`***`) from records, traces, steps files, progress (`test_secrets_never_persisted` scans every artifact incl. bundles); value evidence persists as sha256, never raw. Residual: model API keys (no live-model spend yet); literal-`***` text collision (documented, vanishing). |
+| T-5 exhaustion | VERIFIED | G02: exact bounded admission (submit lock, 503), 32 handler slots, run wall-clock budgets, per-run 25MB artifact cap, watchdog SIGTERM/SIGKILL of wedged browser trees with automatic slot recovery (`tests/test_g02_bounds.py`, incl. real-Chromium wedge demo). Residual: non-browser wedges leak slot until restart; no per-run RAM cap (needs process isolation, G19); no retention janitor (R-7 open). |
+| T-6 ambiguity | VERIFIED | Tri-state verdicts (`verified-success`/`verified-failure`/`insufficient-evidence`) derived by one rule (`derive_verdict`); inconclusive aggregates and unavailable evidence never classify (`tests/test_g04_adversarial.py`, `tests/test_contracts*.py`). |
+| T-7 cancel delay | VERIFIED | Cooperative cancel preserved; watchdog ladder adds hard termination (token → grace → tree kill → bounded wait); queued-cancel settles immediately instead of holding queue depth (`tests/test_g02_bounds.py`). The M1 "never force-kills" statement above is superseded for browser trees (threads are still never force-killed). |
+| T-8 trace failure | VERIFIED | Unchanged M1 behavior (still enforced + tested); seals now also cover trace presence/absence (`tests/test_seal.py`). |
+| T-9 leaks | VERIFIED | Teardown audit: all four driver paths close context+browser in `finally` on the owning thread; watchdog kills trees the driver cannot close; restart reaps orphaned rows (`_reap_orphaned_runs`); no stray processes after suites (checked). Residual: only a SIGKILLed server (out of scope, as before). |
+| T-10 session leak | VERIFIED | Unchanged (per-run contexts/profiles); user-profile runs need per-request confirmation (`confirm_profile`). |
+| T-11 malformed/stale | VERIFIED | G04: strict expected validation (`ContractError` on wiring bugs), crash-free evidence handling, size/depth bounds, wrong-run + stale-snapshot → unavailable, duplicate stages last-wins (documented + tested), bool≠int throughout (`tests/test_g04_adversarial.py`, `tests/test_contracts_fuzz.py`). |
+| T-12 tampering | VERIFIED (detect) | Tamper-evident seals over run artifacts + G05 immutable versioned evidence bundles with digests (traversal/symlink/dup/version/size/digest/run checks; `tests/test_g05_bundles.py`); v5 experiment proves offline replay agreement 14/14. Detection only — no prevention, no key-signed provenance (G09). |
+| T-14 concurrency | VERIFIED | Exact submit lock (no over-admission under races), per-connection handler slots, UUID artifact names, atomic writes; flood + race tests (`tests/test_g02_bounds.py`). |
+
+### Gaps (Section 5)
+
+| # | Status |
+|---|--------|
+| R-1 allowlist | DONE (G01 netguard + model target allowlist + G03 capabilities). Authorization-before-Playwright with recorded denials tested. |
+| R-2 approval gate | OPEN. No consequential-action approval flow (G08). |
+| R-3 INCONCLUSIVE | DONE (tri-state verdicts + per-check None + `derive_verdict`). |
+| R-4 state machine | PARTIAL. CAS settle (`complete_execution_if_open`) makes terminal transitions atomic; no full coded transition table. |
+| R-5 prompt-injection suite | OPEN (see T-1). |
+| R-6 redaction | DONE for workflows (see T-4). Screenshots unrestricted beyond failure-only capture. |
+| R-7 retention | OPEN. Per-run caps bound growth per run; no janitor. |
+| R-8 integrity | DONE (detect): seals + bundles. Prevention/signing: G09. |
+| R-9 adversarial suite | PARTIAL. Adversarial fixtures exist for network (G01), targets (G03), contracts (G04), bundles (G05); prompt-injection (R-5) and permission-model cases still missing. |
+| R-10 run budget | DONE (wall-clock + step budgets + artifact caps). RAM caps: G19. |
+| R-11 concurrency tests | DONE (`test_flood_submit_bound_is_exact`, handler-slot 503, race coverage). Soak tests: open. |
+| R-12 model keys | OPEN (no live-model spend; llm transport guards HTTPS-only + no secret logging, tested). |
+| R-13 verification engine | DONE (16-contract registry + independent judges + offline bundles; `docs/engineering/CONTRACT-MATRIX.md`). |
+
+### What the foundation release still blocks
+
+No public deployment, no broad agent permissions, and no live-model
+spend until R-2/R-5/R-7/R-12 close or are explicitly risk-accepted by
+the owner. The G06 gate records CI run IDs and SHAs in
+`docs/engineering/SUPERTOOL-STATUS.md`.

@@ -187,6 +187,25 @@ def test_validation_detects_each_problem() -> None:
     unreachable["steps"].append(
         {"key": "late", "type": "capture", "label": "Late"})
     assert "unreachable-step" in codes(unreachable)
+    # G06/m5: an EARLIER verify-state is also flagged even when a
+    # later one sits last (the old check only saw the last).
+    two_tails = _definition(steps=[
+        {"key": "a", "type": "verify-state", "label": "A",
+         "assertions": [{"kind": "visible", "selector": "#x"}]},
+        {"key": "b", "type": "click", "label": "B",
+         "selector": "#y"},
+        {"key": "c", "type": "verify-state", "label": "C",
+         "assertions": [{"kind": "visible", "selector": "#x"}]},
+    ])
+    assert "unreachable-step" in codes(two_tails)
+    # G06/m5: bool is not a count (consistent with timeout/attempts).
+    bool_count = _definition(steps=[
+        {"key": "a", "type": "click", "label": "A",
+         "selector": "#y",
+         "effect": {"kind": "count", "selector": "#n",
+                    "count": True}},
+    ])
+    assert "bad-effect" in codes(bool_count)
     contra_text = _definition(steps=[
         {"key": "a", "type": "verify-text", "label": "A",
          "text": "hello", "expect": "present"},
@@ -609,6 +628,45 @@ def test_secrets_never_persisted(tmp_path: Path) -> None:
             assert "super-secret-pw" not in path.read_text(), path
     finally:
         store.close()
+
+
+def test_steps_loader_rejects_bombs_loudly(tmp_path: Path) -> None:
+    """G06/M3: oversized/depth-bomb steps files raise ContractError
+    (corrupt artifacts are loud); merely missing files yield []."""
+    from benchmarks.contracts import ContractError
+
+    big = tmp_path / "r.steps.json"
+    big.write_text(json.dumps({"steps": [{"pad": "x" * (9 * 1024 * 1024)}]}))
+    with pytest.raises(ContractError, match="exceeds"):
+        studio.steps_for_trace(str(tmp_path / "r.json"))
+    bomb = tmp_path / "d.steps.json"
+    bomb.write_text('{"steps": [{"nest": ' + '{"n": ' * 2000 + '[]'
+                    + '}' * 2000 + '}]}')
+    with pytest.raises(ContractError, match="deep|nest"):
+        studio.steps_for_trace(str(tmp_path / "d.json"))
+    assert studio.steps_for_trace(str(tmp_path / "no.json")) == []
+    assert studio.steps_for_trace(None) == []
+
+
+def test_factory_failure_raises_cleanly_not_name_error(
+        tmp_path: Path) -> None:
+    """G06/m4 (reviewer probe, disproven): factory acquisition sits
+    outside the driver try/finally, so an exploding factory
+    propagates its own error — no NameError from unbound
+    browser/context/page. Pinned so a refactor cannot regress it."""
+
+    def _boom(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("factory exploded")
+
+    definition = _definition()
+    with pytest.raises(RuntimeError, match="factory exploded"):
+        studio.run_studio_replay(
+            definition=definition, variables={"project": "Acme"},
+            trace_dir=tmp_path, page_factory=_boom, run_id="boom")
+    with pytest.raises(RuntimeError, match="factory exploded"):
+        studio.run_studio_chimera(
+            definition=definition, variables={"project": "Acme"},
+            trace_dir=tmp_path, browser_factory=_boom)
 
 
 def test_failed_step_yields_verified_failure(tmp_path: Path) -> None:

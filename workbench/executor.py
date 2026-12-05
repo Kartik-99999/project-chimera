@@ -274,11 +274,14 @@ class Executor:
         assumed, same as campaigns.recover().
         """
         count = 0
-        page = 1
         while True:
+            # Always page 1: reaped rows leave the queued/running
+            # filter, so page 1 advances through the survivors.
+            # Incrementing the page would skip 200 survivors per
+            # batch (they shift down as earlier rows are reaped).
             index = self._store.list_executions(
                 filters={"status": ["queued", "running"]},
-                sort="+created_at", page=page, page_size=200)
+                sort="+created_at", page=1, page_size=200)
             rows = index.get("rows", [])
             if not rows:
                 break
@@ -300,7 +303,6 @@ class Executor:
                     continue
             if len(rows) < 200:
                 break
-            page += 1
         return count
 
     # -- public API ---------------------------------------------------
@@ -318,10 +320,14 @@ class Executor:
         """
         try:
             open_count = self._store.count_open_executions()
-        except Exception:  # noqa: BLE001 — store trouble: fail open
-            # Refusing every submit because the COUNT query hiccuped
-            # would be worse; the semaphore still bounds browsers.
-            return
+        except Exception:  # noqa: BLE001 — store trouble: estimate
+            # The COUNT query hiccuped, but this executor's live
+            # worker tokens are an in-memory open-run census that
+            # needs no query. Fail closed on the estimate: skipping
+            # the check entirely would let a flood pile up threads
+            # while the semaphore only bounds browsers.
+            with self._lock:
+                open_count = len(self._tokens)
         if open_count >= self._max_inflight:
             raise ExecutorBusyError(
                 f"server busy: {open_count} runs already open "
@@ -1136,7 +1142,8 @@ class Executor:
         artifact_bytes = _artifact_bytes(
             (trace_path,
              str(snap_path) if snap_path else None,
-             actions_path, screenshot_path, seal_path))
+             actions_path, screenshot_path, seal_path,
+             bundle_path))
         if artifact_bytes > MAX_ARTIFACT_BYTES_PER_RUN:
             # Resource-bound breach, handled like a timeout: the run
             # is failed honestly, the evidence stays on disk sealed,
@@ -2045,14 +2052,24 @@ def _artifact_bytes(paths: tuple) -> int:
 
     Missing/unreadable files count zero (a missing artifact is
     already recorded as absent in the seal); accounting must never
-    fail a run by itself.
+    fail a run by itself. Directories (the evidence bundle) count
+    their contained files.
     """
     total = 0
     for path in paths:
         if not path:
             continue
         try:
-            total += Path(path).stat().st_size
+            entry = Path(path)
+            if entry.is_dir():
+                for child in entry.iterdir():
+                    try:
+                        if child.is_file():
+                            total += child.stat().st_size
+                    except OSError:
+                        continue
+            else:
+                total += entry.stat().st_size
         except OSError:
             continue
     return total

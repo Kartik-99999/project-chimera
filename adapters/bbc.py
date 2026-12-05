@@ -168,7 +168,14 @@ def verify_bbc_headlines(snapshot: Dict[str, Any] | None,
             f"{section!r}")
     want_label = SECTION_LABELS[section]
 
-    found = states.get("section", {})
+    found = states.get("section")
+    if found is None:
+        return {"status": "verified", "checks": [
+            {"check_id": "BB1", "satisfied": None,
+             "detail": "section stage not captured"},
+            {"check_id": "BB2", "satisfied": None,
+             "detail": "section stage not captured"},
+        ]}
     heading = str(found.get("heading") or "")
     url = str(found.get("url") or "")
     try:

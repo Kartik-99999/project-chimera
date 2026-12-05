@@ -225,7 +225,9 @@ def test_baseline_sauce_empty_cart_refuses_checkout(tmp_path):
         assert "empty cart" in (record["error"] or "")
         by_id = {c["check_id"]: c for c in record["checks"]}
         assert by_id["S3"]["satisfied"] == 1
-        assert by_id["S5"]["satisfied"] == 0
+        # G06: complete was never reached (gate refused), so S5
+        # abstains; the run-level failure still records the refusal.
+        assert by_id["S5"]["satisfied"] is None
     finally:
         store.close()
 
@@ -498,8 +500,10 @@ def test_stress_baseline_problem_user_is_verified_failure(tmp_path):
         assert record["verdict"] == "verified-failure"
         assert "checkout blocked" in (record["error"] or "")
         checks = _check_satisfied(store, exec_id)
+        # G06: T6 abstains (complete never reached); T2/T3 failures
+        # keep the verdict a verified failure.
         assert checks == {"T1": 1, "T2": 0, "T3": 0, "T4": 1,
-                          "T5": 1, "T6": 0}
+                          "T5": 1, "T6": None}
     finally:
         store.close()
 

@@ -31,6 +31,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
+import json as _json
+
 #: Version of the contract schema below. Bump when the normalized
 #: shapes change; judges record it on every result they produce.
 CONTRACT_VERSION = 1
@@ -193,37 +195,63 @@ def _check_depth(value: Any, what: str) -> None:
             stack.extend((v, depth + 1) for v in node)
 
 
-def read_stages_file(path: Any) -> List[Dict[str, Any]]:
-    """Load a stages file's stage list; ``[]`` when absent/unreadable.
+class _OversizedFile(Exception):
+    """An evidence file past MAX_EVIDENCE_BYTES (fail shut)."""
 
-    Canonical loader every adapter delegates to (one implementation,
-    one set of guards). Oversized or over-nested files raise
-    ContractError instead of parsing unbounded; anything else
-    unreadable yields ``[]`` (missing evidence abstains downstream).
+
+def _load_json_file(path: str) -> Any:
+    """Parse a JSON file with size + recursion guards.
+
+    Raises OSError (unreadable), ValueError (malformed),
+    RecursionError (nesting bomb), _OversizedFile (too big).
+    Callers map these to their own failure mode. The size cap is
+    enforced by a bounded read, not stat-then-read (no TOCTOU).
+    """
+    with open(path, "rb") as fh:
+        data = fh.read(MAX_EVIDENCE_BYTES + 1)
+    if len(data) > MAX_EVIDENCE_BYTES:
+        raise _OversizedFile(
+            f"{path!r} exceeds {MAX_EVIDENCE_BYTES} bytes")
+    return _json.loads(data.decode("utf-8"))
+
+
+def read_json_list_file(path: Any, key: str) -> List[Any]:
+    """Load ``doc[key]`` from a JSON file; ``[]`` when absent/unreadable.
+
+    Oversized, depth-bomb, or over-nested files raise ContractError
+    (a corrupt artifact is loud, never silently empty); anything
+    merely absent or malformed yields ``[]`` (missing evidence
+    abstains downstream).
     """
     if isinstance(path, Path):
         path = str(path)
     if not isinstance(path, str) or not path:
         return []
     try:
-        size = Path(path).stat().st_size
-    except OSError:
-        return []
-    if size > MAX_EVIDENCE_BYTES:
+        doc = _load_json_file(path)
+    except _OversizedFile as exc:
+        raise ContractError(str(exc)) from exc
+    except RecursionError as exc:
         raise ContractError(
-            f"stages file {path!r} exceeds "
-            f"{MAX_EVIDENCE_BYTES} bytes")
-    import json as _json
-
-    try:
-        doc = _json.loads(Path(path).read_text(encoding="utf-8"))
+            f"stages file {path!r} nests too deep to parse") from exc
     except (OSError, ValueError):
         return []
     if not isinstance(doc, dict):
         return []
     _check_depth(doc, f"stages file {path!r}")
-    stages = doc.get("stages")
-    return stages if isinstance(stages, list) else []
+    items = doc.get(key)
+    return items if isinstance(items, list) else []
+
+
+def read_stages_file(path: Any) -> List[Dict[str, Any]]:
+    """Load a stages file's stage list; ``[]`` when absent/unreadable.
+
+    Canonical loader every adapter delegates to (one implementation,
+    one set of guards). Oversized files raise ContractError instead
+    of parsing unbounded; anything else unreadable yields ``[]``
+    (missing evidence abstains downstream).
+    """
+    return read_json_list_file(path, "stages")
 
 
 def stages_path_for_trace(trace_path: Any,
@@ -624,23 +652,22 @@ def replay_from_disk(
     (a judge bug during replay is recorded in the reason; live
     judging still raises it loudly via :func:`judge_contract`).
     """
-    import json as _json
-
     try:
         snapshot_ref = str(snapshot_path)
     except Exception:  # noqa: BLE001 — pathological input
         snapshot_ref = "<unprintable>"
     try:
-        raw_text = Path(snapshot_path).read_text(encoding="utf-8")
+        snapshot = _load_json_file(str(snapshot_path))
+    except _OversizedFile as exc:
+        return _unavailable(name, f"snapshot oversized: {exc}",
+                            snapshot_ref)
+    except RecursionError as exc:
+        return _unavailable(name, f"snapshot is not JSON: {exc}",
+                            snapshot_ref)
     except (OSError, TypeError, ValueError) as exc:
         # ValueError covers NUL paths and undecodable bytes
         # (UnicodeDecodeError); every read failure is unavailable.
         return _unavailable(name, f"snapshot unreadable: {exc}",
-                            snapshot_ref)
-    try:
-        snapshot = _json.loads(raw_text)
-    except ValueError as exc:
-        return _unavailable(name, f"snapshot is not JSON: {exc}",
                             snapshot_ref)
     if not isinstance(snapshot, dict):
         return _unavailable(name, "snapshot is not a JSON object",
@@ -679,6 +706,7 @@ __all__ = [
     "expect_str",
     "get_contract",
     "judge_contract",
+    "read_json_list_file",
     "read_stages_file",
     "register_contract",
     "registered_contracts",

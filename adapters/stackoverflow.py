@@ -181,7 +181,14 @@ def verify_so_search(snapshot: Dict[str, Any] | None,
         return {"status": "unavailable", "checks": []}
     checks: List[Dict[str, Any]] = []
 
-    found = states.get("search", {})
+    found = states.get("search")
+    if found is None:
+        return {"status": "verified", "checks": [
+            {"check_id": "SO1", "satisfied": None,
+             "detail": "search stage not captured"},
+            {"check_id": "SO2", "satisfied": None,
+             "detail": "search stage not captured"},
+        ]}
     if found.get("gate") is True:
         return {"status": "verified", "checks": [
             {"check_id": "SO1", "satisfied": False,

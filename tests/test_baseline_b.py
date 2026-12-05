@@ -339,6 +339,38 @@ def test_revalidate_target_rejects_shifted_dom():
 # -- the loop ---------------------------------------------------------------
 
 
+def test_model_arm_capability_acts_are_recorded(tmp_path):
+    """G06/m2: enumerated locators stay recording through `.all()`.
+
+    `snapshot_elements` resolves via `.all()`; if that returned raw
+    locators, capability acts would execute unrecorded and the
+    action log would silently miss model effects.
+    """
+    from benchmarks.observer import ActionLog, RecordingPage
+
+    log = ActionLog(run_id="model-log")
+    holder = {}
+
+    def make(pw):
+        page = RecordingPage(_Page(_rows()), log)
+        holder["page"] = page
+        holder["ctx"] = _Ctx()
+        holder["browser"] = _Browser()
+        return holder["browser"], holder["ctx"], page
+
+    client = _client(
+        {"action": "click", "index": 1, "reason": "create it"},
+        {"action": "done", "claim": "success", "reason": "listed"},
+    )
+    outcome = run_model(project_name="Acme", url=URL,
+                        trace_dir=tmp_path, browser_factory=make,
+                        client=client)
+    assert outcome.terminal_status == "succeeded"
+    kinds = [r.action_type for r in log.records]
+    assert "click" in kinds
+    assert log.records[0].target_summary != ""
+
+
 def test_run_model_happy_path_writes_trace_and_sidecar(tmp_path):
     client = _client(
         {"action": "fill", "index": 0, "value": "Acme",

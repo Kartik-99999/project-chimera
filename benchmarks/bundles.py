@@ -123,17 +123,24 @@ def build_bundle(dest_dir: Any, *,
     return str(root)
 
 
-def _read_manifest(bundle: Path) -> Dict[str, Any]:
+def _read_capped(path: Path, cap: int, what: str) -> bytes:
+    """Read a file with a hard size cap (no stat/read TOCTOU)."""
     try:
-        size = (bundle / "manifest.json").stat().st_size
+        with open(path, "rb") as fh:
+            data = fh.read(cap + 1)
     except OSError as exc:
-        raise _BundleError(f"manifest unreadable: {exc}") from exc
-    if size > MAX_MANIFEST_BYTES:
-        raise _BundleError("manifest exceeds size cap")
+        raise _BundleError(f"{what} unreadable: {exc}") from exc
+    if len(data) > cap:
+        raise _BundleError(f"{what} exceeds size cap")
+    return data
+
+
+def _read_manifest(bundle: Path) -> Dict[str, Any]:
+    data = _read_capped(bundle / "manifest.json", MAX_MANIFEST_BYTES,
+                        "manifest")
     try:
-        doc = json.loads((bundle / "manifest.json").read_text(
-            encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+        doc = json.loads(data.decode("utf-8"))
+    except (ValueError, RecursionError) as exc:
         raise _BundleError(f"manifest malformed: {exc}") from exc
     if not isinstance(doc, dict):
         raise _BundleError("manifest is not an object")
@@ -238,21 +245,12 @@ def _verify_bundle(bundle_path: Any, *,
             raise _BundleError(
                 f"artifact id {ident!r} mismatched (kind {kind!r})")
         target = _resolve_artifact(bundle, ref)
-        try:
-            size = target.stat().st_size
-        except OSError as exc:
+        data = _read_capped(
+            target, contracts_module.MAX_EVIDENCE_BYTES,
+            f"artifact {ident!r}")
+        if len(data) != ref.get("bytes"):
             raise _BundleError(
-                f"artifact {ident!r} unreadable: {exc}") from exc
-        want_bytes = ref.get("bytes")
-        if size != want_bytes or size > contracts_module.\
-                MAX_EVIDENCE_BYTES:
-            raise _BundleError(
-                f"artifact {ident!r} size mismatch or oversized")
-        try:
-            data = target.read_bytes()
-        except OSError as exc:
-            raise _BundleError(
-                f"artifact {ident!r} unreadable: {exc}") from exc
+                f"artifact {ident!r} size mismatch")
         digest = hashlib.sha256(data).hexdigest()
         if digest != ref.get("sha256"):
             raise _BundleError(
@@ -260,7 +258,7 @@ def _verify_bundle(bundle_path: Any, *,
                 f"substituted or corrupted")
         try:
             loaded[ident] = json.loads(data.decode("utf-8"))
-        except ValueError as exc:
+        except (ValueError, RecursionError) as exc:
             raise _BundleError(
                 f"artifact {ident!r} is not JSON: {exc}") from exc
     missing = [k for k in REQUIRED_ARTIFACTS if k not in loaded]

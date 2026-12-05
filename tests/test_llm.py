@@ -323,3 +323,62 @@ def test_transport_refuses_non_https_except_loopback() -> None:
             llm._check_transport_url(bad)
     with pytest.raises(llm.TransportError):
         llm.urllib_transport("file:///etc/passwd", {}, b"{}", 5.0)
+
+
+def test_transport_revalidates_redirect_hops() -> None:
+    import http.server
+    import threading
+
+    hits = []
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            self.rfile.read(length)
+            self._serve()
+
+        def do_GET(self):  # 302 downgrades the retry to GET
+            self._serve()
+
+        def _serve(self):
+            hits.append(self.path)
+            if self.path == "/ok":
+                self.send_response(302)
+                self.send_header("Location", f"{base}/landed")
+                self.end_headers()
+            elif self.path == "/evil":
+                self.send_response(302)
+                self.send_header("Location",
+                                 "http://169.254.169.254/latest")
+                self.end_headers()
+            else:
+                body = b"{}"
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0),
+                                             _Handler)
+    thread = threading.Thread(target=server.serve_forever,
+                              daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        # Loopback-to-loopback redirects still work.
+        response = llm.urllib_transport(f"{base}/ok", {}, b"{}", 5.0)
+        assert response.status == 200
+        assert hits == ["/ok", "/landed"]
+        # A hop to a non-loopback http URL is refused BEFORE any
+        # fetch: the guard's "refusing" TransportError, not a
+        # "connection failed" one from an attempted fetch — the
+        # body never leaves loopback.
+        with pytest.raises(llm.TransportError, match="refusing"):
+            llm.urllib_transport(f"{base}/evil", {}, b"secret", 5.0)
+        assert hits == ["/ok", "/landed", "/evil"]
+    finally:
+        server.shutdown()
+        server.server_close()

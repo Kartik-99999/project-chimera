@@ -383,45 +383,70 @@ def verify_flipkart_cart(snapshot: Optional[Dict[str, Any]],
     pick = contracts_module.expect_int(
         expected, "pick", contract="flipkart", minimum=1, default=1)
 
-    search = states.get("search", {})
-    results = contracts_module.ev_list(search, "results")
-    picked = results[pick - 1] if len(results) >= pick else {}
-    if not isinstance(picked, dict):
-        picked = {}
-    picked_href = str(picked.get("href") or "")
-    picked_title = str(picked.get("title") or "")
-    picked_ok = bool(picked_href and picked_title)
-    checks.append({
-        "check_id": "F1",
-        "satisfied": bool(picked_ok),
-        "detail": (f"search returned {len(results)} results; "
-                   f"picked #{pick}: {picked_title[:80]}" if picked_ok else
-                   f"search has {len(results)} results, "
-                   f"cannot pick #{pick}"),
-    })
+    search = states.get("search")
+    if search is None:
+        checks.append({
+            "check_id": "F1",
+            "satisfied": None,
+            "detail": "search stage not captured",
+        })
+        picked_href = ""
+        picked_title = ""
+    else:
+        results = contracts_module.ev_list(search, "results")
+        maybe = results[pick - 1] if len(results) >= pick else {}
+        picked = maybe if isinstance(maybe, dict) else {}
+        picked_href = str(picked.get("href") or "")
+        picked_title = str(picked.get("title") or "")
+        picked_ok = bool(picked_href and picked_title)
+        checks.append({
+            "check_id": "F1",
+            "satisfied": bool(picked_ok),
+            "detail": (f"search returned {len(results)} results; "
+                       f"picked #{pick}: {picked_title[:80]}"
+                       if picked_ok else
+                       f"search has {len(results)} results, "
+                       f"cannot pick #{pick}"),
+        })
 
-    product = states.get("product", {})
-    on_product = bool(picked_href) and (
-        picked_href.split("?")[0] in str(product.get("url") or ""))
-    title_ok = _same_product(str(product.get("title") or ""), picked_title)
-    added = product.get("added") is True
-    reached = bool(on_product and title_ok)
-    checks.append({
-        "check_id": "F2",
-        "satisfied": bool(reached and added),
-        "detail": (f"product reached and added: {picked_title[:80]}"
-                   if reached and added else
-                   "product not confirmed added "
-                   f"(on_page={on_product}, title={title_ok}, "
-                   f"added={added})"),
-    })
+    product = states.get("product")
+    if product is None:
+        checks.append({
+            "check_id": "F2",
+            "satisfied": None,
+            "detail": "product stage not captured",
+        })
+    else:
+        on_product = bool(picked_href) and (
+            picked_href.split("?")[0] in str(product.get("url") or ""))
+        title_ok = _same_product(
+            str(product.get("title") or ""), picked_title)
+        added = product.get("added") is True
+        reached = bool(on_product and title_ok)
+        checks.append({
+            "check_id": "F2",
+            "satisfied": bool(reached and added),
+            "detail": (f"product reached and added: "
+                       f"{picked_title[:80]}"
+                       if reached and added else
+                       "product not confirmed added "
+                       f"(on_page={on_product}, title={title_ok}, "
+                       f"added={added})"),
+        })
 
-    cart = states.get("cart", {})
-    gate = cart_gate(cart, picked_title)
-    checks.append({
-        "check_id": "F3",
-        "satisfied": gate is None,
-        "detail": ("cart holds exactly the picked item (qty 1)"
-                   if gate is None else gate["message"]),
-    })
+    cart = states.get("cart")
+    if cart is None:
+        checks.append({
+            "check_id": "F3",
+            "satisfied": None,
+            "detail": "cart stage not captured",
+        })
+    else:
+        gate = cart_gate(cart, picked_title)
+        checks.append({
+            "check_id": "F3",
+            "satisfied": gate is None,
+            "detail": ("cart holds exactly the picked item (qty 1)"
+                       if gate is None else gate["message"]),
+        })
     return {"status": "verified", "checks": checks}

@@ -1478,12 +1478,21 @@ def run_flipkart_add_to_cart(
                 lambda: page.goto(search_target),
                 page,
             )
-            flipkart_adapter.wait_for_any(
-                page, [flipkart_adapter.SEL_RESULT_LINK],
-                ACTION_TIMEOUT_MS)
-            _verify_visible(page, flipkart_adapter.SEL_RESULT_LINK,
-                            "search_results_visible")
-            _note_stage(page, "search")
+            try:
+                flipkart_adapter.wait_for_any(
+                    page, [flipkart_adapter.SEL_RESULT_LINK],
+                    ACTION_TIMEOUT_MS)
+                _verify_visible(page, flipkart_adapter.SEL_RESULT_LINK,
+                                "search_results_visible")
+            finally:
+                # Capture even when the wait fails: an empty search
+                # is decisive failure evidence (F1 False), while no
+                # capture at all would abstain. Capture errors stay
+                # silent so the original failure propagates.
+                try:
+                    _note_stage(page, "search")
+                except Exception:  # noqa: BLE001 — best effort
+                    pass
             found = flipkart_adapter.stage_states(stages).get("search", {})
             results = found.get("results") or []
             if len(results) < pick:

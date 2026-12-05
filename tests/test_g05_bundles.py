@@ -219,6 +219,28 @@ def test_unknown_version_rejected(tmp_path):
     assert "unsupported bundle version" in off.unavailable_reason
 
 
+def test_oversized_manifest_rejected(tmp_path):
+    bundle, _, _ = _build(tmp_path)
+    (Path(bundle) / "manifest.json").write_text(
+        json.dumps({"pad": "x" * (2 * 1024 * 1024)}))
+    off = bundles_module.verify_bundle(bundle)
+    assert off.status == "unavailable"
+    assert "size cap" in off.unavailable_reason
+
+
+def test_too_many_artifacts_rejected(tmp_path):
+    bundle, _, _ = _build(tmp_path)
+    manifest = _manifest(bundle)
+    manifest["artifacts"] += [
+        {"id": f"extra-{i}", "path": "snapshot.json",
+         "kind": "snapshot", "bytes": 1, "sha256": "x"}
+        for i in range(70)]
+    _write_manifest(bundle, manifest)
+    off = bundles_module.verify_bundle(bundle)
+    assert off.status == "unavailable"
+    assert "too many" in off.unavailable_reason
+
+
 def test_unknown_contract_is_unavailable_not_verdict(tmp_path):
     bundle = bundles_module.build_bundle(
         tmp_path / "r.bundle", run_id="r", contract="nope",

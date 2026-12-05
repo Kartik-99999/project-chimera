@@ -212,28 +212,45 @@ def verify_steam_price(snapshot: Dict[str, Any] | None,
     pick = contracts_module.expect_int(
         expected, "pick", contract="steam", minimum=1, default=1)
 
-    search = states.get("search", {})
-    results = search.get("results")
-    if not isinstance(results, list):
-        results = []
-    count = contracts_module.ev_int(search, "count") or 0
-    picked = results[pick - 1] if 1 <= pick <= len(results) else {}
-    picked_name = str(picked.get("name") or "") if isinstance(
-        picked, dict) else ""
-    found = bool(picked_name)
-    checks.append({
-        "check_id": "ST1",
-        "satisfied": bool(found),
-        "detail": (f"search returned {count} games, "
-                   f"picked #{pick}: {picked_name[:60]}" if found else
-                   f"search returned {count} games, "
-                   f"cannot pick #{pick}"),
-    })
+    search = states.get("search")
+    if search is None:
+        checks.append({
+            "check_id": "ST1",
+            "satisfied": None,
+            "detail": "search stage not captured",
+        })
+        picked_name = ""
+    else:
+        results = search.get("results")
+        if not isinstance(results, list):
+            results = []
+        count = contracts_module.ev_int(search, "count") or 0
+        picked = results[pick - 1] if 1 <= pick <= len(results) else {}
+        picked_name = str(picked.get("name") or "") if isinstance(
+            picked, dict) else ""
+        found = bool(picked_name)
+        checks.append({
+            "check_id": "ST1",
+            "satisfied": bool(found),
+            "detail": (f"search returned {count} games, "
+                       f"picked #{pick}: {picked_name[:60]}"
+                       if found else
+                       f"search returned {count} games, "
+                       f"cannot pick #{pick}"),
+        })
 
-    game = states.get("game", {})
+    game = states.get("game")
+    if game is None:
+        checks.append({
+            "check_id": "ST2",
+            "satisfied": None,
+            "detail": "game stage not captured",
+        })
+        return {"status": "verified", "checks": checks}
     name = str(game.get("name") or "")
     price = str(game.get("price") or "")
-    held = bool(found and name and name == picked_name and price)
+    held = bool(picked_name and name and name == picked_name
+                and price)
     checks.append({
         "check_id": "ST2",
         "satisfied": bool(held),

@@ -509,6 +509,19 @@ class RecordingLocator:
             return _derive
         return wrapped
 
+    def all(self) -> List[Any]:
+        """Resolve to a list of recording locators (one per match).
+
+        Needed explicitly: the generic ``__getattr__`` delegation
+        would return the inner locator's RAW list, whose clicks
+        and fills bypass recording (and capability record hooks).
+        """
+        inner = object.__getattribute__(self, "_locator").all()
+        log = object.__getattribute__(self, "_log")
+        return [RecordingLocator(row, {"by": "derived", "via": "all"},
+                                 log)
+                for row in inner]
+
     @property
     def locator_target(self) -> Dict[str, Any]:
         """How this locator was constructed (for capability records)."""

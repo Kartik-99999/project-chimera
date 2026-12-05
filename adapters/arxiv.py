@@ -164,7 +164,14 @@ def verify_arxiv_search(snapshot: Dict[str, Any] | None,
         return {"status": "unavailable", "checks": []}
     checks: List[Dict[str, Any]] = []
 
-    found = states.get("search", {})
+    found = states.get("search")
+    if found is None:
+        return {"status": "verified", "checks": [
+            {"check_id": "AX1", "satisfied": None,
+             "detail": "search stage not captured"},
+            {"check_id": "AX2", "satisfied": None,
+             "detail": "search stage not captured"},
+        ]}
     count = contracts_module.ev_int(found, "count") or 0
     url = found.get("url")
     if not isinstance(url, str) or not url.strip():

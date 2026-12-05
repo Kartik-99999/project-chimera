@@ -197,6 +197,22 @@ def test_replay_from_disk_unavailable_paths(tmp_path, registry):
     assert replay_from_disk("t", arr, [], {}).status == "unavailable"
 
 
+def test_replay_bombs_are_unavailable_not_crashes(tmp_path, registry):
+    """G06/M2: oversized and depth-bomb snapshots abstain (replay
+    never raises, never OOMs: RecursionError is not a ValueError)."""
+    register_contract("t", _judge_ok, _stages)
+    big = tmp_path / "big.snapshot.json"
+    big.write_text(json.dumps({"run_id": "r", "pad": "x" * (9 * 1024 * 1024)}))
+    over = replay_from_disk("t", big, [], {})
+    assert over.status == "unavailable"
+    assert "exceeds" in over.unavailable_reason
+    bomb = tmp_path / "deep.snapshot.json"
+    bomb.write_text('{"run_id": "r", "nest": '
+                    + '{"nest": ' * 2000 + '[]' + '}' * 2000 + '}')
+    result = replay_from_disk("t", bomb, [], {})
+    assert result.status == "unavailable"
+
+
 def test_replay_never_raises(tmp_path, registry):
     """Every replay failure mode is unavailable, never an exception."""
     register_contract("t", _judge_ok, _stages)

@@ -87,3 +87,25 @@ def test_install_reports_unroutable_objects():
 
     assert netguard.install(object(), NetworkPolicy(name="t"),
                             lambda msg: None) is False
+
+
+def test_service_worker_check_fails_closed():
+    """G06/m9: a missing API means nothing to check (None), but an
+    unreadable worker list on a real context is a violation."""
+    from benchmarks import netguard
+
+    assert netguard.service_worker_violation(object()) is None
+
+    class _Broken:
+        @property
+        def service_workers(self):
+            raise RuntimeError("CDP hiccup")
+
+    verdict = netguard.service_worker_violation(_Broken())
+    assert verdict is not None and "unreadable" in verdict
+
+    class _Busy:
+        service_workers = [object()]
+
+    assert "1 service worker" in netguard.service_worker_violation(
+        _Busy())

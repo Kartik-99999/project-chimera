@@ -175,7 +175,14 @@ def verify_pypi_lookup(snapshot: Dict[str, Any] | None,
     want = normalize(contracts_module.expect_str(
         expected, "package", contract="pypi"))
 
-    package = states.get("package", {})
+    package = states.get("package")
+    if package is None:
+        return {"status": "verified", "checks": [
+            {"check_id": "PY1", "satisfied": None,
+             "detail": "package stage not captured"},
+            {"check_id": "PY2", "satisfied": None,
+             "detail": "package stage not captured"},
+        ]}
     got = normalize(str(package.get("name") or ""))
     match = bool(got) and got == want
     checks.append({

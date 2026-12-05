@@ -153,8 +153,13 @@ def service_worker_violation(context: Any) -> Optional[str]:
     """Report unexpected service workers (routers cannot see them)."""
     try:
         workers = list(context.service_workers)
-    except Exception:  # noqa: BLE001 — API differences
+    except AttributeError:
+        # Test doubles without the API: nothing to check.
         return None
+    except Exception as exc:  # noqa: BLE001 — fail closed
+        # A real context whose worker list is unreadable is itself
+        # suspicious: report it rather than assuming no workers.
+        return f"service worker state unreadable: {exc}"
     if workers:
         return (f"{len(workers)} service worker(s) registered during "
                 "a file-only episode")

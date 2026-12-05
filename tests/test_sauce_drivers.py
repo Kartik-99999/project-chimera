@@ -298,7 +298,10 @@ class SauceStressReplayTests(unittest.TestCase):
         self.assertFalse(by_id["T3"]["satisfied"])
         self.assertTrue(by_id["T4"]["satisfied"])
         self.assertTrue(by_id["T5"]["satisfied"])
-        self.assertFalse(by_id["T6"]["satisfied"])
+        # G06: complete was never reached, so T6 abstains (None)
+        # while still quoting the site's rejection reason; T2's
+        # failure keeps the aggregate a verified failure.
+        self.assertIsNone(by_id["T6"]["satisfied"])
         self.assertIn("checkout rejected by site",
                       by_id["T6"]["detail"])
 

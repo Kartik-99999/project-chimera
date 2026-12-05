@@ -183,7 +183,14 @@ def verify_wiktionary_lookup(snapshot: Dict[str, Any] | None,
     want = contracts_module.expect_str(
         expected, "word", contract="wikt").strip().lower()
 
-    entry = states.get("entry", {})
+    entry = states.get("entry")
+    if entry is None:
+        return {"status": "verified", "checks": [
+            {"check_id": "WX1", "satisfied": None,
+             "detail": "entry stage not captured"},
+            {"check_id": "WX2", "satisfied": None,
+             "detail": "entry stage not captured"},
+        ]}
     heading = str(entry.get("heading") or "")
     missing = entry.get("missing") is True
     match = bool(heading) and not missing and heading.strip().lower() == want

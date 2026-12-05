@@ -231,9 +231,12 @@ adding snapshot cross-checks is future work, not a silent gap.
 
 - Single-witness adapter judges (stages only); no snapshot/stage
   cross-checks. Documented per contract above, not silent.
-- Value-hash equality trusts the driver-computed hashes (defeats
-  corruption and flag bugs, not a malicious driver that fabricates
-  consistent pairs).
+- Structured studio evidence trusts driver-captured content
+  (defeats corruption and flag bugs, not a malicious driver that
+  fabricates consistent pairs): value hashes, text/count/url
+  observations, and screenshot refs (whose files are not
+  existence-checked offline — G06/m8) are re-evaluated, never
+  re-observed.
 - Text evidence redacts secrets on both sides; a literal `***` in
   page text could theoretically collide (vanishing; documented in
   `read_effect_value`).

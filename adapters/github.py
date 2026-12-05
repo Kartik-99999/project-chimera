@@ -159,7 +159,14 @@ def verify_github_profile(snapshot: Dict[str, Any] | None,
     want = contracts_module.expect_str(
         expected, "username", contract="github").strip().lower()
 
-    profile = states.get("profile", {})
+    profile = states.get("profile")
+    if profile is None:
+        return {"status": "verified", "checks": [
+            {"check_id": "GH1", "satisfied": None,
+             "detail": "profile stage not captured"},
+            {"check_id": "GH2", "satisfied": None,
+             "detail": "profile stage not captured"},
+        ]}
     nickname = str(profile.get("nickname") or "").strip()
     match = bool(nickname) and nickname.lower() == want
     checks.append({

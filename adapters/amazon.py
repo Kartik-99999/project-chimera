@@ -311,35 +311,52 @@ def verify_amazon_price(snapshot: Dict[str, Any] | None,
     states = stage_states(stages)
     if not states and not isinstance(snapshot, dict):
         return {"status": "unavailable", "checks": []}
-    search = states.get("search", {})
-    product = states.get("product", {})
-    if search.get("gate") is True or product.get("gate") is True:
+    search = states.get("search")
+    product = states.get("product")
+    if (isinstance(search, dict) and search.get("gate") is True) or (
+            isinstance(product, dict) and product.get("gate") is True):
         return {"status": "verified", "checks": _gate_checks()}
     checks: List[Dict[str, Any]] = []
     pick = contracts_module.expect_int(
         expected, "pick", contract="amazon", minimum=1, default=1)
 
-    results = search.get("results")
-    if not isinstance(results, list):
-        results = []
-    count = contracts_module.ev_int(search, "count") or 0
-    picked = results[pick - 1] if 1 <= pick <= len(results) else {}
-    picked_name = str(picked.get("name") or "") if isinstance(
-        picked, dict) else ""
-    found = bool(picked_name)
-    checks.append({
-        "check_id": "AM1",
-        "satisfied": bool(found),
-        "detail": (f"search returned {count} products, "
-                   f"picked #{pick}: {picked_name[:60]}" if found else
-                   f"search returned {count} products, "
-                   f"cannot pick #{pick}"),
-    })
+    if search is None:
+        checks.append({
+            "check_id": "AM1",
+            "satisfied": None,
+            "detail": "search stage not captured",
+        })
+        picked_name = ""
+    else:
+        results = search.get("results")
+        if not isinstance(results, list):
+            results = []
+        count = contracts_module.ev_int(search, "count") or 0
+        picked = results[pick - 1] if 1 <= pick <= len(results) else {}
+        picked_name = str(picked.get("name") or "") if isinstance(
+            picked, dict) else ""
+        found = bool(picked_name)
+        checks.append({
+            "check_id": "AM1",
+            "satisfied": bool(found),
+            "detail": (f"search returned {count} products, "
+                       f"picked #{pick}: {picked_name[:60]}"
+                       if found else
+                       f"search returned {count} products, "
+                       f"cannot pick #{pick}"),
+        })
 
+    if product is None:
+        checks.append({
+            "check_id": "AM2",
+            "satisfied": None,
+            "detail": "product stage not captured",
+        })
+        return {"status": "verified", "checks": checks}
     name = str(product.get("name") or "")
     price = str(product.get("price") or "")
-    held = bool(found and name and _same_product(name, picked_name)
-               and price)
+    held = bool(picked_name and name
+                and _same_product(name, picked_name) and price)
     checks.append({
         "check_id": "AM2",
         "satisfied": bool(held),

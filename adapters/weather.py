@@ -164,7 +164,14 @@ def verify_bbc_weather(snapshot: Dict[str, Any] | None,
             f"{city!r}")
     entry = CITIES[city]
 
-    found = states.get("forecast", {})
+    found = states.get("forecast")
+    if found is None:
+        return {"status": "verified", "checks": [
+            {"check_id": "BW1", "satisfied": None,
+             "detail": "forecast stage not captured"},
+            {"check_id": "BW2", "satisfied": None,
+             "detail": "forecast stage not captured"},
+        ]}
     heading = str(found.get("heading") or "")
     url = str(found.get("url") or "")
     try:

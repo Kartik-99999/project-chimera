@@ -260,7 +260,7 @@ def _check_effect(effect: Any, where: str) -> List[Dict[str, str]]:
         if problem:
             errors.append({"step": where, "code": "bad-effect",
                            "message": f"effect selector: {problem}"})
-    if kind == "count" and not isinstance(effect.get("count"), int):
+    if kind == "count" and type(effect.get("count")) is not int:
         errors.append({"step": where, "code": "bad-effect",
                        "message": "effect count must be a whole number"})
     if kind in ("text-present", "text-absent") \
@@ -316,7 +316,7 @@ def validate_definition(definition: Mapping[str, Any]) -> List[Dict[str, str]]:
         errors.append({"step": "", "code": "too-many-steps",
                        "message": f"at most {MAX_STEPS} steps"})
     seen_keys = set()
-    terminal_at = None
+    terminal_at: List[int] = []
     text_expects: Dict[str, set] = {}
     count_expects: Dict[str, set] = {}
     for order, step in enumerate(steps, start=1):
@@ -337,7 +337,7 @@ def validate_definition(definition: Mapping[str, Any]) -> List[Dict[str, str]]:
                            "message": f"unknown step type {kind!r}"})
             continue
         if kind == "verify-state":
-            terminal_at = order
+            terminal_at.append(order)
         timeout = step.get("timeout_ms", DEFAULT_TIMEOUT_MS)
         if isinstance(timeout, bool) or not isinstance(timeout, int) \
                 or not MIN_TIMEOUT_MS <= timeout <= MAX_TIMEOUT_MS:
@@ -459,11 +459,13 @@ def validate_definition(definition: Mapping[str, Any]) -> List[Dict[str, str]]:
                     errors.append({"step": where, "code": "unknown-variable",
                                    "message": f"unknown variable "
                                               f"{{{{{ref}}}}}"})
-    if terminal_at is not None and terminal_at != len(steps):
-        errors.append({"step": f"step {terminal_at + 1}",
-                       "code": "unreachable-step",
-                       "message": "verify-state is terminal: steps after "
-                                  "it never run"})
+    for terminal_order in terminal_at:
+        if terminal_order != len(steps):
+            errors.append(
+                {"step": f"step {terminal_order + 1}",
+                 "code": "unreachable-step",
+                 "message": "verify-state is terminal: steps after "
+                            "it never run"})
     for text, expects in text_expects.items():
         if expects == {"present", "absent"}:
             errors.append({"step": "", "code": "contradiction",
@@ -529,15 +531,12 @@ def steps_path_for_trace(trace_path: Optional[str]) -> Optional[str]:
 
 
 def steps_for_trace(trace_path: Optional[str]) -> List[Dict[str, Any]]:
+    from benchmarks import contracts as contracts_module
+
     path = steps_path_for_trace(trace_path)
     if not path:
         return []
-    try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    steps = doc.get("steps")
-    return steps if isinstance(steps, list) else []
+    return contracts_module.read_json_list_file(path, "steps")
 
 
 def check_id_for(order: int, kind: str) -> str:

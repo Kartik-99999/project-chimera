@@ -179,6 +179,64 @@ def test_missing_evidence_abstains_everywhere():
         assert result.all_satisfied is None, name
 
 
+def test_missing_stage_abstains_that_check():
+    # A captured snapshot with stages for OTHER steps: the missing
+    # step's check abstains (None) instead of failing — missing
+    # evidence is not failure evidence (review finding, fixed).
+    stages, expected = POSITIVE["sauce"]
+    login_only = [e for e in stages if e["stage"] == "login"]
+    result = contracts_module.judge_contract(
+        "sauce", _snap(), login_only, expected, run_id="r")
+    assert result.status == "verified"
+    got = {c.check_id: c.satisfied for c in result.checks}
+    assert got["S1"] is True
+    assert got["S3"] is None
+    assert got["S4"] is None
+    assert got["S5"] is None
+    assert result.all_satisfied is None
+    # Same for a lookup contract: article without search.
+    result = contracts_module.judge_contract(
+        "wiki", _snap(),
+        [{"stage": "article",
+          "state": {"heading": "Badminton", "summary": "x" * 40}}],
+        {"query": "badminton", "pick": 1}, run_id="r")
+    got = {c.check_id: c.satisfied for c in result.checks}
+    assert got == {"WI1": None, "WI2": False}
+    # And the reverse: search without article.
+    result = contracts_module.judge_contract(
+        "wiki", _snap(),
+        [{"stage": "search",
+          "state": {"results": [{"title": "Badminton"}]}}],
+        {"query": "badminton", "pick": 1}, run_id="r")
+    got = {c.check_id: c.satisfied for c in result.checks}
+    assert got == {"WI1": True, "WI2": None}
+
+
+def test_truthy_served_string_does_not_verify():
+    # Preserved review fix: served="false" (truthy string) must fail.
+    result = contracts_module.judge_contract(
+        "gsearch", _snap(),
+        [{"stage": "search", "state": {
+            "count": 2, "served": "false",
+            "url": "https://github.com/search?q=chimera",
+            "titles": ["a/b"]}}],
+        {"query": "chimera"}, run_id="r")
+    assert result.status == "verified"
+    assert result.all_satisfied is False
+
+
+def test_confirmation_header_must_match_exactly():
+    # Preserved review fix: any visible text is not a confirmation.
+    stages, expected = POSITIVE["sauce"]
+    states = {e["stage"]: dict(e["state"]) for e in stages}
+    states["complete"]["confirmation_text"] = "Thanks!"
+    forged = [{"stage": k, "state": v} for k, v in states.items()]
+    result = contracts_module.judge_contract(
+        "sauce", _snap(), forged, expected, run_id="r")
+    s5 = next(c for c in result.checks if c.check_id == "S5")
+    assert s5.satisfied is False
+
+
 def test_wrong_run_snapshot_is_unavailable():
     for name, (stages, expected) in POSITIVE.items():
         result = contracts_module.judge_contract(

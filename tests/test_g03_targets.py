@@ -133,6 +133,20 @@ def test_perform_rejects_wrong_action():
     assert loc.calls == []
 
 
+def test_perform_rejects_non_string_values():
+    """G06/m1: fill/press values must be strings — refused, never
+    coerced into something the authorizer didn't see."""
+    page, loc = _pair()
+    cap = authorize(page, loc, "fill")
+    with pytest.raises(TargetError, match="must be a string"):
+        perform(cap, page, "fill", value=123)
+    assert loc.calls == []
+    cap = authorize(page, loc, "press")
+    with pytest.raises(TargetError, match="must be a string"):
+        perform(cap, page, "press", value=["Enter"])
+    assert loc.calls == []
+
+
 def test_perform_rejects_stale():
     page, loc = _pair()
     cap = authorize(page, loc, "click", ttl_s=0.01)

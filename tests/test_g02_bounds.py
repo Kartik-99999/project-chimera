@@ -100,6 +100,52 @@ def test_admission_rejects_when_full(tmp_path, monkeypatch):
         store.close()
 
 
+def test_admission_falls_back_when_count_fails(tmp_path, monkeypatch):
+    """G06/m7: a failing COUNT query estimates from live worker
+    tokens instead of skipping admission (fail closed, not open)."""
+    store = Store(tmp_path / "w.db")
+    try:
+        gate = threading.Event()
+
+        def blocked(name, **kwargs):
+            assert gate.wait(30)
+            return _ok_project(name, **kwargs)
+
+        monkeypatch.setattr("workbench.executor.create_project", blocked)
+
+        def _boom():
+            raise RuntimeError("count query hiccup")
+
+        monkeypatch.setattr(store, "count_open_executions", _boom)
+        ex = _executor(store, tmp_path / "wb", max_workers=1,
+                       max_queued=0)
+        first = _submit(ex)
+        with pytest.raises(ExecutorBusyError, match="server busy"):
+            _submit(ex)
+        gate.set()
+        assert _wait_terminal(store, first)["status"] == "succeeded"
+    finally:
+        store.close()
+
+
+def test_reap_covers_more_than_one_page(tmp_path):
+    """G06/M4: restart reaping converges over >200 orphaned rows
+    (page-1 refetch, not page++ which would skip survivors)."""
+    store = Store(tmp_path / "w.db")
+    try:
+        for i in range(250):
+            store.create_execution({
+                "workflow_id": "create-project", "driver": "chimera",
+                "scenario_id": "s", "trial_kind": "adhoc",
+                "status": "running" if i % 2 else "queued",
+                "verdict": "pending"})
+        assert store.count_open_executions() == 250
+        Executor(store, tmp_path / "wb")
+        assert store.count_open_executions() == 0
+    finally:
+        store.close()
+
+
 def test_flood_submit_bound_is_exact(tmp_path, monkeypatch):
     store = Store(tmp_path / "w.db")
     try:
@@ -290,6 +336,10 @@ def _sealed_total(record):
         path = record.get(key)
         if path:
             total += Path(path).stat().st_size
+    bundle = record.get("bundle_path")
+    if bundle:
+        total += sum(p.stat().st_size for p in Path(bundle).iterdir()
+                     if p.is_file())
     return total
 
 

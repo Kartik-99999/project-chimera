@@ -292,6 +292,15 @@ def perform(cap: TargetCapability, page: Any, action: str, *,
             f"{action}")
     _check_frame(cap)
     _check_witness(cap)
+    # Fill/press values must be strings: capabilities authorize exact
+    # actions, so a non-string value is refused, never coerced into
+    # something the authorizer didn't see. (Select values stay
+    # untyped — Playwright accepts str, list, and dict there.)
+    if action in (FILL, PRESS) and value is not None \
+            and not isinstance(value, str):
+        raise TargetError(
+            f"{action} value must be a string, got "
+            f"{type(value).__name__}")
     extra: Dict[str, Any] = {}
     if action == FILL:
         extra = {"value_length": len("" if value is None else value)}

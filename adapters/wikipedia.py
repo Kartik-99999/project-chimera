@@ -245,26 +245,42 @@ def verify_wikipedia_lookup(snapshot: Dict[str, Any] | None,
     pick = contracts_module.expect_int(
         expected, "pick", contract="wiki", minimum=1, default=1)
 
-    search = states.get("search", {})
-    results = contracts_module.ev_list(search, "results")
-    redirected = search.get("redirected") is True
-    picked = results[pick - 1] if len(results) >= pick else {}
-    if not isinstance(picked, dict):
-        picked = {}
-    useful = bool(redirected or picked)
-    checks.append({
-        "check_id": "WI1",
-        "satisfied": bool(useful),
-        "detail": ("search redirected straight to the article"
-                   if redirected else
-                   f"search returned {len(results)} results; "
-                   f"picked #{pick}: "
-                   f"{(picked.get('title') or '')[:80]}" if picked else
-                   f"search has {len(results)} results, "
-                   f"cannot pick #{pick}"),
-    })
+    search = states.get("search")
+    if search is None:
+        checks.append({
+            "check_id": "WI1",
+            "satisfied": None,
+            "detail": "search stage not captured",
+        })
+        redirected = False
+        picked: Dict[str, Any] = {}
+    else:
+        results = contracts_module.ev_list(search, "results")
+        redirected = search.get("redirected") is True
+        maybe = results[pick - 1] if len(results) >= pick else {}
+        picked = maybe if isinstance(maybe, dict) else {}
+        useful = bool(redirected or picked)
+        checks.append({
+            "check_id": "WI1",
+            "satisfied": bool(useful),
+            "detail": ("search redirected straight to the article"
+                       if redirected else
+                       f"search returned {len(results)} results; "
+                       f"picked #{pick}: "
+                       f"{(picked.get('title') or '')[:80]}"
+                       if picked else
+                       f"search has {len(results)} results, "
+                       f"cannot pick #{pick}"),
+        })
 
-    article = states.get("article", {})
+    article = states.get("article")
+    if article is None:
+        checks.append({
+            "check_id": "WI2",
+            "satisfied": None,
+            "detail": "article stage not captured",
+        })
+        return {"status": "verified", "checks": checks}
     heading = str(article.get("heading") or "")
     summary = str(article.get("summary") or "")
     if redirected:
