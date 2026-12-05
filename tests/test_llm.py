@@ -299,3 +299,27 @@ def test_module_reads_no_key_at_import() -> None:
     importlib.reload(llm)
     assert llm.api_key_available(env={}, dotenv_path=Path("/nonexistent")) \
         is False
+
+
+def test_transport_refuses_non_https_except_loopback() -> None:
+    import pytest
+
+    for good in ("https://api.meta.ai/v1/chat",
+                 "https://localhost:8080/v1",
+                 "http://localhost:8080/v1",
+                 "http://127.0.0.1:11434/api",
+                 "http://[::1]:8080/v1"):
+        llm._check_transport_url(good)
+    # NOTE: llm.TransportError, not the imported name — an earlier test
+    # reloads the module, rebinding its exception classes.
+    for bad in ("http://api.meta.ai/v1",
+                "file:///etc/passwd",
+                "ftp://host/x",
+                "http://169.254.169.254/",
+                "http://example.com./x",
+                "notaurl",
+                ""):
+        with pytest.raises(llm.TransportError):
+            llm._check_transport_url(bad)
+    with pytest.raises(llm.TransportError):
+        llm.urllib_transport("file:///etc/passwd", {}, b"{}", 5.0)

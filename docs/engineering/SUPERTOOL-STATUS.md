@@ -1,0 +1,74 @@
+# Supertool goal ledger (G00–G30)
+
+Branch: `eng/chimera-supertool`. Base: `origin/main` @ `f223ee6`
+(merge of PR #1) + merged review branch @ `06f2391` = `e69c158`.
+Status values: NOT_STARTED / IN_PROGRESS / VERIFIED / PARTIAL /
+BLOCKED. VERIFIED = acceptance checks actually run on the delivered
+revision. No invented percentages.
+
+## Phase 0 — Baseline
+
+| Goal | Status | Notes / evidence |
+|------|--------|------------------|
+| G00 reconciliation + ledger | VERIFIED | Refs verified vs mission anchors; clean merge e69c158; baseline 955 pytest + 93 node green locally (3.9.6/3.12, Chromium 148); frozen manifest 2369 files verified unchanged; this ledger. |
+
+## Phase 1 — Security + verification foundation
+
+| Goal | Status | Notes |
+|------|--------|-------|
+| G01 browser network auth | NOT_STARTED | Popup-close + departure detection exist; no request routing. Known issue 1. |
+| G02 resource bounds/recovery | NOT_STARTED | Timeouts exist; no bounded admission, no process isolation. Known issue 2. |
+| G03 stable DOM identity | NOT_STARTED | (tag,name) auth exists; needs handle-bound capabilities. Known issue 3. |
+| G04 correct contracts | PARTIAL | Registry + tri-state + strict validation + review fixes exist. Missing: coverage matrix, Studio independent predicates, irrelevant-evidence abstention, per-contract adversarial suites. |
+| G05 disk-based replay | PARTIAL | `replay_from_disk` exists but reuses in-memory stages (review critique stands). Genuine bundles NOT done. |
+| G06 foundation gate | NOT_STARTED | Depends on G01–G05. |
+
+## Phase 2 — Trusted core
+
+| Goal | Status | Notes |
+|------|--------|-------|
+| G07 contract SDK | PARTIAL | Python contract API exists; no CLI, predicate vocabulary, or fs/git/db adapters. |
+| G08 auth gateway | PARTIAL | Submit guards + profile confirm exist; no typed capabilities, policy engine, or approvals flow. |
+| G09 receipts | NOT_STARTED | Seals exist but are not portable/signed receipts. |
+| G10 evidence graph | PARTIAL | Trace recorder + run view exist; no causal graph, redaction-at-collection unverified. |
+| G11 SDK/CLI/API | PARTIAL | `pip install chimera` works; no CLI entry points or OpenAPI. |
+| G12 coding-agent verification | NOT_STARTED | No Git/CI claim adapter. |
+| G13 vertical slice | NOT_STARTED | Depends on G07–G12. |
+
+## Phase 3 — Orchestration + automation
+
+| Goal | Status | Notes |
+|------|--------|-------|
+| G14 provider abstraction | PARTIAL | Env-based endpoint/model override exists; no extra provider adapters. |
+| G15 scoped tools | PARTIAL | Browser adapters exist; no fs/shell/db/API adapters. |
+| G16 MCP | NOT_STARTED | Nothing exists. |
+| G17 Studio DAG | PARTIAL | Validated linear Studio exists; no DAG/conditionals/versioning/dry-run. |
+| G18 observability | PARTIAL | Run states + cancel exist; no dashboards, telemetry, or stop-vs-terminated distinction. |
+| G19 sandbox | NOT_STARTED | Browser contexts only (documented non-sandbox). |
+| G20 recovery | NOT_STARTED | Retry policies only; no recovery framework. |
+
+## Phase 4 — Research expansion
+
+| Goal | Status | Notes |
+|------|--------|-------|
+| G21 fresh reruns | NOT_STARTED | Review sandbox blocked; this sandbox runs Chromium — actionable. |
+| G22 Arena pilot | NOT_STARTED | No BrowserGym/WebArena; contracts legs are not Arena-shaped. |
+| G23 live models | BLOCKED | No API credentials or budget. |
+| G24 claim ledger | NOT_STARTED | Recompute tests exist; no ledger/explorer. |
+| G25 human audit | BLOCKED | Verified 0/184, blinded; no reviewers. |
+
+## Phase 5 — Product + delivery
+
+| Goal | Status | Notes |
+|------|--------|-------|
+| G26 Command Center UX | PARTIAL | Workbench exists; gate e2e tests missing. |
+| G27 persistence/privacy | PARTIAL | Local-first + migrations exist; no backup drill or retention policy. |
+| G28 supply chain | PARTIAL | CI strong; actions unpinned, no SBOM. |
+| G29 perf/reliability | NOT_STARTED | No profiling; some stress tests exist. |
+| G30 release review | NOT_STARTED | Needs G-gates + independent review. |
+
+## Standing blockers (need owner action)
+
+- Live-model credentials + explicit spend ceiling (G23).
+- Authorized human reviewers for the 184 audit (G25).
+- Merge/release/deploy authorization (standing rule).
