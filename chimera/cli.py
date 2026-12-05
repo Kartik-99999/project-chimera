@@ -234,6 +234,34 @@ def cmd_inspect(args: Any) -> int:
     return EXIT_OK
 
 
+def cmd_recover(args: Any) -> int:
+    import json as json_module
+
+    from chimera.sdk import ChimeraError, Client
+
+    try:
+        approvals = json_module.loads(args.approvals_json)
+    except ValueError:
+        print("chimera: error: --approvals-json is not valid JSON",
+              file=sys.stderr)
+        return EXIT_USAGE
+    if not isinstance(approvals, dict):
+        print("chimera: error: --approvals-json must be an object",
+              file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        client = Client(args.server, timeout=args.timeout)
+        result = client.recover(
+            args.execution, args.strategy, args.reason,
+            approvals=approvals, approval=args.approval)
+    except ChimeraError as exc:
+        print(f"chimera: error: {exc.message}", file=sys.stderr)
+        return EXIT_ERROR
+    print(_json(result))
+    return EXIT_OK if result.get("status") in ("done",) \
+        or result.get("duplicate") else EXIT_FALSE
+
+
 def cmd_benchmark(args: Any) -> int:
     from benchmarks import contracts as contracts_module
 
@@ -424,6 +452,18 @@ def build_parser() -> argparse.ArgumentParser:
     group.add_argument("--validate", default=None,
                        help="dev, eval, or a manifest path")
 
+    p = sub.add_parser("recover",
+                       help="run one recovery plan on a finished run")
+    p.add_argument("execution")
+    p.add_argument("--strategy", required=True,
+                   choices=["retry", "compensate", "rollback",
+                            "manual"])
+    p.add_argument("--reason", required=True)
+    p.add_argument("--approvals-json", default="{}")
+    p.add_argument("--approval", default=None)
+    p.add_argument("--server", default="http://127.0.0.1:8130")
+    p.add_argument("--timeout", type=float, default=300.0)
+
     p = sub.add_parser("openapi", help="print the API specification")
     p.add_argument("--write", default=None,
                    help="write docs/openapi.json instead of printing")
@@ -457,6 +497,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             return cmd_policy(args)
         if args.command == "inspect":
             return cmd_inspect(args)
+        if args.command == "recover":
+            return cmd_recover(args)
         if args.command == "benchmark":
             return cmd_benchmark(args)
         if args.command == "openapi":

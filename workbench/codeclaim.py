@@ -181,7 +181,7 @@ def _execute(store: Any, repo: str, clean: Dict[str, Any],
         # DB hiccup) marks the row error — never judged, never
         # stuck running, never a dropped connection.
         completed = utcnow()
-        store.update_execution(exec_id, {
+        store.complete_execution_if_open(exec_id, {
             "status": "error", "verdict": "insufficient-evidence",
             "completed_at": completed,
             "duration_ms": int((time.monotonic() - run_started) * 1000),
@@ -209,7 +209,7 @@ def _execute(store: Any, repo: str, clean: Dict[str, Any],
     receipt_path = _write_receipt(
         store, exec_id, result, status, verdict, started,
         completed, policy_log, artifacts_root)
-    store.update_execution(exec_id, {
+    store.complete_execution_if_open(exec_id, {
         "status": status, "verdict": verdict,
         "completed_at": completed,
         "duration_ms": int((time.monotonic() - run_started) * 1000),

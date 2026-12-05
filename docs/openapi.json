@@ -411,6 +411,96 @@
         },
         "type": "object"
       },
+      "RecoveryBinding": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object"
+          },
+          "scope": {
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "RecoveryList": {
+        "properties": {
+          "attempts": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "classification": {
+            "type": "object"
+          },
+          "retries_used": {
+            "type": "integer"
+          },
+          "retry_budget": {
+            "type": "integer"
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "RecoveryPlan": {
+        "properties": {
+          "approvals": {
+            "type": "object"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "strategy": {
+            "enum": [
+              "retry",
+              "compensate",
+              "rollback",
+              "manual"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "RecoveryResult": {
+        "properties": {
+          "attempt_id": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "duplicate": {
+            "type": "boolean"
+          },
+          "exec_id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "new_exec_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ResumeResult": {
         "properties": {
           "resumed": {
@@ -2386,6 +2476,186 @@
           }
         },
         "summary": "Hold a studio run at a step boundary (bounded)"
+      }
+    },
+    "/executions/{id}/recover": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "approval": {
+                    "type": "string"
+                  },
+                  "plan": {
+                    "$ref": "#/components/schemas/RecoveryPlan"
+                  }
+                },
+                "required": [
+                  "plan"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryResult"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid plan / refused"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error envelope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unknown execution"
+          }
+        },
+        "summary": "Run one authorized recovery plan (retry|compensate|rollback|manual)"
+      }
+    },
+    "/executions/{id}/recoveries": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unknown execution"
+          }
+        },
+        "summary": "Failure classification, retry budget, and recovery attempts"
+      }
+    },
+    "/executions/{id}/recovery-binding": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "plan": {
+                    "$ref": "#/components/schemas/RecoveryPlan"
+                  }
+                },
+                "required": [
+                  "plan"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryBinding"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid plan"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unknown execution"
+          }
+        },
+        "summary": "Exact Guard binding a recovery plan must be approved under"
       }
     },
     "/executions/{id}/resume": {

@@ -499,6 +499,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                           "screenshot": record.get("screenshot_path")})
             return self._send(200, {"execution": record})
         if len(parts) == 3 and parts[0] == "executions" \
+                and parts[2] == "recoveries":
+            from recovery import classes as classes_module
+
+            record = store.get_execution(parts[1])
+            if record is None:
+                return self._send(404, {"error": "unknown execution"})
+            return self._send(200, {
+                "classification": classes_module.classify(record),
+                "retryable": classes_module.retryable(
+                    classes_module.classify(record)),
+                "retries_used": store.count_recovery_retries(parts[1]),
+                "retry_budget": 3,
+                "attempts": store.list_recovery_attempts(parts[1])})
+        if len(parts) == 3 and parts[0] == "executions" \
                 and parts[2] == "artifact":
             kind = query.get("kind", [""])[0]
             if kind == "stepshot":
@@ -726,6 +740,47 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._send(200, {
                 parts[2] + "d": done,
                 "status": current.get("status") if current else None})
+        if len(parts) == 3 and parts[0] == "executions" and parts[1] \
+                and parts[2] == "recover":
+            from recovery import plans as plans_module
+
+            if self.state.store.get_execution(parts[1]) is None:
+                return self._send(404, {"error": "unknown execution"})
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            if not isinstance(body, dict):
+                return self._send(400, {"error":
+                                        "body must be an object"})
+            try:
+                result = plans_module.recover(
+                    self.state.store, self.state.executor,
+                    self.state.executor.authz, parts[1],
+                    body.get("plan"),
+                    approval=body.get("approval"))
+            except plans_module.RecoveryError as exc:
+                return self._send(400, {"error": str(exc)})
+            return self._send(200, result)
+        if len(parts) == 3 and parts[0] == "executions" and parts[1] \
+                and parts[2] == "recovery-binding":
+            from recovery import plans as plans_module
+
+            if self.state.store.get_execution(parts[1]) is None:
+                return self._send(404, {"error": "unknown execution"})
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            if not isinstance(body, dict):
+                return self._send(400, {"error":
+                                        "body must be an object"})
+            try:
+                payload = plans_module.binding(
+                    parts[1], body.get("plan"))
+            except plans_module.RecoveryError as exc:
+                return self._send(400, {"error": str(exc)})
+            return self._send(200, payload)
         if parts == ["approvals"]:
             try:
                 body = self._read_json()

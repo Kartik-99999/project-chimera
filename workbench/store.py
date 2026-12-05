@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS executions (
     verifier_error TEXT,            -- judge failure (verdict abstains)
     bundle_path TEXT,               -- offline evidence bundle (nullable)
     receipt_path TEXT,              -- portable receipt (nullable)
+    submit_params_json TEXT,        -- validated submit input (nullable)
     progress_json TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_exec_source ON executions(source);
@@ -158,6 +159,26 @@ CREATE TABLE IF NOT EXISTS studio_versions (
     definition_json TEXT NOT NULL,   -- validated step/variable definition
     created_at TEXT NOT NULL,
     PRIMARY KEY (workflow_id, version)
+);
+CREATE TABLE IF NOT EXISTS recovery_keys (
+    key TEXT PRIMARY KEY,            -- idempotency key (unique)
+    exec_id TEXT NOT NULL,           -- run that owns the effect
+    effect TEXT NOT NULL,            -- stable effect fingerprint
+    status TEXT NOT NULL,            -- reserved|applied|skipped
+    result_json TEXT,                -- outcome of the first applier
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS recovery_attempts (
+    id TEXT PRIMARY KEY,
+    exec_id TEXT NOT NULL,           -- the failed run (never edited)
+    strategy TEXT NOT NULL,          -- retry|compensate|manual
+    new_exec_id TEXT,                -- recovery run, if any
+    status TEXT NOT NULL,            -- proposed|running|done|refused|error
+    detail TEXT NOT NULL DEFAULT '',
+    checkpoint_json TEXT,            -- frozen completed-prefix audit
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS alerts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -308,6 +329,14 @@ class Store:
                     "ALTER TABLE executions ADD COLUMN "
                     "receipt_path TEXT")
                 columns.append("receipt_path")
+            # Idempotent migration: original submit params (G20).
+            # Retries replay the exact validated input; rows that
+            # predate it cannot retry (NULL, never guessed).
+            if "submit_params_json" not in columns:
+                self._conn.execute(
+                    "ALTER TABLE executions ADD COLUMN "
+                    "submit_params_json TEXT")
+                columns.append("submit_params_json")
             self._conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_exec_campaign "
                 "ON executions(campaign_id)")
@@ -356,6 +385,7 @@ class Store:
             "snapshot_path": record.get("snapshot_path"),
             "screenshot_path": record.get("screenshot_path"),
             "actions_path": record.get("actions_path"),
+            "submit_params_json": record.get("submit_params_json"),
             "progress_json": record.get("progress_json"),
         }
         cols = ", ".join(row)
@@ -532,6 +562,7 @@ class Store:
         self._conn.commit()
         return int(cur.lastrowid)
 
+    @_locked
     def list_events(self, exec_id: str, *,
                     kinds: Optional[List[str]] = None,
                     sources: Optional[List[str]] = None,
@@ -655,6 +686,112 @@ class Store:
         if source.get("definition") is not None:
             self.save_studio_version(new_id, source["definition"])
         return new_id
+
+    # -- recovery ------------------------------------------------------
+
+    @_locked
+    def reserve_recovery_key(self, key: str, exec_id: str,
+                             effect: str) -> Dict[str, Any]:
+        """Reserve an idempotency key, or return the existing row.
+
+        First caller wins (UNIQUE key): repeats get
+        ``duplicate: True`` with the first applier's result and
+        must NOT re-execute. Returns the row plus ``duplicate``.
+        """
+        row = self._conn.execute(
+            "SELECT * FROM recovery_keys WHERE key=?",
+            (key,)).fetchone()
+        if row is not None:
+            found = dict(row)
+            found["duplicate"] = True
+            return found
+        now = utcnow()
+        try:
+            self._conn.execute(
+                "INSERT INTO recovery_keys (key, exec_id, effect, "
+                "status, created_at, updated_at) VALUES (?, ?, ?, "
+                "'reserved', ?, ?)",
+                (key, exec_id, effect, now, now))
+            self._conn.commit()
+        except Exception:
+            row = self._conn.execute(
+                "SELECT * FROM recovery_keys WHERE key=?",
+                (key,)).fetchone()
+            if row is None:
+                raise
+            found = dict(row)
+            found["duplicate"] = True
+            return found
+        return {"key": key, "exec_id": exec_id, "effect": effect,
+                "status": "reserved", "result_json": None,
+                "created_at": now, "updated_at": now,
+                "duplicate": False}
+
+    @_locked
+    def complete_recovery_key(self, key: str, status: str,
+                              result: Any = None) -> None:
+        if status not in ("applied", "skipped"):
+            raise ValueError(f"bad key status {status!r}")
+        self._conn.execute(
+            "UPDATE recovery_keys SET status=?, result_json=?, "
+            "updated_at=? WHERE key=?",
+            (status,
+             json.dumps(result) if result is not None else None,
+             utcnow(), key))
+        self._conn.commit()
+
+    @_locked
+    def create_recovery_attempt(
+            self, record: Mapping[str, Any]) -> str:
+        attempt_id = str(record.get("id") or uuid.uuid4())
+        row = {
+            "id": attempt_id,
+            "exec_id": record["exec_id"],
+            "strategy": record["strategy"],
+            "new_exec_id": record.get("new_exec_id"),
+            "status": record.get("status", "proposed"),
+            "detail": record.get("detail", ""),
+            "checkpoint_json": record.get("checkpoint_json"),
+            "created_at": record.get("created_at") or utcnow(),
+            "updated_at": record.get("updated_at") or utcnow(),
+        }
+        cols = ", ".join(row)
+        self._conn.execute(
+            f"INSERT INTO recovery_attempts ({cols}) "
+            f"VALUES ({', '.join('?' for _ in row)})",
+            list(row.values()))
+        self._conn.commit()
+        return attempt_id
+
+    @_locked
+    def update_recovery_attempt(self, attempt_id: str,
+                                fields: Mapping[str, Any]) -> None:
+        allowed = {"status", "new_exec_id", "detail",
+                   "checkpoint_json"}
+        updates = {k: v for k, v in fields.items() if k in allowed}
+        if not updates:
+            return
+        updates["updated_at"] = utcnow()
+        self._conn.execute(
+            f"UPDATE recovery_attempts SET "
+            f"{', '.join(f'{k}=?' for k in updates)} WHERE id=?",
+            [*updates.values(), attempt_id])
+        self._conn.commit()
+
+    @_locked
+    def list_recovery_attempts(
+            self, exec_id: str) -> List[Dict[str, Any]]:
+        return [dict(r) for r in self._conn.execute(
+            "SELECT * FROM recovery_attempts WHERE exec_id=? "
+            "ORDER BY created_at", (exec_id,)).fetchall()]
+
+    @_locked
+    def count_recovery_retries(self, exec_id: str) -> int:
+        row = self._conn.execute(
+            "SELECT COUNT(*) FROM recovery_attempts WHERE "
+            "exec_id=? AND strategy='retry' AND status IN "
+            "('running', 'done')", (exec_id,)).fetchone()
+        return int(row[0])
 
     # -- alerts ----------------------------------------------------------
 

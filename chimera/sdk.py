@@ -272,6 +272,24 @@ class Client:
             "POST", f"/executions/{exec_id}/resume", {}
         ).get("resumed", False))
 
+    def recover(self, exec_id: str, strategy: str, reason: str, *,
+                approvals: Optional[Dict[str, str]] = None,
+                approval: Optional[str] = None) -> Dict[str, Any]:
+        return self._call(
+            "POST", f"/executions/{exec_id}/recover",
+            {"plan": {"strategy": strategy, "reason": reason,
+                      "approvals": approvals or {}},
+             "approval": approval})
+
+    def recoveries(self, exec_id: str) -> Dict[str, Any]:
+        return self._call("GET", f"/executions/{exec_id}/recoveries")
+
+    def recovery_binding(self, exec_id: str, strategy: str,
+                         reason: str) -> Dict[str, Any]:
+        return self._call(
+            "POST", f"/executions/{exec_id}/recovery-binding",
+            {"plan": {"strategy": strategy, "reason": reason}})
+
     def workers(self) -> Dict[str, Any]:
         return self._call("GET", "/workers")
 

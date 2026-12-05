@@ -107,6 +107,21 @@ Prints status/verdict, per-check outcomes, the failure location,
 the event count, and the offline-replay status. The JSON form
 carries the full event list and graph counts for scripting.
 
+## Recover a finished run
+
+```sh
+chimera recover <execution-id> --strategy retry --reason "timeout blip" --approval <token>
+```
+
+Runs one authorized recovery plan on a terminal run: `retry`
+replays the stored submit params as a new run (transient faults
+only, budget 3/run), `compensate` runs the reviewed reversal for
+reversible workflows, `rollback` restores a disposable
+environment to its checkpoint, `manual` records intent and alerts
+without executing anything. Get the token via the run page's Recovery
+panel (Request + approve) or the approvals API. The original run
+keeps its verdict either way. Exit 1 when the plan is refused.
+
 ## Coding-agent claims
 
 ```sh

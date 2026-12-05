@@ -88,6 +88,13 @@ export async function viewRun(el, id, badges) {
   let chronKind = 'all';
   let compareBase = '';
   let compareOut = '';
+  // Recovery closure state: the bound token, the plan it was bound
+  // to, and the last result. Any plan edit invalidates the token.
+  let recToken = null;
+  let recBoundPlan = '';
+  let recOut = '';
+  let recStrategy = 'retry';
+  let recReason = '';
 
   async function load() {
     let record;
@@ -295,6 +302,7 @@ export async function viewRun(el, id, badges) {
       + `<nav class="wb-chips" aria-label="Jump to run sections">`
       + `<a href="#run-journey">Journey</a><a href="#run-result">Result</a>`
       + (r.failure ? `<a href="#run-failure">Failure</a>` : '')
+      + (!live ? `<a href="#run-recovery">Recovery</a>` : '')
       + `<a href="#run-checks">Checks</a>`
       + `<a href="#run-timeline">Timeline</a><a href="#run-final">Final</a><a href="#run-evidence">Evidence</a>`
       + `<a href="#run-chronicle">Chronicle</a><a href="#run-graph">Graph</a><a href="#run-compare">Compare</a></nav>`
@@ -411,7 +419,8 @@ export async function viewRun(el, id, badges) {
       + `<div id="run-chronicle-slot"><div class="panel"><p class="dim" style="margin:0">Loading chronicle…</p></div></div>`
       + `<div id="run-graph-slot"></div>`
       + `<div id="run-replay-slot"></div>`
-      + `<div id="run-compare-slot"></div>`;
+      + `<div id="run-compare-slot"></div>`
+      + (!live ? `<div id="run-recovery-slot"></div>` : '');
 
     // Jump chips must not drive the hash router: scroll in place.
     el.querySelectorAll('.wb-chips a').forEach((a) => {
@@ -422,6 +431,7 @@ export async function viewRun(el, id, badges) {
       });
     });
     paintCompare(r);
+    paintRecovery(r, live);
     loadChronicle(r);
     if (conv) { conv.destroy(); conv = null; }
     const convEl = el.querySelector('#run-conv');
@@ -494,6 +504,124 @@ export async function viewRun(el, id, badges) {
         out.innerHTML = `<p class="dim">Compare failed: ${esc(err.message || err)}.</p>`;
       }
       compareOut = out.innerHTML;
+    });
+  }
+
+  // Recovery: classification, attempts, and one authorized plan.
+  // Terminal runs only — a live run has nothing to recover yet.
+  // The approval token binds the exact plan; editing the plan
+  // drops the token so a stale approval can never run.
+  async function paintRecovery(r, live) {
+    const slot = el.querySelector('#run-recovery-slot');
+    if (!slot || live) return;
+    slot.innerHTML = `<div class="panel"><p class="dim" style="margin:0">Loading recovery…</p></div>`;
+    let rec;
+    try {
+      rec = await api.recoveries(r.id);
+    } catch (err) {
+      if (!slot.isConnected) return;
+      slot.innerHTML = `<div class="panel wb-anchor" id="run-recovery"><h2>Recovery</h2>`
+        + `<p class="dim">Recovery state unavailable: ${esc(err.message || err)}.</p></div>`;
+      return;
+    }
+    if (!slot.isConnected) return;
+    const cls = (rec && rec.classification) || {};
+    const attempts = (rec && rec.attempts) || [];
+    const rows = attempts.length
+      ? `<div class="table-wrap"><table class="data"><thead><tr><th>Strategy</th><th>Status</th><th>Detail</th><th>New run</th></tr></thead><tbody>`
+        + attempts.map((a) => `<tr><td><code>${esc(a.strategy || '?')}</code></td>`
+          + `<td>${esc(a.status || '?')}</td>`
+          + `<td>${esc(a.detail || '')}</td>`
+          + `<td>${a.new_exec_id ? `<a href="#/run/${encodeURIComponent(a.new_exec_id)}">${esc(a.new_exec_id.slice(0, 8))}</a>` : '<span class="dim">—</span>'}</td></tr>`).join('')
+        + `</tbody></table></div>`
+      : `<p class="dim">No recovery attempts recorded for this run.</p>`;
+    const planKey = `${recStrategy}¦${recReason}`;
+    const bound = recToken && recBoundPlan === planKey;
+    slot.innerHTML = `<div class="panel wb-anchor" id="run-recovery"><h2>Recovery</h2>`
+      + `<p style="margin-top:0"><strong>Failure class:</strong> <code>${esc(cls.class || 'unknown')}</code>`
+      + ` — ${esc(cls.reason || 'no classification recorded')}`
+      + ` · <strong>Retryable:</strong> ${rec.retryable ? 'yes' : 'no'}`
+      + ` · <strong>Retries:</strong> ${esc(String(rec.retries_used ?? 0))}/${esc(String(rec.retry_budget ?? 3))}</p>`
+      + rows
+      + `<h3>Propose a recovery plan</h3>`
+      + `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">`
+      + `<select id="rec-strategy" aria-label="Recovery strategy">`
+      + ['retry', 'compensate', 'rollback', 'manual'].map((s) => `<option value="${s}"${s === recStrategy ? ' selected' : ''}>${s}</option>`).join('')
+      + `</select>`
+      + `<input type="text" id="rec-reason" size="48" spellcheck="false" placeholder="reason (operator intent, required)" value="${esc(recReason)}">`
+      + `</div>`
+      + `<div class="btn-row" style="margin-top:8px"><button class="btn" id="rec-bind">Request + approve</button>`
+      + `<span data-rec-state>${bound ? '<span class="pill ok">token bound</span>' : '<span class="dim">not approved yet</span>'}</span>`
+      + `<button class="btn primary" id="rec-run"${bound ? '' : ' disabled'}>Run recovery</button></div>`
+      + `<p class="caption">Retry replays the stored submit params as a new run (transient faults, budget 3/run). `
+      + `Compensate runs the reviewed reversal for reversible workflows. Rollback restores a disposable environment to its checkpoint. `
+      + `Manual records intent and alerts — it executes nothing. `
+      + `Bind an approval first: each run needs a fresh token, and the original run keeps its verdict either way.</p>`
+      + `<div id="rec-out">${recOut}</div></div>`;
+    const strat = slot.querySelector('#rec-strategy');
+    const reason = slot.querySelector('#rec-reason');
+    const state = slot.querySelector('[data-rec-state]');
+    const out = slot.querySelector('#rec-out');
+    const runBtn = () => slot.querySelector('#rec-run');
+    const dropToken = () => {
+      recStrategy = strat.value;
+      recReason = reason.value;
+      if (recToken && recBoundPlan !== `${recStrategy}¦${recReason}`) {
+        recToken = null;
+        recBoundPlan = '';
+        state.innerHTML = '<span class="dim">plan edited — token dropped</span>';
+        const rb = runBtn();
+        if (rb) rb.disabled = true;
+      }
+    };
+    strat.addEventListener('change', dropToken);
+    reason.addEventListener('input', dropToken);
+    slot.querySelector('#rec-bind').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      recStrategy = strat.value;
+      recReason = reason.value.trim();
+      try {
+        const plan = { strategy: recStrategy, reason: recReason };
+        const binding = await api.recoveryBinding(r.id, plan);
+        const req = await api.approvalRequest({
+          action: binding.action, scope: binding.scope, params: binding.params,
+        });
+        const { token } = await api.approvalApprove(req.id);
+        recToken = token;
+        recBoundPlan = `${recStrategy}¦${recReason}`;
+        state.innerHTML = '<span class="pill ok">token bound</span>';
+        const rb = runBtn();
+        if (rb) rb.disabled = false;
+      } catch (err) {
+        state.innerHTML = `<span class="pill bad">${esc(err.message || err)}</span>`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    slot.querySelector('#rec-run').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      recStrategy = strat.value;
+      recReason = reason.value.trim();
+      out.innerHTML = `<p class="dim">Running recovery…</p>`;
+      try {
+        const result = await api.recover(r.id, {
+          plan: { strategy: recStrategy, reason: recReason, approvals: {} },
+          approval: recToken,
+        });
+        recToken = null;
+        recBoundPlan = '';
+        const link = result.new_exec_id
+          ? ` <a href="#/run/${encodeURIComponent(result.new_exec_id)}">open ${esc(String(result.new_exec_id).slice(0, 8))}</a>` : '';
+        out.innerHTML = `<p>${result.duplicate ? '<strong>Duplicate:</strong> this exact plan already ran — returning the first attempt.' : ''} `
+          + `<strong>${esc(result.status || 'done')}</strong> — ${esc(result.detail || '')}${link}</p>`;
+      } catch (err) {
+        out.innerHTML = `<p class="dim">Recovery failed: ${esc(err.message || err)}.</p>`;
+      }
+      recOut = out.innerHTML;
+      btn.disabled = false;
+      paintRecovery(r, live);
     });
   }
 

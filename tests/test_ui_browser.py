@@ -210,3 +210,99 @@ def test_cancel_flow_shows_real_state_until_settled(served):
             assert record["status"] == "cancelled"
         finally:
             browser.close()
+
+
+@needs_browser_ui
+def test_recovery_panel_binds_and_runs_manual_plan(served):
+    import json as _json
+
+    from playwright.sync_api import sync_playwright
+
+    base, state = served
+    exec_id = state.store.create_execution({
+        "workflow_id": "create-project", "driver": "chimera",
+        "scenario_id": "S-NORM", "status": "failed",
+        "verdict": "unresolved", "error": "boom",
+        "error_type": "TimeoutError",
+        "submit_params_json": _json.dumps(
+            {"project_name": "Acme", "scenario": "normal"})})
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.goto(f"{base}/workbench/#/run/{exec_id}",
+                      wait_until="networkidle")
+            page.wait_for_selector("#run-recovery", timeout=30000)
+            panel = page.inner_text("#run-recovery")
+            assert "transient" in panel
+            assert "Retries:" in panel
+            # No token yet: running is impossible, not merely
+            # refused after the fact.
+            assert page.is_disabled("#rec-run")
+            page.select_option("#rec-strategy", "manual")
+            page.fill("#rec-reason", "ui operator will inspect")
+            page.click("#rec-bind")
+            page.wait_for_selector(
+                "[data-rec-state] .pill.ok", timeout=15000)
+            page.click("#rec-run")
+            page.wait_for_selector("#rec-out:has-text('done')",
+                                   timeout=30000)
+            assert "ui operator will inspect" in \
+                page.inner_text("#run-recovery")
+            attempts = state.store.list_recovery_attempts(exec_id)
+            assert len(attempts) == 1
+            assert attempts[0]["strategy"] == "manual"
+            assert attempts[0]["status"] == "done"
+            assert attempts[0]["new_exec_id"] is None
+            # Manual recovery records intent and runs nothing: the
+            # failed run keeps its verdict, and no new run exists.
+            assert state.store.get_execution(exec_id)[
+                "verdict"] == "unresolved"
+        finally:
+            browser.close()
+
+
+@needs_browser_ui
+def test_recovery_compensate_runs_reviewed_reversal(served):
+    import json as _json
+
+    from playwright.sync_api import sync_playwright
+
+    base, state = served
+    exec_id = state.store.create_execution({
+        "workflow_id": "create-project", "driver": "chimera",
+        "scenario_id": "S-NORM", "status": "failed",
+        "verdict": "unresolved", "error": "boom",
+        "error_type": "TimeoutError",
+        "submit_params_json": _json.dumps(
+            {"project_name": "Acme", "scenario": "normal"})})
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.goto(f"{base}/workbench/#/run/{exec_id}",
+                      wait_until="networkidle")
+            page.wait_for_selector("#run-recovery", timeout=30000)
+            page.select_option("#rec-strategy", "compensate")
+            page.fill("#rec-reason", "ui undo the created project")
+            page.click("#rec-bind")
+            page.wait_for_selector(
+                "[data-rec-state] .pill.ok", timeout=15000)
+            page.click("#rec-run")
+            # Compensation drives a real browser: reset the demo and
+            # verify the list is empty as its own judged run.
+            page.wait_for_selector("#rec-out:has-text('done')",
+                                   timeout=180000)
+            assert "compensated via run" in \
+                page.inner_text("#run-recovery")
+            attempts = state.store.list_recovery_attempts(exec_id)
+            assert len(attempts) == 1
+            assert attempts[0]["strategy"] == "compensate"
+            new_id = attempts[0]["new_exec_id"]
+            assert new_id is not None
+            record = state.store.get_execution(new_id)
+            assert record["verdict"] == "verified-success"
+            assert state.store.get_execution(exec_id)[
+                "verdict"] == "unresolved"
+        finally:
+            browser.close()

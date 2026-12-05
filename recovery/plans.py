@@ -1,0 +1,344 @@
+"""Recovery plans: validated, authorized, budgeted, recorded.
+
+Entry point :func:`recover`: takes a terminal run, an UNTRUSTED
+plan dict, and an optional approval token, and either refuses
+with a recorded attempt or executes exactly one strategy:
+
+- ``retry``: transient failures only, inside a 3-per-run budget,
+  replaying the stored submit params as a NEW run (the original
+  keeps its verdict forever). Double recovery reserves the same
+  idempotency key and returns the first attempt instead of
+  launching a duplicate.
+- ``compensate``: supported reversible workflows only
+  (``create-project`` demo reset today); each effect carries its
+  own key so re-running skips applied effects, and the final
+  state is verified independently.
+- ``rollback``: restores a fixture-owned disposable environment
+  to its known checkpoint (demo ``empty`` today); refused for
+  anything shared, persistent, or irreversible.
+- ``manual``: records the operator's stated intent, files an
+  alert, executes nothing.
+
+New policy action ``recovery.execute`` (default require-approval):
+no recovery runs without an explicit operator decision.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any, Dict, Mapping, Optional
+
+from guard import authz as authz_module
+from recovery import classes as classes_module
+
+MAX_RETRIES = 3
+ACTION = "recovery.execute"
+
+
+class RecoveryError(ValueError):
+    pass
+
+
+class RecoveryRefused(RecoveryError):
+    """The plan is understood but forbidden (recorded, not run)."""
+
+
+def validate_plan(raw: Any) -> Dict[str, Any]:
+    """Strict plan validation (plans are untrusted input)."""
+    if not isinstance(raw, Mapping):
+        raise RecoveryError("plan must be an object")
+    if set(raw) - {"strategy", "reason", "approvals"}:
+        raise RecoveryError(
+            f"plan has unknown keys "
+            f"{sorted(set(raw) - {'strategy', 'reason', 'approvals'})}")
+    strategy = raw.get("strategy")
+    if strategy not in ("retry", "compensate", "rollback", "manual"):
+        raise RecoveryError(
+            "strategy must be retry|compensate|rollback|manual")
+    reason = raw.get("reason")
+    if not isinstance(reason, str) or not reason.strip() \
+            or len(reason) > 500:
+        raise RecoveryError(
+            "reason must be 1..500 chars of operator intent")
+    approvals = raw.get("approvals", {})
+    if not isinstance(approvals, dict):
+        raise RecoveryError("approvals must be an object")
+    for key, token in approvals.items():
+        if not isinstance(key, str) or not isinstance(token, str):
+            raise RecoveryError("approvals must map text to text")
+    return {"strategy": strategy, "reason": reason.strip(),
+            "approvals": dict(approvals)}
+
+
+def plan_fingerprint(plan: Mapping[str, Any]) -> str:
+    canonical = json.dumps(dict(plan), sort_keys=True,
+                           ensure_ascii=False,
+                           separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def checkpoint(store: Any, exec_id: str) -> Dict[str, Any]:
+    """Freeze the completed-prefix audit for a terminal run.
+
+    Checkpoints never edit the run: they snapshot what finished
+    (checks, actions count, version) so compensation targets the
+    right effects and reviewers see exactly what recovery saw.
+    """
+    record = store.get_execution(exec_id)
+    if record is None:
+        raise RecoveryError(f"unknown execution {exec_id!r}")
+    if record.get("status") in ("queued", "running", "paused"):
+        raise RecoveryError("cannot checkpoint a live run")
+    return {
+        "exec_id": exec_id,
+        "workflow_id": record.get("workflow_id"),
+        "driver": record.get("driver"),
+        "status": record.get("status"),
+        "verdict": record.get("verdict"),
+        "error_type": record.get("error_type"),
+        "checks": [{"check_id": c.get("check_id"),
+                    "satisfied": c.get("satisfied")}
+                   for c in (record.get("checks") or [])],
+        "actions_count": len(record.get("actions") or []),
+    }
+
+
+def binding(exec_id: str, raw_plan: Any) -> Dict[str, Any]:
+    """The exact Guard binding a recovery plan must be approved
+    under (single source: :func:`recover` authorizes against this)."""
+    plan = validate_plan(raw_plan)
+    fingerprint = plan_fingerprint(plan)
+    return {
+        "action": ACTION,
+        "scope": {"run": exec_id, "strategy": plan["strategy"]},
+        "params": {"exec_id": exec_id, "strategy": plan["strategy"],
+                   "plan": fingerprint},
+        "fingerprint": fingerprint}
+
+
+def recover(store: Any, executor: Any, authz: Any, exec_id: str,
+            raw_plan: Any, approval: Optional[str] = None
+            ) -> Dict[str, Any]:
+    """Validate, authorize, and execute one recovery plan."""
+    plan = validate_plan(raw_plan)
+    record = store.get_execution(exec_id)
+    if record is None:
+        raise RecoveryError(f"unknown execution {exec_id!r}")
+    if record.get("status") in ("queued", "running", "paused"):
+        raise RecoveryError("run is still open; recovery needs a "
+                            "terminal record")
+    frozen = checkpoint(store, exec_id)
+    strategy = plan["strategy"]
+    # Idempotency first: the same plan twice returns the first
+    # attempt instead of launching a duplicate recovery.
+    fingerprint = plan_fingerprint(plan)
+    key = f"recover:{exec_id}:{strategy}:{fingerprint[:16]}"
+    held = store.reserve_recovery_key(
+        key, exec_id,
+        f"{strategy}:{record.get('workflow_id')}")
+    if held["duplicate"]:
+        prior = store.list_recovery_attempts(exec_id)
+        match = next(
+            (a for a in prior
+             if (a.get("detail") or "").startswith(fingerprint[:16])),
+            None)
+        return {"duplicate": True, "attempt": match,
+                "key": key, "status": held["status"]}
+    attempt_id = store.create_recovery_attempt({
+        "exec_id": exec_id, "strategy": strategy,
+        "status": "proposed",
+        "detail": f"{fingerprint[:16]}: {plan['reason']}",
+        "checkpoint_json": json.dumps(frozen),
+    })
+
+    def _refuse(reason: str) -> Dict[str, Any]:
+        store.update_recovery_attempt(
+            attempt_id, {"status": "refused", "detail": reason})
+        store.complete_recovery_key(key, "skipped",
+                                    {"refused": reason})
+        return {"duplicate": False, "attempt_id": attempt_id,
+                "status": "refused", "detail": reason}
+
+    # Guard: every recovery is an explicit operator decision.
+    bound_all = binding(exec_id, plan)
+    scope = bound_all["scope"]
+    bound = bound_all["params"]
+    decision = authz.decide(ACTION, scope)
+    if decision.effect == "deny":
+        return _refuse(f"policy denies {ACTION}: "
+                       f"{decision.reason}")
+    if decision.effect == "require-approval":
+        if not approval:
+            return _refuse(
+                f"{ACTION} needs operator approval")
+        try:
+            authz.authorize(approval, ACTION, scope, bound)
+        except authz_module.AuthzError as exc:
+            return _refuse(f"approval rejected: {exc}")
+    if strategy == "retry":
+        return _retry(store, executor, record, plan, attempt_id,
+                      key)
+    if strategy == "compensate":
+        return _compensate(store, executor, record, plan,
+                           attempt_id, key)
+    if strategy == "rollback":
+        return _rollback(store, executor, record, plan,
+                         attempt_id, key)
+    return _manual(store, attempt_id, key, plan)
+
+
+def _retry(store: Any, executor: Any, record: Mapping[str, Any],
+           plan: Mapping[str, Any], attempt_id: str, key: str
+           ) -> Dict[str, Any]:
+    exec_id = str(record.get("id"))
+    classification = classes_module.classify(record)
+    if not classes_module.retryable(classification):
+        return _finish_refused(
+            store, attempt_id, key,
+            f"not retryable: {classification['class']} "
+            f"({classification['reason']})")
+    if store.count_recovery_retries(exec_id) >= MAX_RETRIES:
+        return _finish_refused(
+            store, attempt_id, key,
+            f"retry budget exhausted ({MAX_RETRIES}/run)")
+    raw_params = record.get("submit_params_json")
+    if not raw_params:
+        return _finish_refused(
+            store, attempt_id,
+            "no stored submit params; resubmit manually")
+    try:
+        params = json.loads(raw_params)
+    except ValueError:
+        return _finish_refused(
+            store, attempt_id, "stored submit params corrupt")
+    if not isinstance(params, dict):
+        return _finish_refused(
+            store, attempt_id, "stored submit params corrupt")
+    if str(record.get("workflow_id", "")).startswith("studio:"):
+        from workbench import studio as studio_module
+
+        stored_vars = params.get("variables") or {}
+        if isinstance(stored_vars, dict) and any(
+                v == studio_module.REDACTED
+                for v in stored_vars.values()):
+            # Secrets never reach the disk, so a redacted replay
+            # would submit "***" as the credential: refuse instead
+            # of running with silently wrong inputs.
+            return _finish_refused(
+                store, attempt_id, key,
+                "run used secret inputs; resubmit manually with "
+                "fresh credentials")
+        params = {**params, "approvals": plan["approvals"]}
+    store.update_recovery_attempt(attempt_id, {"status": "running"})
+    try:
+        new_id = executor.submit(
+            str(record.get("workflow_id")),
+            str(record.get("driver", "chimera")), params)
+    except Exception as exc:  # noqa: BLE001 — recorded, not raised
+        store.update_recovery_attempt(
+            attempt_id, {"status": "error",
+                         "detail": f"resubmit failed: {exc}"})
+        store.complete_recovery_key(key, "skipped",
+                                    {"error": str(exc)})
+        return {"duplicate": False, "attempt_id": attempt_id,
+                "status": "error", "detail": f"resubmit failed: {exc}"}
+    store.update_recovery_attempt(
+        attempt_id, {"status": "done", "new_exec_id": new_id,
+                     "detail": f"retrying as {new_id}"})
+    store.complete_recovery_key(key, "applied",
+                                {"new_exec_id": new_id})
+    return {"duplicate": False, "attempt_id": attempt_id,
+            "status": "done", "new_exec_id": new_id}
+
+
+def _finish_refused(store: Any, attempt_id: str, key: str,
+                    reason: str) -> Dict[str, Any]:
+    store.update_recovery_attempt(
+        attempt_id, {"status": "refused", "detail": reason})
+    store.complete_recovery_key(key, "skipped",
+                                {"refused": reason})
+    return {"duplicate": False, "attempt_id": attempt_id,
+            "status": "refused", "detail": reason}
+
+
+def _compensate(store: Any, executor: Any, record: Mapping[str, Any],
+                plan: Mapping[str, Any], attempt_id: str, key: str
+                ) -> Dict[str, Any]:
+    from recovery import compensate as compensate_module
+
+    workflow_id = str(record.get("workflow_id", ""))
+    if workflow_id not in compensate_module.SUPPORTED:
+        return _finish_refused(
+            store, attempt_id, key,
+            f"no supported compensation for {workflow_id}")
+    store.update_recovery_attempt(attempt_id, {"status": "running"})
+    try:
+        outcome = compensate_module.compensate(
+            store, executor, record, attempt_id)
+    except Exception as exc:  # noqa: BLE001 — recorded, not raised
+        store.update_recovery_attempt(
+            attempt_id, {"status": "error",
+                         "detail": f"compensation failed: {exc}"})
+        store.complete_recovery_key(key, "skipped",
+                                    {"error": str(exc)})
+        return {"duplicate": False, "attempt_id": attempt_id,
+                "status": "error", "detail": f"compensation failed: {exc}"}
+    store.update_recovery_attempt(
+        attempt_id, {"status": "done",
+                     "new_exec_id": outcome.get("exec_id"),
+                     "detail": outcome.get("detail", "")})
+    store.complete_recovery_key(key, "applied", outcome)
+    return {"duplicate": False, "attempt_id": attempt_id,
+            "status": "done",
+            "new_exec_id": outcome.get("exec_id"), **outcome}
+
+
+def _rollback(store: Any, executor: Any, record: Mapping[str, Any],
+              plan: Mapping[str, Any], attempt_id: str, key: str
+              ) -> Dict[str, Any]:
+    from recovery import rollback as rollback_module
+
+    workflow_id = str(record.get("workflow_id", ""))
+    if workflow_id not in rollback_module.SUPPORTED:
+        return _finish_refused(
+            store, attempt_id, key,
+            f"no disposable checkpoint to roll back for "
+            f"{workflow_id}")
+    store.update_recovery_attempt(attempt_id, {"status": "running"})
+    try:
+        outcome = rollback_module.rollback(
+            store, executor, record, attempt_id)
+    except Exception as exc:  # noqa: BLE001 — recorded, not raised
+        store.update_recovery_attempt(
+            attempt_id, {"status": "error",
+                         "detail": f"rollback failed: {exc}"})
+        store.complete_recovery_key(key, "skipped",
+                                    {"error": str(exc)})
+        return {"duplicate": False, "attempt_id": attempt_id,
+                "status": "error", "detail": f"rollback failed: {exc}"}
+    store.update_recovery_attempt(
+        attempt_id, {"status": "done",
+                     "new_exec_id": outcome.get("exec_id"),
+                     "detail": outcome.get("detail", "")})
+    store.complete_recovery_key(key, "applied", outcome)
+    return {"duplicate": False, "attempt_id": attempt_id,
+            "status": "done",
+            "new_exec_id": outcome.get("exec_id"), **outcome}
+
+
+def _manual(store: Any, attempt_id: str, key: str,
+            plan: Mapping[str, Any]) -> Dict[str, Any]:
+    detail = f"manual recovery recorded: {plan['reason']}"
+    store.update_recovery_attempt(
+        attempt_id, {"status": "done", "detail": detail})
+    store.complete_recovery_key(key, "applied",
+                                {"manual": plan["reason"]})
+    try:
+        store.record_alert(
+            "policy", "warn",
+            f"manual recovery proposed: {plan['reason']}"[:280])
+    except Exception:  # noqa: BLE001 — alerting never blocks
+        pass
+    return {"duplicate": False, "attempt_id": attempt_id,
+            "status": "done", "detail": detail}

@@ -226,6 +226,53 @@ def _paths() -> Dict[str, Any]:
                          "200": _json("ResumeResult", "ok"),
                          "403": _err(),
                          "404": _err("Unknown execution")}}},
+        "/executions/{id}/recover": {
+            "post": {
+                "summary": "Run one authorized recovery plan "
+                           "(retry|compensate|rollback|manual)",
+                "parameters": [get_id],
+                "requestBody": {
+                    "required": True,
+                    "content": {"application/json": {
+                        "schema": {"type": "object",
+                                  "required": ["plan"],
+                                  "properties": {
+                                      "plan": {"$ref":
+                                               "#/components/"
+                                               "schemas/RecoveryPlan"},
+                                      "approval": {
+                                          "type": "string"}}}}}},
+                "responses": {
+                    "200": _json("RecoveryResult", "ok"),
+                    "400": _err("Invalid plan / refused"),
+                    "403": _err(),
+                    "404": _err("Unknown execution")}}},
+        "/executions/{id}/recoveries": {
+            "get": {
+                "summary": "Failure classification, retry budget, "
+                           "and recovery attempts",
+                "parameters": [get_id],
+                "responses": {
+                    "200": _json("RecoveryList", "ok"),
+                    "404": _err("Unknown execution")}}},
+        "/executions/{id}/recovery-binding": {
+            "post": {
+                "summary": "Exact Guard binding a recovery plan "
+                           "must be approved under",
+                "parameters": [get_id],
+                "requestBody": {
+                    "required": True,
+                    "content": {"application/json": {
+                        "schema": {"type": "object",
+                                  "required": ["plan"],
+                                  "properties": {
+                                      "plan": {"$ref":
+                                               "#/components/"
+                                               "schemas/RecoveryPlan"}}}}}},
+                "responses": {
+                    "200": _json("RecoveryBinding", "ok"),
+                    "400": _err("Invalid plan"),
+                    "404": _err("Unknown execution")}}},
         "/executions/{id}/cancel": {
             "post": {"summary": "Request cancellation of a live run",
                      "parameters": [get_id],
@@ -687,6 +734,41 @@ def _schemas() -> Dict[str, Any]:
             "properties": {
                 "resumed": {"type": "boolean"},
                 "status": {"type": "string"}}},
+        "RecoveryPlan": {
+            "type": "object",
+            "required": ["strategy", "reason"],
+            "properties": {
+                "strategy": {"type": "string",
+                             "enum": ["retry", "compensate",
+                                      "rollback", "manual"]},
+                "reason": {"type": "string"},
+                "approvals": {"type": "object"}}},
+        "RecoveryResult": {
+            "type": "object",
+            "properties": {
+                "duplicate": {"type": "boolean"},
+                "attempt_id": {"type": "string"},
+                "status": {"type": "string"},
+                "detail": {"type": "string"},
+                "new_exec_id": {"type": "string"},
+                "exec_id": {"type": "string"},
+                "key": {"type": "string"}}},
+        "RecoveryBinding": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string"},
+                "scope": {"type": "object"},
+                "params": {"type": "object"},
+                "fingerprint": {"type": "string"}}},
+        "RecoveryList": {
+            "type": "object",
+            "properties": {
+                "classification": {"type": "object"},
+                "retryable": {"type": "boolean"},
+                "retries_used": {"type": "integer"},
+                "retry_budget": {"type": "integer"},
+                "attempts": {"type": "array",
+                             "items": {"type": "object"}}}},
         "ApprovalRef": {
             "type": "object",
             "properties": {"approval": {"type": "string"}}},

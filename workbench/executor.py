@@ -511,6 +511,7 @@ class Executor:
             "step_seq": step_seq,
             "project_name": spec["label"],
             "status": "queued",
+            "submit_params_json": json.dumps(cleaned),
             "progress_json": json.dumps({
                 "phase": "queued", "started_at": utcnow(),
                 "actions_seen": 0,
@@ -700,6 +701,12 @@ class Executor:
             "step_seq": step_seq,
             "project_name": spec["label"],
             "status": "queued",
+            # Redacted display values: secrets never reach the
+            # disk. Retry refuses redacted replays (it cannot
+            # faithfully reproduce secret inputs).
+            "submit_params_json": json.dumps({
+                "variables": shown,
+                "version": record["version"]}),
             "progress_json": json.dumps({
                 "phase": "queued", "started_at": utcnow(),
                 "actions_seen": 0,
