@@ -13,6 +13,7 @@ import os
 import socket
 import sqlite3
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -413,18 +414,20 @@ def test_timeout_settles_nonbrowser_wedge_and_reports(
 
 def _tracked(pid):
     table = proctree_module.proc_table()
+    starts = proctree_module.proc_starts([pid])
     return proctree_module.TrackedProc(
-        pid=pid, comm=table[pid][1], ppid=os.getpid())
+        pid=pid, comm=table[pid][1], ppid=os.getpid(),
+        started=starts.get(pid))
 
 
-def test_proctree_kills_verified_tree_and_reaps(monkeypatch):
+def test_proctree_kills_verified_tree_and_reaps():
     table = proctree_module.proc_table()
     assert table, "process listing works on this platform"
     assert isinstance(proctree_module.direct_children(), dict)
-    # The killable-name gate is production safety, not mechanism:
-    # admit the test binary's name so the kill path itself (verify
-    # -> SIGTERM/SIGKILL -> reap) is what gets exercised.
-    monkeypatch.setattr(proctree_module, "_KILLABLE_COMMS", ("sleep",))
+    # Recorded identity + lineage authorizes the kill; the command
+    # NAME is deliberately not gated (the real driver reports
+    # "node" on macOS but "MainThread" on Linux, so any name gate
+    # false-positives on some platform — found via CI).
     victim = subprocess.Popen(["sleep", "60"])
     try:
         report = proctree_module.kill_tree([_tracked(victim.pid)],
@@ -439,8 +442,8 @@ def test_proctree_kills_verified_tree_and_reaps(monkeypatch):
             victim.wait()
 
 
-def test_proctree_refuses_mismatched_and_foreign_names():
-    # Stale identity (PID recycled or comm changed): refused, and
+def test_proctree_refuses_stale_identity():
+    # Stale command (PID recycled or comm changed): refused, and
     # the live process survives.
     other = subprocess.Popen(["sleep", "60"])
     try:
@@ -455,17 +458,83 @@ def test_proctree_refuses_mismatched_and_foreign_names():
     finally:
         other.terminate()
         other.wait()
-    # Correct identity but a non-browser command name: the gate
-    # refuses even though everything else matches.
-    foreign = subprocess.Popen(["sleep", "60"])
+    # Correct command but stale start-time (PID recycled by a
+    # same-named process): refused as well.
+    again = subprocess.Popen(["sleep", "60"])
     try:
-        report = proctree_module.kill_tree([_tracked(foreign.pid)],
-                                           grace_s=0.1)
-        assert report["refused"] == [foreign.pid]
-        assert foreign.poll() is None
+        recorded = _tracked(again.pid)
+        stale = proctree_module.TrackedProc(
+            pid=recorded.pid, comm=recorded.comm,
+            ppid=recorded.ppid, started="bogus-start")
+        report = proctree_module.kill_tree([stale], grace_s=0.1)
+        assert report["refused"] == [again.pid]
+        assert again.poll() is None
     finally:
-        foreign.terminate()
-        foreign.wait()
+        again.terminate()
+        again.wait()
+
+
+def _spawn_tree():
+    """A recorded root with one UNRECORDED grandchild (sweep test)."""
+    launcher = subprocess.Popen(
+        [sys.executable, "-c",
+         "import subprocess, time; "
+         "subprocess.Popen(['sleep', '60']); time.sleep(60)"])
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        table = proctree_module.proc_table()
+        kids = [p for p, (pp, _c) in table.items()
+                if pp == launcher.pid]
+        if kids:
+            return launcher, kids[0]
+        time.sleep(0.05)
+    launcher.terminate()
+    launcher.wait()
+    raise AssertionError("launcher never forked")
+
+
+def test_proctree_sweep_gate_for_unrecorded_helpers(monkeypatch):
+    # The unrecorded grandchild has no identity on file, so the
+    # browser-name gate is its only protection: a non-browser name
+    # survives the sweep while the recorded root still dies.
+    launcher, grandchild = _spawn_tree()
+    try:
+        table = proctree_module.proc_table()
+        assert "sleep" in table[grandchild][1]
+        report = proctree_module.kill_tree(
+            [_tracked(launcher.pid)], grace_s=0.5)
+        assert report["signalled"] == [launcher.pid]
+        assert launcher.wait(timeout=10) is not None
+        assert grandchild not in report.get("signalled", [])
+        # Still alive (reparented): the sweep refused it. A live PID
+        # cannot have been recycled, so kill(0) proves survival.
+        os.kill(grandchild, 0)
+    finally:
+        if launcher.poll() is None:
+            launcher.kill()
+            launcher.wait()
+        try:
+            os.kill(grandchild, 9)
+        except ProcessLookupError:
+            pass
+    # ... while a killable-named unrecorded helper IS swept.
+    monkeypatch.setattr(proctree_module, "_KILLABLE_COMMS",
+                        proctree_module._KILLABLE_COMMS + ("sleep",))
+    launcher2, grandchild2 = _spawn_tree()
+    try:
+        report = proctree_module.kill_tree(
+            [_tracked(launcher2.pid)], grace_s=0.5)
+        assert launcher2.pid in report["signalled"]
+        assert grandchild2 in report["signalled"]
+        assert report["survivors"] == []
+    finally:
+        if launcher2.poll() is None:
+            launcher2.kill()
+            launcher2.wait()
+        try:
+            os.kill(grandchild2, 9)
+        except ProcessLookupError:
+            pass
 
 
 # -- G02 gate: real wedged browser is terminated, slot recovers ---------

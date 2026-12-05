@@ -669,11 +669,14 @@ class Executor:
             new_pids.append(pid)
             if top not in tops:
                 tops.append(top)
+        pids = tops + [p for p in new_pids if p not in tops]
+        starts = proctree_module.proc_starts(pids)
         recorded: List[proctree_module.TrackedProc] = []
-        for pid in tops + [p for p in new_pids if p not in tops]:
+        for pid in pids:
             ppid, comm = table[pid]
             recorded.append(proctree_module.TrackedProc(
-                pid=pid, comm=comm, ppid=ppid))
+                pid=pid, comm=comm, ppid=ppid,
+                started=starts.get(pid)))
         return recorded
 
     def _kill_run_tree(self, exec_id: str) -> Dict[str, object]:

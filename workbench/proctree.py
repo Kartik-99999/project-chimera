@@ -12,10 +12,15 @@ Standard library only. Process listing uses ``/proc`` on Linux and
 pre-G02 behavior: the row is honest, the slot leaks until restart).
 
 PID-reuse safety: we never signal a PID from a stale list blindly.
-A PID is signalled only when it is alive *and* its command name still
-matches the recorded one *and* either it is a live descendant of a
-verified tracked root or it is reparented to init (ppid 1, the
-orphaned-browser case).
+A recorded PID is signalled only when it is alive with its recorded
+(command, start-time) identity *and* it sits under a verified live
+root or is reparented to init (ppid 1, the orphaned-browser case).
+The command NAME is not allowlisted for recorded PIDs — the driver
+reports ``node`` on macOS but ``MainThread`` on Linux, so any name
+gate false-positives on some platform; identity + lineage is the
+authorization. Unrecorded live descendants (helpers forked after the
+launch snapshot) have no recorded identity, so for those — and only
+those — a browser-name gate applies.
 """
 
 from __future__ import annotations
@@ -41,6 +46,7 @@ class TrackedProc:
     pid: int
     comm: str
     ppid: int
+    started: Optional[str] = None
 
 
 def _comm_of(pid: int, table: Dict[int, Tuple[int, str]]) -> Optional[str]:
@@ -149,33 +155,89 @@ def _alive(pid: int) -> bool:
         return True
 
 
-def _fresh_comm(pid: int) -> Optional[str]:
-    """Current command name of one PID, or None if unreadable/gone.
+def _stat_parts(pid: int) -> Optional[tuple]:
+    """Split /proc/PID/stat into (comm, rest-fields)."""
+    try:
+        with open(f"/proc/{pid}/stat", "r",
+                  encoding="utf-8") as fh:
+            stat = fh.read()
+    except OSError:
+        return None
+    start = stat.find("(")
+    end = stat.rfind(")")
+    if start < 0 or end < 0:
+        return None
+    comm = stat[start + 1:end].split("/")[-1][:64]
+    return comm, stat[end + 1:].split()
 
-    Used to re-verify a victim immediately before signalling, so a
-    PID recycled between the table snapshot and the kill is never
-    signalled on stale identity.
+
+def proc_starts(pids: List[int]) -> Dict[int, str]:
+    """Start-time identity for PIDs (PID-reuse discriminator).
+
+    Linux: ``starttime`` field (jiffies since boot — exact).
+    Elsewhere: one batched ``ps`` ``lstart`` (second precision).
+    Missing PIDs are simply absent from the result.
     """
+    pids = [p for p in pids if p > 0]
+    if not pids:
+        return {}
     if os.path.isdir("/proc"):
-        try:
-            with open(f"/proc/{pid}/stat", "r",
-                      encoding="utf-8") as fh:
-                stat = fh.read()
-        except OSError:
-            return None
-        start = stat.find("(")
-        end = stat.rfind(")")
-        if start < 0 or end < 0:
-            return None
-        return stat[start + 1:end].split("/")[-1][:64]
+        starts: Dict[int, str] = {}
+        for pid in pids:
+            parts = _stat_parts(pid)
+            # Field 22 (starttime) is rest[19]: rest[0] is field 3.
+            if parts is not None and len(parts[1]) > 19:
+                starts[pid] = parts[1][19]
+        return starts
     try:
         out = subprocess.run(
-            ["ps", "-o", "comm=", "-p", str(pid)],
+            ["ps", "-o", "pid=", "-o", "lstart=",
+             "-p", ",".join(str(p) for p in pids)],
             capture_output=True, text=True, timeout=10,
-            check=False).stdout.strip()
+            check=False).stdout
     except (OSError, subprocess.SubprocessError):
-        return None
-    return out.split("/")[-1][:64] or None
+        return {}
+    starts = {}
+    for line in out.splitlines():
+        fields = line.split(None, 1)
+        if len(fields) != 2:
+            continue
+        try:
+            starts[int(fields[0])] = fields[1].strip()
+        except ValueError:
+            continue
+    return starts
+
+
+def _round_idents(pids: List[int]) -> Dict[int, Optional[tuple]]:
+    """Fresh (comm, started) per PID, read for one signal round.
+
+    Uses the SAME listing path as recording (table + batched
+    starts): macOS ``ps`` formats ``comm`` differently between its
+    table and single-PID forms (basename vs truncated path), so a
+    separate single-PID read would mismatch its own records. Unreadable
+    PIDs map to None and are never signalled.
+    """
+    if os.path.isdir("/proc"):
+        idents: Dict[int, Optional[tuple]] = {}
+        for pid in pids:
+            parts = _stat_parts(pid)
+            if parts is None or len(parts[1]) <= 19:
+                idents[pid] = None
+            else:
+                idents[pid] = (parts[0], parts[1][19])
+        return idents
+    try:
+        table = proc_table()
+    except RuntimeError:
+        return {pid: None for pid in pids}
+    starts = proc_starts(pids)
+    idents = {}
+    for pid in pids:
+        entry = table.get(pid)
+        idents[pid] = ((entry[1], starts.get(pid))
+                       if entry is not None else None)
+    return idents
 
 
 def _reap_ours(pids: List[int]) -> None:
@@ -200,11 +262,11 @@ def kill_tree(recorded: List[TrackedProc],
     ``recorded`` mixes roots (our driver children) and descendants as
     of launch. Each candidate is re-verified against a fresh table
     before signalling (see module docstring): a PID is signalled only
-    when it is alive with its recorded command name AND it sits under
-    a verified live root or is reparented to init. A recorded PID
-    that drifted anywhere else (sibling run's helper misattributed by
-    a concurrent launch) is refused, never killed. Never raises:
-    failures are reported in the returned dict.
+    when it is alive with its recorded (command, start-time) identity
+    AND it sits under a verified live root or is reparented to init.
+    A recorded PID that drifted anywhere else (sibling run's helper
+    misattributed by a concurrent launch) is refused, never killed.
+    Never raises: failures are reported in the returned dict.
     """
     report: Dict[str, object] = {
         "supported": True, "signalled": [], "already_dead": [],
@@ -220,14 +282,26 @@ def kill_tree(recorded: List[TrackedProc],
         report["errors"] = [str(exc)]
         return report
     me = os.getpid()
+    starts = proc_starts([p.pid for p in recorded])
+
+    def ident_matches(proc: TrackedProc) -> bool:
+        now = table.get(proc.pid)
+        if now is None or now[1] != proc.comm:
+            return False
+        # Start-time pins the identity against PID reuse. A recorded
+        # entry without one (hand-built callers) falls back to
+        # comm-only, which the lineage check below still constrains.
+        if proc.started is None:
+            return True
+        return starts.get(proc.pid) == proc.started
 
     def is_root(proc: TrackedProc) -> bool:
         # A root is a recorded PID that is still our live child with
-        # its recorded browser/driver name.
+        # its recorded identity. No name gate: the driver's command
+        # name is platform-dependent (node vs MainThread).
         now = table.get(proc.pid)
         return (now is not None and now[0] == me
-                and now[1] == proc.comm
-                and _killable_name(now[1]))
+                and ident_matches(proc))
 
     live_tree: set = set()
     for proc in recorded:
@@ -237,47 +311,66 @@ def kill_tree(recorded: List[TrackedProc],
 
     def verified(proc: TrackedProc) -> bool:
         now = table.get(proc.pid)
-        if now is None:
-            return False
-        ppid_now, comm_now = now
-        if comm_now != proc.comm or not _killable_name(comm_now):
+        if now is None or not ident_matches(proc):
             return False
         # Either still under a verified live root, or an orphan whose
         # recorded parent is gone (reparented to init).
-        return proc.pid in live_tree or ppid_now == 1
+        return proc.pid in live_tree or now[0] == 1
 
     victims = [p.pid for p in recorded if verified(p)]
     for proc in recorded:
         if proc.pid in victims:
             continue
-        if table.get(proc.pid) is None:
+        now = table.get(proc.pid)
+        if now is None:
             report["already_dead"].append(proc.pid)  # type: ignore[attr-defined]
         else:
             report["refused"].append(proc.pid)  # type: ignore[attr-defined]
+            # Diagnostics: WHY was it refused? (recorded vs fresh
+            # identity + lineage). Invaluable when a kill no-ops.
+            details = report.setdefault("refusal_details", {})  # type: ignore[attr-defined]
+            details[proc.pid] = {  # type: ignore[index]
+                "recorded": [proc.comm, proc.started],
+                "fresh": [now[1], starts.get(proc.pid)],
+                "fresh_ppid": now[0],
+                "under_live_root": proc.pid in live_tree,
+            }
     # Helpers spawned after the launch snapshot: live descendants of
-    # verified roots with browser-like names are ours too.
+    # verified roots with browser-like names are ours too. These have
+    # no recorded identity, so the name gate applies to them alone.
     for pid in list(live_tree):
         if pid in victims:
             continue
         if _killable_name(_comm_of(pid, table) or ""):
             victims.append(pid)
-    expected = {p.pid: p.comm for p in recorded}
+    expected = {p.pid: (p.comm, p.started) for p in recorded}
 
-    def signal_all(sig: int) -> None:
+    def signal_all(sig: int,
+                   idents: Dict[int, Optional[tuple]]) -> None:
         for pid in list(victims):
             if not _alive(pid):
                 continue
-            # TOCTOU close: re-read the name at signal time; a PID
-            # recycled since the snapshot is refused, never killed.
+            # TOCTOU close: re-read the identity at signal time; a
+            # PID recycled since the snapshot is refused, never
+            # killed.
             want = expected.get(pid)
-            now_comm = _fresh_comm(pid)
-            if now_comm is None:
+            fresh = idents.get(pid)
+            if fresh is None:
                 continue
-            if ((want is None and not _killable_name(now_comm))
-                    or (want is not None and now_comm != want)):
-                report["refused"].append(pid)  # type: ignore[attr-defined]
-                victims.remove(pid)
-                continue
+            fresh_comm, fresh_started = fresh
+            if want is None:
+                if not _killable_name(fresh_comm):
+                    report["refused"].append(pid)  # type: ignore[attr-defined]
+                    victims.remove(pid)
+                    continue
+            else:
+                want_comm, want_started = want
+                if fresh_comm != want_comm or (
+                        want_started is not None
+                        and fresh_started != want_started):
+                    report["refused"].append(pid)  # type: ignore[attr-defined]
+                    victims.remove(pid)
+                    continue
             try:
                 os.kill(pid, sig)
                 if sig == signal.SIGTERM:
@@ -289,7 +382,7 @@ def kill_tree(recorded: List[TrackedProc],
                     f"pid {pid}: {exc}")
 
     victims = list(victims)
-    signal_all(signal.SIGTERM)
+    signal_all(signal.SIGTERM, _round_idents(victims))
     if grace_s > 0:
         deadline = time.monotonic() + grace_s
         while time.monotonic() < deadline:
@@ -297,7 +390,17 @@ def kill_tree(recorded: List[TrackedProc],
             if not any(_alive(p) for p in victims):
                 break
             time.sleep(0.05)
-    signal_all(signal.SIGKILL)
-    _reap_ours(victims)
+    signal_all(signal.SIGKILL, _round_idents(victims))
+    # Reap settle: SIGKILLed processes linger as zombies until
+    # reaped — by us for direct children, by init for reparented
+    # grandchildren. Without this pause the report would list
+    # already-dead orphans as survivors whenever init was slower
+    # than our check.
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        _reap_ours(victims)
+        if not any(_alive(p) for p in victims):
+            break
+        time.sleep(0.05)
     report["survivors"] = [p for p in victims if _alive(p)]
     return report
