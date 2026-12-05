@@ -247,6 +247,13 @@ class Executor:
         self._cancel_kill_grace_s = cancel_kill_grace_s
         self._await_worker_s = await_worker_s
         self._run_slots = threading.Semaphore(max(1, max_workers))
+        self._max_workers = max(1, max_workers)
+        # Browser slots currently held (mirrors the semaphore for
+        # health reporting; guarded by _lock with _tokens).
+        self._slots_held = 0
+        # Emergency stop: while set, admission refuses everything.
+        self._frozen = False
+        self._freeze_reason: Optional[str] = None
         self._tokens: Dict[str, CancellationToken] = {}
         # exec_id -> recorded browser-tree processes for the hard
         # kill path; popped when the worker unwinds. Guarded by
@@ -264,6 +271,9 @@ class Executor:
         # Authorization gateway (G08): approvals + capabilities for
         # consequential actions. In-memory: restart clears it (safe).
         self.authz = authz_module.AuthorizationGateway()
+        from workbench import telemetry as telemetry_module
+
+        telemetry_module.install(self._store)
         self._reap_orphaned_runs()
         from benchmarks import contracts as contracts_module
 
@@ -285,7 +295,7 @@ class Executor:
             # Incrementing the page would skip 200 survivors per
             # batch (they shift down as earlier rows are reaped).
             index = self._store.list_executions(
-                filters={"status": ["queued", "running"]},
+                filters={"status": ["queued", "running", "paused"]},
                 sort="+created_at", page=1, page_size=200)
             rows = index.get("rows", [])
             if not rows:
@@ -356,6 +366,11 @@ class Executor:
         campaigns.recover). Wedged workers holding slots
         surface here as 503s instead of a pile-up.
         """
+        with self._lock:
+            frozen = self._frozen
+            reason = self._freeze_reason or "emergency stop active"
+        if frozen:
+            raise ExecutorBusyError(f"frozen: {reason}")
         try:
             open_count = self._store.count_open_executions()
         except Exception:  # noqa: BLE001 — store trouble: estimate
@@ -723,7 +738,7 @@ class Executor:
         record = self._store.get_execution(exec_id)
         if record is None or token is None:
             return False
-        if record["status"] not in ("queued", "running"):
+        if record["status"] not in ("queued", "running", "paused"):
             return False
         # Policy point (default allow): a tighter policy can deny
         # or require approval for cancelling others' runs.
@@ -737,6 +752,175 @@ class Executor:
         self._emit(exec_id, "lifecycle", "operator",
                    "cancel requested", correlation_id=exec_id)
         return True
+
+    def pause(self, exec_id: str, seconds: float = 60.0,
+              approval: Optional[str] = None) -> bool:
+        """Hold a studio run at its next step boundary (bounded).
+
+        Only studio workflows honor pause (their step loop is the
+        safe checkpoint); other drivers refuse. The row flips to
+        ``paused`` (still open: the slot stays held) and flips back
+        on resume or expiry. Returns False when there is nothing
+        pausable.
+        """
+        with self._lock:
+            token = self._tokens.get(exec_id)
+        record = self._store.get_execution(exec_id)
+        if record is None or token is None:
+            return False
+        if record["status"] != "running":
+            return False
+        if not str(record.get("workflow_id", "")).startswith(
+                "studio:"):
+            raise WorkflowValidationError(
+                "pause is honored at studio step boundaries only")
+        self._require_approval(
+            "pause",
+            {"task": record.get("workflow_id", "?"), "run": exec_id},
+            {"exec_id": exec_id}, approval)
+        seconds = min(300.0, max(5.0, float(seconds)))
+        token.pause(seconds)
+        self._store.update_execution(exec_id, {"status": "paused"})
+        self._emit(exec_id, "lifecycle", "operator",
+                   f"pause requested ({seconds:.0f}s)",
+                   correlation_id=exec_id)
+        timer = threading.Timer(
+            seconds, self._expire_pause, args=(exec_id,))
+        timer.daemon = True
+        timer.start()
+        return True
+
+    def _expire_pause(self, exec_id: str) -> None:
+        """Flip an expired pause back to running (truthful state).
+
+        Fires only when the row still says paused AND the token no
+        longer is — resumed, re-paused, or finished runs are left
+        alone, so stacked timers are harmless.
+        """
+        try:
+            with self._lock:
+                token = self._tokens.get(exec_id)
+            if token is None or token.paused:
+                return
+            record = self._store.get_execution(exec_id)
+            if record is None or record.get("status") != "paused":
+                return
+            self._store.update_execution(
+                exec_id, {"status": "running"})
+            self._emit(exec_id, "lifecycle", "operator",
+                       "pause expired, resumed",
+                       correlation_id=exec_id)
+        except Exception:  # noqa: BLE001 — timer never raises
+            pass
+
+    def resume(self, exec_id: str,
+               approval: Optional[str] = None) -> bool:
+        """Resume a paused run (back to running)."""
+        with self._lock:
+            token = self._tokens.get(exec_id)
+        record = self._store.get_execution(exec_id)
+        if record is None or token is None:
+            return False
+        if record["status"] != "paused":
+            return False
+        self._require_approval(
+            "resume",
+            {"task": record.get("workflow_id", "?"), "run": exec_id},
+            {"exec_id": exec_id}, approval)
+        token.resume()
+        self._store.update_execution(exec_id, {"status": "running"})
+        self._emit(exec_id, "lifecycle", "operator", "resumed",
+                   correlation_id=exec_id)
+        return True
+
+    def emergency_stop(self, reason: str = "operator emergency stop",
+                       approval: Optional[str] = None) -> Dict[str, Any]:
+        """Freeze admission and cancel every open run.
+
+        Returns what was done (frozen flag + per-run request
+        results). Clearing needs ``emergency_clear``; the freeze
+        survives nothing (in-memory, restart clears it — safe).
+        """
+        self._require_approval(
+            "emergency", {"scope": "all"}, {"reason": reason},
+            approval)
+        with self._lock:
+            self._frozen = True
+            self._freeze_reason = str(reason)[:200]
+            tokens = dict(self._tokens)
+        cancelled = []
+        for exec_id, token in tokens.items():
+            token.request(f"emergency stop: {reason}")
+            with self._lock:
+                self._cancel_at.setdefault(exec_id, time.monotonic())
+            self._emit(exec_id, "lifecycle", "operator",
+                       "emergency stop requested",
+                       correlation_id=exec_id)
+            cancelled.append(exec_id)
+        try:
+            self._store.record_alert(
+                "policy", "critical",
+                f"emergency stop: {len(cancelled)} run(s) "
+                f"cancelled, admission frozen")
+        except Exception:  # noqa: BLE001 — alerting never blocks
+            pass
+        return {"frozen": True, "cancelled": cancelled,
+                "reason": self._freeze_reason}
+
+    def emergency_clear(self,
+                        approval: Optional[str] = None) -> bool:
+        """Re-open admission after an emergency stop."""
+        self._require_approval(
+            "emergency", {"scope": "all"}, {"clear": True}, approval)
+        with self._lock:
+            was = self._frozen
+            self._frozen = False
+            self._freeze_reason = None
+        return was
+
+    def workers(self) -> Dict[str, Any]:
+        """Live capacity + per-worker health (no guessing).
+
+        Slots held mirror the run semaphore; open counts come from
+        the store; per-worker rows carry the live phase from each
+        run's progress record. Anything unreadable reports as
+        unknown, never as healthy.
+        """
+        with self._lock:
+            held = self._slots_held
+            tokens = dict(self._tokens)
+            frozen = self._frozen
+        try:
+            open_count = self._store.count_open_executions()
+        except Exception:  # noqa: BLE001 — estimate, labeled
+            open_count = len(tokens)
+        rows = []
+        for exec_id, token in tokens.items():
+            try:
+                record = self._store.get_execution(exec_id)
+            except Exception:  # noqa: BLE001 — unknown, not healthy
+                record = None
+            if record is None:
+                rows.append({"id": exec_id, "state": "unknown"})
+                continue
+            progress = record.get("progress") or {}
+            rows.append({
+                "id": exec_id,
+                "workflow_id": record.get("workflow_id"),
+                "driver": record.get("driver"),
+                "status": record.get("status"),
+                "phase": progress.get("phase", "?"),
+                "cancelled": token.is_cancelled(),
+                "paused": token.paused,
+            })
+        return {"slots_total": self._max_workers,
+                "slots_held": held,
+                "slots_free": max(
+                    0, self._max_workers - held),
+                "open_executions": open_count,
+                "inflight_limit": self._max_inflight,
+                "frozen": frozen,
+                "workers": rows}
 
     def kill_report(self, exec_id: str) -> Optional[Dict[str, object]]:
         """The watchdog's hard-kill report for a run, if it fired."""
@@ -910,6 +1094,8 @@ class Executor:
                 with self._lock:
                     self._tokens.pop(exec_id, None)
                 return
+        with self._lock:
+            self._slots_held += 1
         try:
             if token.is_cancelled():
                 # CAS like every other settle path: a cancel racing a
@@ -963,6 +1149,8 @@ class Executor:
                 pass
         finally:
             self._run_slots.release()
+            with self._lock:
+                self._slots_held = max(0, self._slots_held - 1)
             stop.set()
             if monitor.is_alive():
                 monitor.join(timeout=2)
@@ -1155,7 +1343,8 @@ class Executor:
         except Exception:  # noqa: BLE001 — store trouble: proceed
             return True
         return record is not None and record["status"] in ("queued",
-                                                           "running")
+                                                           "running",
+                                                           "paused")
 
     def _finish(self, exec_id: str, outcome: Dict[str, Any],
                 started: float, progress: Dict, log: ActionLog,

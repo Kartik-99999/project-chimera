@@ -131,7 +131,8 @@ def test_start_poll_cancel_and_validation(server):
     assert record["seal"]["files"]["snapshot"] == {"ok": True}
     status, body = call(
         "POST", f"/api/workbench/executions/{body['id'] if False else record['id']}/cancel")
-    assert body == {"cancelled": False}  # already finished
+    assert body == {"cancelled": False,  # already finished
+                    "status": "succeeded"}
     # User-profile runs need explicit per-request confirmation:
     # only boolean true counts (truthy 1/"true" fail closed).
     for flag in (None, False, 0, 1, "true", "True", []):
@@ -1202,3 +1203,122 @@ def test_studio_cli_and_sdk_use_same_contracts(server):
         cwd=str(Path(__file__).resolve().parent.parent))
     assert done.returncode == 0, done.stderr
     assert "contact-branch" in done.stdout
+
+
+# -- G18 sentinel endpoints ------------------------------------------------------
+
+
+def test_denial_blocked_and_recorded(server):
+    call, _ = server
+    status, body = call("POST", "/api/workbench/approvals", {
+        "action": "deploy.prod", "scope": {}, "params": {}})
+    assert status == 403, body
+    status, body = call("GET", "/api/workbench/alerts?page_size=5")
+    assert status == 200
+    assert body["total"] >= 1
+    assert body["rows"][0]["kind"] == "denial"
+    assert "deploy.prod" in body["rows"][0]["summary"]
+    # Throttled: a repeat denial adds no second row.
+    before = body["total"]
+    call("POST", "/api/workbench/approvals", {
+        "action": "deploy.prod", "scope": {}, "params": {}})
+    status, body = call("GET", "/api/workbench/alerts?page_size=5")
+    assert body["total"] == before
+
+
+def test_workers_reports_live_capacity(server):
+    call, _ = server
+    status, body = call("GET", "/api/workbench/workers")
+    assert status == 200, body
+    assert body["slots_total"] >= 1
+    assert body["slots_free"] == body["slots_total"]
+    assert body["open_executions"] == 0
+    assert body["frozen"] is False
+    assert body["workers"] == []
+
+
+def test_emergency_stop_and_clear(server):
+    call, _ = server
+    status, body = call("POST", "/api/workbench/emergency/stop", {})
+    assert status == 400
+    status, body = call("POST", "/api/workbench/emergency/stop",
+                        {"confirm": True, "reason": "drill"})
+    assert status == 200, body
+    assert body["frozen"] is True
+    status, body = call("POST", "/api/workbench/executions", {
+        "workflow_id": "create-project", "driver": "chimera",
+        "params": {"project_name": "X", "scenario": "normal"}})
+    assert status == 503, body
+    assert "frozen" in body["error"]
+    status, body = call("POST", "/api/workbench/emergency/clear", {})
+    assert status == 200
+    assert body["cleared"] is True
+    status, body = call("POST", "/api/workbench/executions", {
+        "workflow_id": "create-project", "driver": "chimera",
+        "params": {"project_name": "X", "scenario": "normal"}})
+    assert status == 201, body
+
+
+def test_cancel_response_carries_real_state(server):
+    call, _ = server
+    status, body = call("POST", "/api/workbench/executions", {
+        "workflow_id": "create-project", "driver": "chimera",
+        "params": {"project_name": "Acme", "scenario": "normal"}})
+    exec_id = body["id"]
+    status, body = call(
+        "POST", f"/api/workbench/executions/{exec_id}/cancel", {})
+    assert status == 200
+    assert "cancelled" in body and "status" in body
+    record = _wait(call, exec_id)
+    assert record["status"] in ("cancelled", "succeeded", "failed")
+
+
+def test_pause_endpoints_validate(server):
+    call, _ = server
+    status, _ = call(
+        "POST", "/api/workbench/executions/missing/pause",
+        {"seconds": 10})
+    assert status == 404
+    status, body = call("POST", "/api/workbench/executions", {
+        "workflow_id": "create-project", "driver": "chimera",
+        "params": {"project_name": "Acme", "scenario": "normal"}})
+    exec_id = body["id"]
+    status, body = call(
+        "POST", f"/api/workbench/executions/{exec_id}/pause",
+        {"seconds": "x"})
+    assert status == 400
+    _wait(call, exec_id)
+    status, body = call(
+        "POST", f"/api/workbench/executions/{exec_id}/pause",
+        {"seconds": 10})
+    assert status == 200
+    assert body["paused"] is False
+
+
+def test_event_stream_bounded_delivery(server):
+    import urllib.request
+
+    call, _ = server
+    status, body = call("POST", "/api/workbench/executions", {
+        "workflow_id": "create-project", "driver": "chimera",
+        "params": {"project_name": "Acme", "scenario": "normal"}})
+    exec_id = body["id"]
+    _wait(call, exec_id)
+    url = (f"{call.base}/api/workbench/events/stream"
+           f"?exec_id={exec_id}&limit=3&timeout_s=5")
+    with urllib.request.urlopen(url, timeout=30) as res:
+        assert res.status == 200
+        assert res.headers.get_content_type() == "text/event-stream"
+        raw = res.read().decode("utf-8")
+    frames = [line for line in raw.splitlines()
+              if line.startswith("data: ")]
+    assert len(frames) == 3
+    first = json.loads(frames[0][len("data: "):])
+    assert first["exec_id"] == exec_id
+    assert first["kind"] == "goal"
+    url = (f"{call.base}/api/workbench/events/stream"
+           f"?limit=2&timeout_s=5")
+    with urllib.request.urlopen(url, timeout=30) as res:
+        raw = res.read().decode("utf-8")
+    assert len([line for line in raw.splitlines()
+                if line.startswith("data: ")]) == 2

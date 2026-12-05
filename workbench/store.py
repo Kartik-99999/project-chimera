@@ -159,6 +159,15 @@ CREATE TABLE IF NOT EXISTS studio_versions (
     created_at TEXT NOT NULL,
     PRIMARY KEY (workflow_id, version)
 );
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    kind TEXT NOT NULL,              -- denial|error|busy|schedule|policy
+    severity TEXT NOT NULL,          -- info|warn|critical
+    summary TEXT NOT NULL,           -- redacted, <= 280 chars
+    ref_kind TEXT,                   -- run|schedule|none
+    ref_id TEXT
+);
 CREATE TABLE IF NOT EXISTS studio_schedules (
     id TEXT PRIMARY KEY,
     workflow_id TEXT NOT NULL REFERENCES studio_workflows(id),
@@ -388,7 +397,8 @@ class Store:
         """Queued + running executions (admission control input)."""
         row = self._conn.execute(
             "SELECT COUNT(*) FROM executions "
-            "WHERE status IN ('queued', 'running')").fetchone()
+            "WHERE status IN ('queued', 'running', 'paused')"
+            ).fetchone()
         return int(row[0])
 
     @_locked
@@ -408,11 +418,26 @@ class Store:
             return False
         cursor = self._conn.execute(
             f"UPDATE executions SET {', '.join(f'{k}=?' for k in updates)} "
-            f"WHERE id=? AND status IN ('queued', 'running')",
+            f"WHERE id=? AND status IN ('queued', 'running', "
+            f"'paused')",
             [*updates.values(), exec_id],
         )
         self._conn.commit()
-        return cursor.rowcount > 0
+        settled = cursor.rowcount > 0
+        if settled:
+            for hook in list(getattr(self, "_terminal_hooks", [])):
+                try:
+                    hook(exec_id, updates)
+                except Exception:  # noqa: BLE001 — hooks never block
+                    pass
+        return settled
+
+    def on_terminal(self, hook: Any) -> None:
+        """Register a settle callback (telemetry, tests)."""
+        hooks = getattr(self, "_terminal_hooks", None)
+        if hooks is None:
+            hooks = self._terminal_hooks = []
+        hooks.append(hook)
 
     @_locked
     def replace_actions(self, exec_id: str,
@@ -630,6 +655,61 @@ class Store:
         if source.get("definition") is not None:
             self.save_studio_version(new_id, source["definition"])
         return new_id
+
+    # -- alerts ----------------------------------------------------------
+
+    @_locked
+    def record_alert(self, kind: str, severity: str, summary: str, *,
+                     ref_kind: Optional[str] = None,
+                     ref_id: Optional[str] = None) -> int:
+        """Append one redacted alert; returns its row id.
+
+        Summaries are capped at 280 chars. Callers pass
+        types/counts/ids, never values (same rule as events).
+        Oldest rows past 1000 are pruned on write.
+        """
+        if kind not in ("denial", "error", "busy", "schedule",
+                        "policy"):
+            raise ValueError(f"unknown alert kind {kind!r}")
+        if severity not in ("info", "warn", "critical"):
+            raise ValueError(f"bad severity {severity!r}")
+        if not isinstance(summary, str) or not summary:
+            raise ValueError("alert summary must be non-empty")
+        cursor = self._conn.execute(
+            "INSERT INTO alerts (created_at, kind, severity, summary,"
+            " ref_kind, ref_id) VALUES (?, ?, ?, ?, ?, ?)",
+            (utcnow(), kind, severity, summary[:280], ref_kind,
+             ref_id))
+        self._conn.execute(
+            "DELETE FROM alerts WHERE id NOT IN (SELECT id FROM "
+            "alerts ORDER BY id DESC LIMIT 1000)")
+        self._conn.commit()
+        return int(cursor.lastrowid or 0)
+
+    @_locked
+    def list_recent_events(self, limit: int = 200
+                           ) -> List[Dict[str, Any]]:
+        """Newest events across all runs (bounded, for streaming)."""
+        limit = min(500, max(1, int(limit)))
+        return [dict(r) for r in self._conn.execute(
+            "SELECT id, exec_id, seq, kind, source, summary FROM "
+            "events ORDER BY id DESC LIMIT ?",
+            (limit,)).fetchall()]
+
+    @_locked
+    def list_alerts(self, *, page: int = 1,
+                    page_size: int = 50) -> Dict[str, Any]:
+        page = max(1, int(page))
+        page_size = min(200, max(1, int(page_size)))
+        total = self._conn.execute(
+            "SELECT COUNT(*) FROM alerts").fetchone()[0]
+        rows = self._conn.execute(
+            "SELECT id, created_at, kind, severity, summary, "
+            "ref_kind, ref_id FROM alerts ORDER BY id DESC "
+            "LIMIT ? OFFSET ?",
+            (page_size, (page - 1) * page_size)).fetchall()
+        return {"rows": [dict(r) for r in rows], "page": page,
+                "page_size": page_size, "total": total}
 
     # -- studio schedules ------------------------------------------------
 

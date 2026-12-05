@@ -86,6 +86,8 @@ class CancellationToken:
     def __init__(self) -> None:
         self._event = threading.Event()
         self._reason: Optional[str] = None
+        self._pause_lock = threading.Lock()
+        self._paused_until: Optional[float] = None
 
     def request(self, reason: Optional[str] = None) -> None:
         """Mark the run as cancelled. Idempotent.
@@ -111,6 +113,43 @@ class CancellationToken:
     @property
     def reason(self) -> Optional[str]:
         return self._reason
+
+    def pause(self, seconds: float) -> None:
+        """Hold the run at the next safe checkpoint, bounded.
+
+        The worker sleeps in :meth:`check_pause` until :meth:`resume`
+        or expiry — whichever comes first. Cancellation wins over
+        pause immediately. Paused runs keep their worker slot.
+        """
+        import time as _time
+
+        with self._pause_lock:
+            self._paused_until = _time.monotonic() + max(
+                1.0, float(seconds))
+
+    def resume(self) -> None:
+        with self._pause_lock:
+            self._paused_until = None
+
+    @property
+    def paused(self) -> bool:
+        import time as _time
+
+        with self._pause_lock:
+            return self._paused_until is not None and \
+                _time.monotonic() < self._paused_until
+
+    def check_pause(self) -> None:
+        """Sleep through a pause; raise if cancelled meanwhile."""
+        import time as _time
+
+        while True:
+            self.check()
+            with self._pause_lock:
+                until = self._paused_until
+            if until is None or _time.monotonic() >= until:
+                return
+            _time.sleep(0.1)
 
 
 @dataclass(frozen=True)

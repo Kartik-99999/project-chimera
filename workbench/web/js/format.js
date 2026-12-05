@@ -47,6 +47,7 @@ const STATUSES = {
   'cancelled': ['warn', 'Cancelled', 'st-pending'],
   'running': ['info', 'Running', 'st-running'],
   'queued': ['info', 'Queued', 'st-running'],
+  'paused': ['warn', 'Paused', 'st-pending'],
   'error': ['bad', 'Error', 'st-fail'],
 };
 

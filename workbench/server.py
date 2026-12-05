@@ -92,6 +92,8 @@ class WorkbenchState:
         self.sequences.recover()
         self.schedules = schedules or ScheduleRunner(
             self.store, self.executor)
+        self.alert_lock = threading.Lock()
+        self._alert_seen: Dict[str, float] = {}
 
     def ensure_history(self) -> Dict[str, int]:
         if self.store.count() > 0:
@@ -329,12 +331,106 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if record["source"] != "workbench":
                 return self._send(403, {"error":
                     "benchmark history rows cannot be deleted"})
-            if record["status"] in ("queued", "running"):
+            if record["status"] in ("queued", "running", "paused"):
                 return self._send(409, {"error":
                     "cannot delete a running execution"})
             self.state.store.delete_execution(parts[1])
             return self._send(200, {"deleted": parts[1]})
         self._send(404, {"error": "unknown endpoint"})
+
+    def _alert(self, kind: str, severity: str, summary: str, *,
+               ref_kind: Optional[str] = None,
+               ref_id: Optional[str] = None) -> None:
+        """Record an alert (throttled: same kind+prefix 1x/30s).
+
+        Throttling keeps a flooding client from churning the alert
+        table (and pruning away older alerts) — repeated identical
+        signals collapse to one row per window.
+        """
+        import time as _time
+
+        now = _time.monotonic()
+        bucket = (kind, str(summary)[:60])
+        with self.state.alert_lock:
+            # None (never seen) always records: a 0.0 default would
+            # wrongly throttle when monotonic starts near zero.
+            last = self.state._alert_seen.get(bucket)
+            if last is not None and now - last < 30.0:
+                return
+            self.state._alert_seen[bucket] = now
+        try:
+            self.state.store.record_alert(
+                kind, severity, str(summary), ref_kind=ref_kind,
+                ref_id=ref_id)
+        except Exception:  # noqa: BLE001 — alerting never blocks
+            pass
+
+    def _deny(self, exc: BaseException, *,
+              ref_kind: Optional[str] = None,
+              ref_id: Optional[str] = None) -> None:
+        self._alert("denial", "warn", f"denied: {exc}",
+                    ref_kind=ref_kind, ref_id=ref_id)
+        return self._send(403, {"error": str(exc)})
+
+    def _stream_events(self, query: Any) -> None:
+        """Bounded server-sent event stream (never infinite).
+
+        Replays matching events, then polls briefly for new ones;
+        closes after ``limit`` events or ``timeout_s`` seconds,
+        whichever comes first. ``exec_id`` scopes to one run;
+        without it the stream covers all runs (newest last).
+        """
+        try:
+            limit = min(200, max(
+                1, int(query.get("limit", ["50"])[0])))
+            timeout_s = min(60.0, max(
+                1.0, float(query.get("timeout_s", ["10"])[0])))
+            since = int(query.get("since", ["0"])[0])
+        except (TypeError, ValueError):
+            return self._send(400, {"error": "bad stream params"})
+        exec_ids = query.get("exec_id", [])
+        exec_id = exec_ids[0] if exec_ids else None
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        import time as _time
+
+        deadline = _time.monotonic() + timeout_s
+        sent = 0
+        try:
+            while sent < limit and _time.monotonic() < deadline:
+                if exec_id is not None:
+                    page = self.state.store.list_events(
+                        exec_id, page=1, page_size=200)
+                    rows = [r for r in page.get("rows", [])
+                            if r.get("id", 0) > since]
+                else:
+                    rows = [r for r in
+                            self.state.store.list_recent_events(200)
+                            if r.get("id", 0) > since]
+                rows.sort(key=lambda r: r.get("id", 0))
+                for row in rows:
+                    if sent >= limit:
+                        break
+                    since = max(since, row.get("id", since))
+                    payload = json.dumps({
+                        "id": row.get("id"),
+                        "exec_id": row.get("exec_id"),
+                        "seq": row.get("seq"),
+                        "kind": row.get("kind"),
+                        "source": row.get("source"),
+                        "summary": row.get("summary")})
+                    self.wfile.write(
+                        f"data: {payload}\n\n".encode("utf-8"))
+                    sent += 1
+                self.wfile.flush()
+                if sent >= limit:
+                    break
+                _time.sleep(0.5)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
 
     # -- API ------------------------------------------------------------
 
@@ -346,6 +442,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if parts == ["health"]:
             return self._send(200, {"ok": True,
                                     "executions": store.count()})
+        if parts == ["workers"]:
+            return self._send(200, self.state.executor.workers())
+        if parts == ["alerts"]:
+            try:
+                page = int(query.get("page", ["1"])[0])
+                page_size = int(query.get("page_size", ["50"])[0])
+            except (TypeError, ValueError):
+                return self._send(400, {"error": "bad pagination"})
+            return self._send(
+                200, store.list_alerts(page=page,
+                                       page_size=page_size))
+        if parts == ["events", "stream"]:
+            return self._stream_events(query)
         if parts == ["openapi.json"]:
             from workbench import openapi as openapi_module
 
@@ -557,9 +666,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     confirm_profile=body.get("confirm_profile") is True,
                     approval=body.get("approval"))
             except ExecutorBusyError as exc:
+                self._alert("busy", "warn",
+                            f"admission refused: {exc}")
                 return self._send(503, {"error": str(exc)})
             except authz_module.AuthzError as exc:
-                return self._send(403, {"error": str(exc)})
+                return self._deny(exc)
             except WorkflowValidationError as exc:
                 return self._send(400, {"error": str(exc)})
             return self._send(201, {"id": exec_id})
@@ -575,8 +686,46 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 cancelled = self.state.executor.cancel(
                     parts[1], approval=(body or {}).get("approval"))
             except authz_module.AuthzError as exc:
-                return self._send(403, {"error": str(exc)})
-            return self._send(200, {"cancelled": cancelled})
+                return self._deny(exc, ref_kind="run",
+                                       ref_id=parts[1])
+            # Truthful stop: the request receipt PLUS the row's real
+            # state (a request is not a termination).
+            current = self.state.store.get_execution(parts[1])
+            return self._send(200, {
+                "cancelled": cancelled,
+                "status": current.get("status") if current else None})
+        if len(parts) == 3 and parts[0] == "executions" and parts[1] \
+                and parts[2] in ("pause", "resume"):
+            record = self.state.store.get_execution(parts[1])
+            if record is None:
+                return self._send(404, {"error": "unknown execution"})
+            try:
+                body = self._read_json()
+            except ValueError:
+                body = {}
+            body = body or {}
+            try:
+                if parts[2] == "pause":
+                    try:
+                        seconds = float(body.get("seconds", 60.0))
+                    except (TypeError, ValueError):
+                        return self._send(
+                            400, {"error": "seconds must be a number"})
+                    done = self.state.executor.pause(
+                        parts[1], seconds,
+                        approval=body.get("approval"))
+                else:
+                    done = self.state.executor.resume(
+                        parts[1], approval=body.get("approval"))
+            except authz_module.AuthzError as exc:
+                return self._deny(exc, ref_kind="run",
+                                       ref_id=parts[1])
+            except WorkflowValidationError as exc:
+                return self._send(400, {"error": str(exc)})
+            current = self.state.store.get_execution(parts[1])
+            return self._send(200, {
+                parts[2] + "d": done,
+                "status": current.get("status") if current else None})
         if parts == ["approvals"]:
             try:
                 body = self._read_json()
@@ -589,7 +738,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                         body.get("scope", {}),
                         body.get("params", {}))
             except authz_module.ApprovalDeniedError as exc:
-                return self._send(403, {"error": str(exc)})
+                return self._deny(exc)
             except authz_module.AuthzError as exc:
                 return self._send(400, {"error": str(exc)})
             return self._send(201, {"id": request_id})
@@ -660,8 +809,41 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except codeclaim_module.CodeclaimError as exc:
                 return self._send(400, {"error": str(exc)})
             except authz_module.AuthzError as exc:
-                return self._send(403, {"error": str(exc)})
+                return self._deny(exc)
             return self._send(201, {"id": exec_id})
+        if parts == ["emergency", "stop"]:
+            try:
+                body = self._read_json()
+            except ValueError:
+                body = {}
+            body = body or {}
+            if body.get("confirm") is not True:
+                return self._send(400, {"error":
+                                        "emergency stop needs "
+                                        "confirm=true"})
+            try:
+                result = self.state.executor.emergency_stop(
+                    body.get("reason") or "operator emergency stop",
+                    approval=body.get("approval"))
+            except authz_module.AuthzError as exc:
+                return self._deny(exc)
+            try:
+                self.state.schedules.shutdown()
+            except Exception:  # noqa: BLE001 — best effort
+                pass
+            return self._send(200, result)
+        if parts == ["emergency", "clear"]:
+            try:
+                body = self._read_json()
+            except ValueError:
+                body = {}
+            try:
+                cleared = self.state.executor.emergency_clear(
+                    approval=(body or {}).get("approval"))
+            except authz_module.AuthzError as exc:
+                return self._deny(exc)
+            self.state.schedules.ensure_running()
+            return self._send(200, {"cleared": cleared})
         if parts == ["import"]:
             try:
                 result = import_paths(

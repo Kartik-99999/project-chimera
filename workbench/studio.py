@@ -1960,8 +1960,15 @@ def run_studio_chimera(
                 "screenshot_capture_failed")
 
     def _check_cancel() -> None:
-        if token is not None:
-            token.check()
+        if token is None:
+            return
+        token.check()
+        # Studio step boundaries are the pause-safe checkpoint:
+        # sleep here (bounded, cancellable) when held. Row flips
+        # back to running via the executor's expiry timer.
+        check_pause = getattr(token, "check_pause", None)
+        if callable(check_pause):
+            check_pause()
 
     from playwright.sync_api import sync_playwright
 
@@ -2194,8 +2201,15 @@ def run_studio_replay(
     error: Optional[str] = None
 
     def _check_cancel() -> None:
-        if token is not None:
-            token.check()
+        if token is None:
+            return
+        token.check()
+        # Studio step boundaries are the pause-safe checkpoint:
+        # sleep here (bounded, cancellable) when held. Row flips
+        # back to running via the executor's expiry timer.
+        check_pause = getattr(token, "check_pause", None)
+        if callable(check_pause):
+            check_pause()
 
     if page_factory is None:
         from playwright.sync_api import sync_playwright

@@ -1,6 +1,26 @@
 {
   "components": {
     "schemas": {
+      "AlertList": {
+        "properties": {
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "ApprovalBinding": {
         "properties": {
           "action": {
@@ -71,6 +91,10 @@
         "properties": {
           "cancelled": {
             "type": "boolean"
+          },
+          "status": {
+            "description": "Row state right now; a request is not a termination",
+            "type": "string"
           }
         },
         "type": "object"
@@ -136,6 +160,31 @@
       "DeleteResult": {
         "properties": {
           "deleted": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EmergencyClear": {
+        "properties": {
+          "cleared": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "EmergencyResult": {
+        "properties": {
+          "cancelled": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "frozen": {
+            "type": "boolean"
+          },
+          "reason": {
             "type": "string"
           }
         },
@@ -347,6 +396,28 @@
           },
           "total": {
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PauseResult": {
+        "properties": {
+          "paused": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ResumeResult": {
+        "properties": {
+          "resumed": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -645,6 +716,35 @@
         },
         "type": "object"
       },
+      "Workers": {
+        "properties": {
+          "frozen": {
+            "type": "boolean"
+          },
+          "inflight_limit": {
+            "type": "integer"
+          },
+          "open_executions": {
+            "type": "integer"
+          },
+          "slots_free": {
+            "type": "integer"
+          },
+          "slots_held": {
+            "type": "integer"
+          },
+          "slots_total": {
+            "type": "integer"
+          },
+          "workers": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "WorkflowList": {
         "properties": {
           "workflows": {
@@ -665,6 +765,61 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/alerts": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad pagination"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error envelope"
+          }
+        },
+        "summary": "Redacted alert log, newest first"
+      }
+    },
     "/analytics/{name}": {
       "get": {
         "parameters": [
@@ -1291,6 +1446,158 @@
           }
         },
         "summary": "Verify a code-claim as a workbench run (Guard -> Veritas -> Chronicle -> Proof)"
+      }
+    },
+    "/emergency/clear": {
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmergencyClear"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error envelope"
+          }
+        },
+        "summary": "Re-open admission"
+      }
+    },
+    "/emergency/stop": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "approval": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "confirm"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmergencyResult"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing confirm"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error envelope"
+          }
+        },
+        "summary": "Cancel all open runs + freeze admission (confirm)"
+      }
+    },
+    "/events/stream": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "exec_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timeout_s",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "text/event-stream; closes after limit events or timeout_s"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad stream params"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error envelope"
+          }
+        },
+        "summary": "Bounded server-sent event stream"
       }
     },
     "/executions": {
@@ -2004,6 +2311,128 @@
           }
         },
         "summary": "Evidence graph with failure + offline replay status"
+      }
+    },
+    "/executions/{id}/pause": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "approval": {
+                    "type": "string"
+                  },
+                  "seconds": {
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PauseResult"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Non-studio run / bad seconds"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error envelope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unknown execution"
+          }
+        },
+        "summary": "Hold a studio run at a step boundary (bounded)"
+      }
+    },
+    "/executions/{id}/resume": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeResult"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error envelope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unknown execution"
+          }
+        },
+        "summary": "Resume a paused run"
       }
     },
     "/executions/{id}/timeline": {
@@ -3323,6 +3752,33 @@
           }
         },
         "summary": "Export a workflow definition"
+      }
+    },
+    "/workers": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workers"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error envelope"
+          }
+        },
+        "summary": "Live capacity + per-worker health"
       }
     },
     "/workflows": {

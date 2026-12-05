@@ -106,7 +106,7 @@ export async function viewRun(el, id, badges) {
       return 'retry';
     }
     const r = record;
-    const live = r.status === 'queued' || r.status === 'running';
+    const live = r.status === 'queued' || r.status === 'running' || r.status === 'paused';
     const prog = r.progress || {};
     badges.innerHTML = statusPill(r.status) + ' ' + verdictPill(r.verdict);
 
@@ -303,9 +303,18 @@ export async function viewRun(el, id, badges) {
         + `<div style="display:flex;gap:10px;align-items:center"><span class="pulse live" aria-hidden="true"></span>`
         + `<strong>Phase: ${esc(prog.phase || r.status)}</strong>`
         + `<span class="dim">actions observed: ${prog.actions_seen ?? 0}</span>`
-        + `<span style="flex:1"></span><button class="btn danger" id="run-cancel">Cancel run</button></div>`
+        + `<span style="flex:1"></span>`
+        + (String(r.workflow_id || '').startsWith('studio:')
+          ? (r.status === 'paused'
+            ? `<button class="btn" id="run-resume">Resume</button>`
+            : `<button class="btn" id="run-pause">Pause 60s</button>`)
+          : '')
+        + `<button class="btn danger" id="run-cancel">Cancel run</button></div>`
         + `<div class="progress"><div class="bar"><div class="fill" style="--fill:0.45"></div></div></div>`
-        + `<p class="caption">Live state, refreshing every second. Actions appear below as the observer records them.</p></div>` : '')
+        + (r.status === 'paused'
+          ? `<p class="caption">Paused at a step boundary: the worker holds its slot and resumes on Resume or expiry.</p>`
+          : `<p class="caption">Live state, refreshing every second. Actions appear below as the observer records them.</p>`)
+        + `</div>` : '')
       + `<div class="panel wb-anchor" id="run-result"><h2>Result</h2>`
       + `<div class="kv">`
       + `<div class="cell"><div class="k">Verdict</div><div class="v">${verdictPill(r.verdict)}${sealBadge(r.seal, live)}</div></div>`
@@ -424,9 +433,37 @@ export async function viewRun(el, id, badges) {
     if (cancel) cancel.addEventListener('click', async () => {
       cancel.disabled = true;
       await api.cancel(r.id);
-      load();
+      // A request is not a termination: keep polling the row's
+      // real state until it actually settles.
+      const state = await load();
+      if (state === 'live') armPolling();
+    });
+    const pause = el.querySelector('#run-pause');
+    if (pause) pause.addEventListener('click', async () => {
+      pause.disabled = true;
+      await api.pause(r.id, 60);
+      const state = await load();
+      if (state === 'live') armPolling();
+    });
+    const resume = el.querySelector('#run-resume');
+    if (resume) resume.addEventListener('click', async () => {
+      resume.disabled = true;
+      await api.resume(r.id);
+      const state = await load();
+      if (state === 'live') armPolling();
     });
     return live ? 'live' : 'done';
+  }
+
+  function armPolling() {
+    if (timer) return;
+    timer = setInterval(async () => {
+      const state = await load();
+      if (state === 'done' || state === null) {
+        clearInterval(timer);
+        timer = null;
+      }
+    }, 1000);
   }
 
   // Before/after shell: sync (survives live reloads via closure state).
@@ -500,12 +537,7 @@ export async function viewRun(el, id, badges) {
 
   el.innerHTML = `<div class="panel"><p class="dim" style="margin:0">Loading execution…</p></div>`;
   const first = await load();
-  if (first === 'live' || first === 'retry') {
-    timer = setInterval(async () => {
-      const state = await load();
-      if (state === 'done' || state === null) clearInterval(timer);
-    }, 1000);
-  }
+  if (first === 'live' || first === 'retry') armPolling();
   return () => { if (timer) clearInterval(timer); if (conv) conv.destroy(); };
 }
 

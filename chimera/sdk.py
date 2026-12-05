@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 API_PREFIX = "/api/workbench"
 SDK_VERSION = "1"
 
-_LIVE = ("queued", "running")
+_LIVE = ("queued", "running", "paused")
 
 
 class ChimeraError(Exception):
@@ -261,6 +261,32 @@ class Client:
         return bool(self._call(
             "POST", f"/executions/{exec_id}/cancel", {}
         ).get("cancelled", False))
+
+    def pause(self, exec_id: str, seconds: float = 60.0) -> bool:
+        return bool(self._call(
+            "POST", f"/executions/{exec_id}/pause",
+            {"seconds": seconds}).get("paused", False))
+
+    def resume(self, exec_id: str) -> bool:
+        return bool(self._call(
+            "POST", f"/executions/{exec_id}/resume", {}
+        ).get("resumed", False))
+
+    def workers(self) -> Dict[str, Any]:
+        return self._call("GET", "/workers")
+
+    def alerts(self, page: int = 1,
+               page_size: int = 50) -> Dict[str, Any]:
+        return self._call(
+            "GET", f"/alerts?page={page}&page_size={page_size}")
+
+    def emergency_stop(self, reason: str = "sdk stop") -> Dict[str, Any]:
+        return self._call("POST", "/emergency/stop",
+                          {"confirm": True, "reason": reason})
+
+    def emergency_clear(self) -> bool:
+        return bool(self._call(
+            "POST", "/emergency/clear", {}).get("cleared", False))
 
     def submit_codeclaim(self, repo: str, claim: Dict[str, Any], *,
                          approval: Optional[str] = None,

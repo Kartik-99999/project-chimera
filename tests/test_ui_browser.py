@@ -128,3 +128,85 @@ def test_ui_executes_and_shows_step_status(served):
             assert "02-verify-text" in checks
         finally:
             browser.close()
+
+
+@needs_browser_ui
+def test_ops_view_shows_health_alerts_and_inbox(served):
+    import json as _json
+    import urllib.request
+
+    from playwright.sync_api import sync_playwright
+
+    base, state = served
+    # Seed one denial so the alerts panel has something true to show.
+    req = urllib.request.Request(
+        f"{base}/api/workbench/approvals",
+        data=_json.dumps({"action": "deploy.prod", "scope": {},
+                          "params": {}}).encode("utf-8"),
+        method="POST", headers={"Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(req, timeout=10)
+    except Exception:
+        pass
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.goto(f"{base}/workbench/#/ops",
+                      wait_until="networkidle")
+            page.wait_for_selector("text=Worker health",
+                                   timeout=15000)
+            body = page.inner_text("#main")
+            assert "Browser slots" in body
+            assert "Approval inbox" in body
+            assert "Emergency stop" in body
+            assert "deploy.prod" in body
+        finally:
+            browser.close()
+
+
+@needs_browser_ui
+def test_cancel_flow_shows_real_state_until_settled(served):
+    import json as _json
+    import urllib.request
+
+    from playwright.sync_api import sync_playwright
+
+    base, state = served
+
+    def api(method, path, payload=None):
+        data = _json.dumps(payload or {}).encode("utf-8") \
+            if method == "POST" else None
+        req = urllib.request.Request(
+            base + path, data=data, method=method,
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as res:
+            return _json.loads(res.read().decode("utf-8"))
+
+    wid = state.store.create_studio_workflow({
+        "name": "Slow", "description": "", "environment": "demo",
+        "env_params": {}})
+    state.store.save_studio_version(wid, {"steps": [
+        {"key": "go", "type": "navigate", "url": "demo"},
+        {"key": "linger", "type": "wait", "condition": "visible",
+         "selector": "#never-appears", "timeout_ms": 60000}]})
+    created = api("POST", "/api/workbench/executions", {
+        "workflow_id": f"studio:{wid}", "driver": "chimera",
+        "params": {"variables": {}}})
+    exec_id = created["id"]
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.goto(f"{base}/workbench/#/run/{exec_id}",
+                      wait_until="networkidle")
+            page.wait_for_selector("#run-cancel", timeout=30000)
+            assert "Running" in page.inner_text("#main")
+            page.click("#run-cancel")
+            # The page must never claim Cancelled while the row is
+            # still live: poll until the real terminal state shows.
+            page.wait_for_selector("text=Cancelled", timeout=90000)
+            record = state.store.get_execution(exec_id)
+            assert record["status"] == "cancelled"
+        finally:
+            browser.close()

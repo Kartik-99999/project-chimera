@@ -88,6 +88,69 @@ def _paths() -> Dict[str, Any]:
                     "responses": {
                         "200": {"description": "OpenAPI 3.0 JSON"},
                         "403": _err()}}},
+        "/workers": {
+            "get": {"summary": "Live capacity + per-worker health",
+                    "responses": {
+                        "200": _json("Workers", "ok"),
+                        "403": _err()}}},
+        "/alerts": {
+            "get": {"summary": "Redacted alert log, newest first",
+                    "parameters": [
+                        {"name": "page", "in": "query",
+                         "required": False,
+                         "schema": {"type": "integer"}},
+                        {"name": "page_size", "in": "query",
+                         "required": False,
+                         "schema": {"type": "integer"}}],
+                    "responses": {
+                        "200": _json("AlertList", "ok"),
+                        "400": _err("Bad pagination"),
+                        "403": _err()}}},
+        "/events/stream": {
+            "get": {"summary": "Bounded server-sent event stream",
+                    "parameters": [
+                        {"name": "exec_id", "in": "query",
+                         "required": False,
+                         "schema": {"type": "string"}},
+                        {"name": "since", "in": "query",
+                         "required": False,
+                         "schema": {"type": "integer"}},
+                        {"name": "limit", "in": "query",
+                         "required": False,
+                         "schema": {"type": "integer"}},
+                        {"name": "timeout_s", "in": "query",
+                         "required": False,
+                         "schema": {"type": "number"}}],
+                    "responses": {
+                        "200": {"description": "text/event-stream; "
+                                               "closes after limit "
+                                               "events or timeout_s"},
+                        "400": _err("Bad stream params"),
+                        "403": _err()}}},
+        "/emergency/stop": {
+            "post": {"summary": "Cancel all open runs + freeze "
+                                "admission (confirm)",
+                     "requestBody": {
+                         "required": True,
+                         "content": {"application/json": {
+                             "schema": {"type": "object",
+                                       "required": ["confirm"],
+                                       "properties": {
+                                           "confirm": {
+                                               "type": "boolean"},
+                                           "reason": {
+                                               "type": "string"},
+                                           "approval": {
+                                               "type": "string"}}}}}},
+                     "responses": {
+                         "200": _json("EmergencyResult", "ok"),
+                         "400": _err("Missing confirm"),
+                         "403": _err()}}},
+        "/emergency/clear": {
+            "post": {"summary": "Re-open admission",
+                     "responses": {
+                         "200": _json("EmergencyClear", "ok"),
+                         "403": _err()}}},
         "/workflows": {
             "get": {"summary": "Available workflow definitions",
                     "responses": {
@@ -138,6 +201,31 @@ def _paths() -> Dict[str, Any]:
                     "403": _err("History rows are immutable"),
                     "404": _err("Unknown execution"),
                     "409": _err("Run still live")}}},
+        "/executions/{id}/pause": {
+            "post": {"summary": "Hold a studio run at a step "
+                                "boundary (bounded)",
+                     "parameters": [get_id],
+                     "requestBody": {
+                         "required": False,
+                         "content": {"application/json": {
+                             "schema": {"type": "object",
+                                       "properties": {
+                                           "seconds": {
+                                               "type": "number"},
+                                           "approval": {
+                                               "type": "string"}}}}}},
+                     "responses": {
+                         "200": _json("PauseResult", "ok"),
+                         "400": _err("Non-studio run / bad seconds"),
+                         "403": _err(),
+                         "404": _err("Unknown execution")}}},
+        "/executions/{id}/resume": {
+            "post": {"summary": "Resume a paused run",
+                     "parameters": [get_id],
+                     "responses": {
+                         "200": _json("ResumeResult", "ok"),
+                         "403": _err(),
+                         "404": _err("Unknown execution")}}},
         "/executions/{id}/cancel": {
             "post": {"summary": "Request cancellation of a live run",
                      "parameters": [get_id],
@@ -583,7 +671,22 @@ def _schemas() -> Dict[str, Any]:
             "properties": {"deleted": {"type": "string"}}},
         "CancelResult": {
             "type": "object",
-            "properties": {"cancelled": {"type": "boolean"}}},
+            "properties": {
+                "cancelled": {"type": "boolean"},
+                "status": {"type": "string",
+                          "description": "Row state right now; a "
+                                         "request is not a "
+                                         "termination"}}},
+        "PauseResult": {
+            "type": "object",
+            "properties": {
+                "paused": {"type": "boolean"},
+                "status": {"type": "string"}}},
+        "ResumeResult": {
+            "type": "object",
+            "properties": {
+                "resumed": {"type": "boolean"},
+                "status": {"type": "string"}}},
         "ApprovalRef": {
             "type": "object",
             "properties": {"approval": {"type": "string"}}},
@@ -677,6 +780,35 @@ def _schemas() -> Dict[str, Any]:
         "RevokeResult": {
             "type": "object",
             "properties": {"revoked": {"type": "boolean"}}},
+        "Workers": {
+            "type": "object",
+            "properties": {
+                "slots_total": {"type": "integer"},
+                "slots_held": {"type": "integer"},
+                "slots_free": {"type": "integer"},
+                "open_executions": {"type": "integer"},
+                "inflight_limit": {"type": "integer"},
+                "frozen": {"type": "boolean"},
+                "workers": {"type": "array",
+                           "items": {"type": "object"}}}},
+        "AlertList": {
+            "type": "object",
+            "properties": {
+                "rows": {"type": "array",
+                        "items": {"type": "object"}},
+                "page": {"type": "integer"},
+                "page_size": {"type": "integer"},
+                "total": {"type": "integer"}}},
+        "EmergencyResult": {
+            "type": "object",
+            "properties": {
+                "frozen": {"type": "boolean"},
+                "cancelled": {"type": "array",
+                             "items": {"type": "string"}},
+                "reason": {"type": "string"}}},
+        "EmergencyClear": {
+            "type": "object",
+            "properties": {"cleared": {"type": "boolean"}}},
         "ImportResult": {
             "type": "object",
             "properties": {

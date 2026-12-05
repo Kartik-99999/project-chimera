@@ -66,7 +66,7 @@ def collect_candidates(store: Any, root: Any, keep_days: int,
         if not rows:
             break
         for row in rows:
-            if row.get("status") in ("queued", "running"):
+            if row.get("status") in ("queued", "running", "paused"):
                 continue
             completed = _parse_ts(row.get("completed_at"))
             created = _parse_ts(row.get("created_at"))
