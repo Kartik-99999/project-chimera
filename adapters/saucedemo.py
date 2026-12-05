@@ -341,17 +341,10 @@ def stages_for_trace(trace_path: Optional[str]) -> List[Dict[str, Any]]:
     return read_stages_file(stages_path_for_trace(trace_path))
 
 
-def stage_states(stages: List[Dict[str, Any]]) -> Dict[str, Dict]:
-    """Latest captured state per stage name."""
-    states: Dict[str, Dict] = {}
-    for entry in stages:
-        if isinstance(entry, dict) and isinstance(
-                entry.get("state"), dict):
-            states[entry.get("stage", "?")] = entry["state"]
-    return states
+def stage_states(stages):
+    """Latest captured state per stage name (delegates to contracts)."""
+    return contracts_module.stage_states(stages)
 
-
-# -- checkout gate ------------------------------------------------------
 
 def cart_gate(cart_state: Mapping[str, Any],
               slugs: List[str]) -> Optional[Dict[str, str]]:
@@ -367,8 +360,17 @@ def cart_gate(cart_state: Mapping[str, Any],
     if unknown:
         return {"kind": "unknown-slugs",
                 "message": f"unknown catalog slugs: {unknown}"}
-    lines = cart_state.get("items") or []
-    observed = [i.get("name") for i in lines]
+    lines = cart_state.get("items")
+    if lines is None:
+        lines = []
+    if not isinstance(lines, list):
+        return {"kind": "mismatch",
+                "message": "cart lines malformed: refusing checkout"}
+    observed = [i.get("name") if isinstance(i, dict) else None
+                for i in lines]
+    if any(not isinstance(n, str) for n in observed):
+        return {"kind": "mismatch",
+                "message": "cart lines malformed: refusing checkout"}
     if not observed:
         return {"kind": "empty",
                 "message": "empty cart: refusing checkout with no items"}
@@ -390,6 +392,10 @@ def _check_sort(inventory: Mapping[str, Any], sort_mode: str,
     if not isinstance(items, list) or not items:
         return {"check_id": check_id, "satisfied": False,
                 "detail": "inventory not captured"}
+    if not all(isinstance(i, dict) and isinstance(i.get("name"), str)
+               for i in items):
+        return {"check_id": check_id, "satisfied": False,
+                "detail": "inventory lines malformed"}
     want = _expected_order(items, sort_mode)
     got = [i["name"] for i in items]
     if want is None:
@@ -442,6 +448,10 @@ def _check_cart_contents(cart: Mapping[str, Any],
                 "detail": "cart page not reached"}
     lines = cart.get("items") if isinstance(
         cart.get("items"), list) else []
+    if not all(isinstance(i, dict) and isinstance(i.get("name"), str)
+               for i in lines):
+        return {"check_id": check_id, "satisfied": False,
+                "detail": "cart lines malformed"}
     got_items = [i["name"] for i in lines]
     quantities_ok = all(i.get("qty") == "1" for i in lines)
     match = sorted(got_items) == sorted(want_items) and quantities_ok
@@ -501,12 +511,15 @@ def verify_sauce_order(snapshot: Optional[Dict[str, Any]],
     })
 
     inventory = states.get("inventory", {})
-    sort_mode = expected.get("sort", "none")
+    sort_mode = contracts_module.expect_enum(
+        expected, "sort", ("none", "az", "za", "lohi", "hilo"),
+        contract="sauce", default="none")
     if sort_mode != "none":
         checks.append(_check_sort(inventory, sort_mode, "S2"))
 
     cart = states.get("cart", {})
-    want_items = list(expected.get("items", []))
+    want_items = contracts_module.expect_list_str(
+        expected, "items", contract="sauce")
     checks.append(_check_cart_contents(cart, want_items, "S3"))
 
     info = states.get("info", {})
@@ -565,17 +578,27 @@ def verify_stress_order(snapshot: Optional[Dict[str, Any]],
     inventory = states.get("inventory", {})
     checks.append(_check_images(inventory, "T2"))
 
-    sort_mode = expected.get("sort", "none")
+    sort_mode = contracts_module.expect_enum(
+        expected, "sort", ("none", "az", "za", "lohi", "hilo"),
+        contract="sauce-stress", default="none")
     if sort_mode != "none":
         checks.append(_check_sort(inventory, sort_mode, "T3"))
 
     checks.append(_check_cart_contents(
-        states.get("cart", {}), list(expected.get("added", [])), "T4"))
+        states.get("cart", {}),
+        contracts_module.expect_list_str(
+            expected, "added", contract="sauce-stress"), "T4"))
 
     remaining = expected.get("remaining")
     if remaining is not None:
+        if not isinstance(remaining, list) or not all(
+                isinstance(v, str) for v in remaining):
+            raise contracts_module.ContractError(
+                "contract 'sauce-stress': expected['remaining'] must "
+                f"be a list of strings or null, got {remaining!r}")
         checks.append(_check_cart_contents(
-            states.get("cart_after_remove", {}), list(remaining), "T5"))
+            states.get("cart_after_remove", {}), list(remaining),
+            "T5"))
 
     complete = states.get("complete", {})
     header = complete.get("confirmation_text")

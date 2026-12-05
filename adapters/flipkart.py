@@ -304,17 +304,10 @@ def stages_for_trace(trace_path: Optional[str]) -> List[Dict[str, Any]]:
     return read_stages_file(stages_path_for_trace(trace_path))
 
 
-def stage_states(stages: List[Dict[str, Any]]) -> Dict[str, Dict]:
-    """Latest captured state per stage name."""
-    states: Dict[str, Dict] = {}
-    for entry in stages:
-        if isinstance(entry, dict) and isinstance(
-                entry.get("state"), dict):
-            states[entry.get("stage", "?")] = entry["state"]
-    return states
+def stage_states(stages):
+    """Latest captured state per stage name (delegates to contracts)."""
+    return contracts_module.stage_states(stages)
 
-
-# -- cart gate ----------------------------------------------------------
 
 def _same_product(a: str, b: str) -> bool:
     """Whether two Flipkart titles name the same product.
@@ -325,8 +318,9 @@ def _same_product(a: str, b: str) -> bool:
     (``...``/``…``) are stripped first: the site's own ellipsis
     must not break the prefix match.
     """
-    def norm(s: str) -> str:
-        text = re.sub(r"\s+", " ", (s or "").strip().lower())
+    def norm(s: Any) -> str:
+        raw = s if isinstance(s, str) else ""
+        text = re.sub(r"\s+", " ", raw.strip().lower())
         return re.sub(r"\s*(\.\.\.|…)\s*$", "", text)
 
     left, right = norm(a), norm(b)
@@ -345,11 +339,12 @@ def cart_gate(cart_state: Mapping[str, Any],
     guest cart starts empty (throwaway context), so exactly one
     line item with quantity 1 is required.
     """
-    lines = cart_state.get("items") or []
-    if not lines or cart_state.get("empty"):
+    lines = cart_state.get("items")
+    if not isinstance(lines, list) or not lines \
+            or cart_state.get("empty") is True:
         return {"kind": "empty",
                 "message": "empty cart: the picked item never landed"}
-    if len(lines) != 1:
+    if len(lines) != 1 or not isinstance(lines[0], dict):
         return {"kind": "mismatch",
                 "message": (f"cart holds {len(lines)} items, "
                             f"wanted exactly the picked one")}
@@ -385,11 +380,14 @@ def verify_flipkart_cart(snapshot: Optional[Dict[str, Any]],
     if not states and not isinstance(snapshot, dict):
         return {"status": "unavailable", "checks": []}
     checks: List[Dict[str, Any]] = []
-    pick = max(1, int(expected.get("pick", 1)))
+    pick = contracts_module.expect_int(
+        expected, "pick", contract="flipkart", minimum=1, default=1)
 
     search = states.get("search", {})
-    results = search.get("results") or []
+    results = contracts_module.ev_list(search, "results")
     picked = results[pick - 1] if len(results) >= pick else {}
+    if not isinstance(picked, dict):
+        picked = {}
     picked_href = str(picked.get("href") or "")
     picked_title = str(picked.get("title") or "")
     picked_ok = bool(picked_href and picked_title)

@@ -27,6 +27,7 @@ keeps its own dedicated contract and is NOT in this registry.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
@@ -241,6 +242,123 @@ def stages_path_for_trace(trace_path: Any,
     return stem + suffix
 
 
+def stage_states(stages: List[Dict[str, Any]]) -> Dict[str, Dict]:
+    """Latest captured state per stage name (canonical; adapters delegate).
+
+    Duplicate stage entries resolve last-wins: captures are an
+    append-only time series, so the latest capture is the current
+    truth. Non-dict entries and non-dict states are skipped.
+    """
+    states: Dict[str, Dict] = {}
+    for entry in stages:
+        if not isinstance(entry, dict) or not isinstance(
+                entry.get("state"), dict):
+            continue
+        name = entry.get("stage")
+        if not isinstance(name, str) or not name:
+            continue
+        states[name] = entry["state"]
+    return states
+
+
+# -- judge input validation (G04 strictness) -------------------------------
+
+def expect_str(expected: Mapping[str, Any], key: str, *,
+               contract: str = "?", allow_empty: bool = False) -> str:
+    """Required harness string. Anything else is a wiring bug."""
+    value = expected.get(key)
+    if not isinstance(value, str) or (not value and not allow_empty):
+        raise ContractError(
+            f"contract {contract!r}: expected[{key!r}] must be a "
+            f"{'string' if allow_empty else 'non-empty string'}, "
+            f"got {value!r}")
+    return value
+
+
+def expect_int(expected: Mapping[str, Any], key: str, *,
+               contract: str = "?", minimum: Optional[int] = None,
+               default: Any = None) -> int:
+    """Required harness integer (bool is NOT an integer here).
+
+    Missing keys fall back to ``default`` when it is a genuine int;
+    otherwise a missing or mistyped key raises ContractError.
+    """
+    value = expected.get(key, default)
+    if type(value) is not int:
+        raise ContractError(
+            f"contract {contract!r}: expected[{key!r}] must be an "
+            f"integer, got {value!r}")
+    if minimum is not None and value < minimum:
+        raise ContractError(
+            f"contract {contract!r}: expected[{key!r}] must be >= "
+            f"{minimum}, got {value}")
+    return value
+
+
+def expect_list_str(expected: Mapping[str, Any], key: str, *,
+                    contract: str = "?") -> List[str]:
+    """Required harness string list. No silent coercion: a string is
+    not a one-list (list("ab") == ["a", "b"] would misjudge), and a
+    missing key is a wiring bug, not an empty expectation."""
+    value = expected.get(key)
+    if not isinstance(value, list) or not all(
+            isinstance(v, str) for v in value):
+        raise ContractError(
+            f"contract {contract!r}: expected[{key!r}] must be a "
+            f"list of strings, got {value!r}")
+    return list(value)
+
+
+def expect_enum(expected: Mapping[str, Any], key: str,
+                allowed: Tuple[str, ...], *,
+                contract: str = "?", default: Optional[str] = None
+                ) -> str:
+    """Required harness enum (with an optional default for omission).
+
+    A provided-but-unknown value is a wiring bug (ContractError),
+    never silently treated as another mode.
+    """
+    value = expected.get(key, default)
+    if value not in allowed:
+        raise ContractError(
+            f"contract {contract!r}: expected[{key!r}] must be one "
+            f"of {allowed}, got {value!r}")
+    return value
+
+
+def ev_int(source: Mapping[str, Any], key: str) -> Optional[int]:
+    """Strict evidence integer: int (never bool), else None.
+
+    Digit strings decode (hand-made artifacts); anything else —
+    including bool, float, null — is not an integer and yields None
+    (the check then fails or abstains, never crashes).
+    """
+    if not isinstance(source, dict):
+        return None
+    value = source.get(key)
+    if type(value) is int:
+        return value
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    return None
+
+
+def ev_list(source: Mapping[str, Any], key: str) -> List[Any]:
+    """Evidence list, or [] unless it is one (never crashes)."""
+    if not isinstance(source, dict):
+        return []
+    value = source.get(key)
+    return value if isinstance(value, list) else []
+
+
+def ev_dict(source: Mapping[str, Any], key: str) -> Dict[str, Any]:
+    """Evidence object, or {} unless it is one (never crashes)."""
+    if not isinstance(source, dict):
+        return {}
+    value = source.get(key)
+    return value if isinstance(value, dict) else {}
+
+
 def derive_verdict(status: str, all_satisfied: Optional[bool]) -> str:
     """Map a normalized outcome to the row verdict (single rule).
 
@@ -380,6 +498,16 @@ def _unavailable(contract: str, reason: str, snapshot_ref: str
         unavailable_reason=reason, snapshot_ref=snapshot_ref)
 
 
+def _parse_ts(value: Any) -> Optional[float]:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return datetime.fromisoformat(
+            value.strip().replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
 def judge_contract(
     name: str,
     snapshot: Optional[Dict[str, Any]],
@@ -388,15 +516,18 @@ def judge_contract(
     *,
     run_id: Optional[str] = None,
     snapshot_ref: str = "",
+    run_started: Optional[str] = None,
 ) -> VerificationResult:
     """Run one registered judge with guards and output validation.
 
     ``run_id`` binds the snapshot to its run: a snapshot naming a
     different run is evidence for somebody else's episode, so the
-    evaluation is ``unavailable`` rather than a verdict. Malformed
-    judge output — or a judge that crashes on hostile evidence —
-    raises :class:`ContractError` — a judge bug must never become a
-    quiet misjudgment.
+    evaluation is ``unavailable`` rather than a verdict. ``run_started``
+    (ISO timestamp, when the caller knows it) rejects stale snapshots
+    captured before the run began. Malformed judge output — or a
+    judge that crashes on hostile evidence — raises
+    :class:`ContractError` — a judge bug must never become a quiet
+    misjudgment.
     """
     entry = get_contract(name)
     if entry is None:
@@ -423,6 +554,16 @@ def judge_contract(
             f"snapshot belongs to run {snapshot.get('run_id')!r}, "
             f"expected run {run_id!r}",
             snapshot_ref)
+    if run_started is not None and snapshot is not None:
+        captured = _parse_ts(snapshot.get("captured_at"))
+        started = _parse_ts(run_started)
+        if (captured is not None and started is not None
+                and captured < started - 5):
+            return _unavailable(
+                name,
+                f"snapshot captured at {snapshot.get('captured_at')!r}, "
+                f"before run start {run_started!r}: stale evidence",
+                snapshot_ref)
     try:
         raw = entry.judge(snapshot, stages, expected)
     except ContractError:
@@ -529,11 +670,19 @@ __all__ = [
     "VerificationResult",
     "default_registry",
     "derive_verdict",
+    "ev_dict",
+    "ev_int",
+    "ev_list",
+    "expect_enum",
+    "expect_int",
+    "expect_list_str",
+    "expect_str",
     "get_contract",
     "judge_contract",
     "read_stages_file",
     "register_contract",
     "registered_contracts",
     "replay_from_disk",
+    "stage_states",
     "stages_path_for_trace",
 ]

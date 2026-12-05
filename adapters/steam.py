@@ -191,17 +191,10 @@ def stages_for_trace(trace_path: str | None) -> List[Dict[str, Any]]:
     return read_stages_file(stages_path_for_trace(trace_path))
 
 
-def stage_states(stages: List[Dict[str, Any]]) -> Dict[str, Dict]:
-    """Latest captured state per stage name."""
-    states: Dict[str, Dict] = {}
-    for entry in stages:
-        if isinstance(entry, dict) and isinstance(
-                entry.get("state"), dict):
-            states[entry.get("stage", "?")] = entry["state"]
-    return states
+def stage_states(stages):
+    """Latest captured state per stage name (delegates to contracts)."""
+    return contracts_module.stage_states(stages)
 
-
-# -- independent verification --------------------------------------------
 
 def verify_steam_price(snapshot: Dict[str, Any] | None,
                        stages: List[Dict[str, Any]],
@@ -216,16 +209,14 @@ def verify_steam_price(snapshot: Dict[str, Any] | None,
     if not states and not isinstance(snapshot, dict):
         return {"status": "unavailable", "checks": []}
     checks: List[Dict[str, Any]] = []
-    try:
-        pick = int(expected.get("pick") or 0)
-    except (TypeError, ValueError):
-        pick = 0
+    pick = contracts_module.expect_int(
+        expected, "pick", contract="steam", minimum=1, default=1)
 
     search = states.get("search", {})
     results = search.get("results")
     if not isinstance(results, list):
         results = []
-    count = int(search.get("count") or 0)
+    count = contracts_module.ev_int(search, "count") or 0
     picked = results[pick - 1] if 1 <= pick <= len(results) else {}
     picked_name = str(picked.get("name") or "") if isinstance(
         picked, dict) else ""

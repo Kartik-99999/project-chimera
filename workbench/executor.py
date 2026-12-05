@@ -1031,7 +1031,8 @@ class Executor:
                     entry.load_stages(trace_path),
                     spec["expected"],
                     run_id=agent_run_id,
-                    snapshot_ref=snapshot_ref)
+                    snapshot_ref=snapshot_ref,
+                    run_started=progress.get("started_at"))
             except contracts_module.ContractError as exc:
                 # Verifier failure, NOT execution failure: the run's
                 # own outcome stands, the verdict abstains, and the
@@ -1050,7 +1051,8 @@ class Executor:
                 snapshot=snapshot,
                 expected_stored_name=spec["expected"],
                 snapshot_ref=snapshot_ref, run_id=agent_run_id,
-                observation_error=outcome.get("observation_error"))
+                observation_error=outcome.get("observation_error"),
+                run_started=progress.get("started_at"))
             status = evidence.status
             checks = [{"check_id": c.postcondition_id,
                        "satisfied": c.satisfied, "detail": c.detail}

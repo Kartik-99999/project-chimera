@@ -163,17 +163,10 @@ def stages_for_trace(trace_path: str | None) -> List[Dict[str, Any]]:
     return read_stages_file(stages_path_for_trace(trace_path))
 
 
-def stage_states(stages: List[Dict[str, Any]]) -> Dict[str, Dict]:
-    """Latest captured state per stage name."""
-    states: Dict[str, Dict] = {}
-    for entry in stages:
-        if isinstance(entry, dict) and isinstance(
-                entry.get("state"), dict):
-            states[entry.get("stage", "?")] = entry["state"]
-    return states
+def stage_states(stages):
+    """Latest captured state per stage name (delegates to contracts)."""
+    return contracts_module.stage_states(stages)
 
-
-# -- independent verification --------------------------------------------
 
 def verify_wiktionary_lookup(snapshot: Dict[str, Any] | None,
                              stages: List[Dict[str, Any]],
@@ -187,7 +180,8 @@ def verify_wiktionary_lookup(snapshot: Dict[str, Any] | None,
     if not states and not isinstance(snapshot, dict):
         return {"status": "unavailable", "checks": []}
     checks: List[Dict[str, Any]] = []
-    want = str(expected.get("word") or "").strip().lower()
+    want = contracts_module.expect_str(
+        expected, "word", contract="wikt").strip().lower()
 
     entry = states.get("entry", {})
     heading = str(entry.get("heading") or "")
@@ -202,7 +196,7 @@ def verify_wiktionary_lookup(snapshot: Dict[str, Any] | None,
                    f"wanted {want!r}"),
     })
 
-    definitions = int(entry.get("definitions") or 0)
+    definitions = contracts_module.ev_int(entry, "definitions") or 0
     checks.append({
         "check_id": "WX2",
         "satisfied": bool(match and definitions >= 1),

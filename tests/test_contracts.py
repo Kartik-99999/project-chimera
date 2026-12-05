@@ -243,14 +243,28 @@ def test_studio_partial_run_is_inconclusive_not_failure(registry):
     verified-failure; the contract aggregate says insufficient
     evidence instead — explicitly, here."""
     default_registry()
+    steps = {"steps": [{"order": 1, "type": "click", "label": "a"},
+                       {"order": 2, "type": "fill", "label": "b"}]}
     result = judge_contract(
         "studio", {"run_id": "r"},
-        [{"order": 1, "satisfied": True, "detail": "ok"}],
-        {"steps": [{"order": 1, "type": "click", "label": "a"},
-                   {"order": 2, "type": "fill", "label": "b"}]},
+        [{"order": 1, "type": "click", "status": "passed",
+          "satisfied": True, "detail": "ok",
+          "evidence": [
+              {"kind": "action", "action": "click",
+               "selector": "#go", "completed": True,
+               "attempt": 1}]}],
+        steps,
         run_id="r")
     assert result.status == "verified"
     assert [c.satisfied for c in result.checks] == [True, None]
+    # A legacy record (flag, no structured evidence) abstains rather
+    # than deciding: the judge never trusts the driver's verdict.
+    legacy = judge_contract(
+        "studio", {"run_id": "r"},
+        [{"order": 1, "satisfied": True, "detail": "ok"}],
+        steps,
+        run_id="r")
+    assert [c.satisfied for c in legacy.checks] == [None, None]
     assert result.all_satisfied is None
 
 

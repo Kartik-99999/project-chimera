@@ -255,14 +255,9 @@ def stages_for_trace(trace_path: str | None) -> List[Dict[str, Any]]:
     return read_stages_file(stages_path_for_trace(trace_path))
 
 
-def stage_states(stages: List[Dict[str, Any]]) -> Dict[str, Dict]:
-    """Latest captured state per stage name."""
-    states: Dict[str, Dict] = {}
-    for entry in stages:
-        if isinstance(entry, dict) and isinstance(
-                entry.get("state"), dict):
-            states[entry.get("stage", "?")] = entry["state"]
-    return states
+def stage_states(stages):
+    """Latest captured state per stage name (delegates to contracts)."""
+    return contracts_module.stage_states(stages)
 
 
 # -- independent verification --------------------------------------------
@@ -289,8 +284,9 @@ def _same_product(a: str, b: str) -> bool:
     normalized, non-trivial overlap) counts as a match. Same rule as
     the Flipkart adapter's ``_same_product``.
     """
-    def norm(s: str) -> str:
-        text = re.sub(r"\s+", " ", (s or "").strip().lower())
+    def norm(s: Any) -> str:
+        raw = s if isinstance(s, str) else ""
+        text = re.sub(r"\s+", " ", raw.strip().lower())
         return re.sub(r"\s*(\.\.\.|…)\s*$", "", text)
 
     left, right = norm(a), norm(b)
@@ -320,15 +316,13 @@ def verify_amazon_price(snapshot: Dict[str, Any] | None,
     if search.get("gate") is True or product.get("gate") is True:
         return {"status": "verified", "checks": _gate_checks()}
     checks: List[Dict[str, Any]] = []
-    try:
-        pick = int(expected.get("pick") or 0)
-    except (TypeError, ValueError):
-        pick = 0
+    pick = contracts_module.expect_int(
+        expected, "pick", contract="amazon", minimum=1, default=1)
 
     results = search.get("results")
     if not isinstance(results, list):
         results = []
-    count = int(search.get("count") or 0)
+    count = contracts_module.ev_int(search, "count") or 0
     picked = results[pick - 1] if 1 <= pick <= len(results) else {}
     picked_name = str(picked.get("name") or "") if isinstance(
         picked, dict) else ""

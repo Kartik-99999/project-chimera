@@ -141,17 +141,10 @@ def stages_for_trace(trace_path: str | None) -> List[Dict[str, Any]]:
     return read_stages_file(stages_path_for_trace(trace_path))
 
 
-def stage_states(stages: List[Dict[str, Any]]) -> Dict[str, Dict]:
-    """Latest captured state per stage name."""
-    states: Dict[str, Dict] = {}
-    for entry in stages:
-        if isinstance(entry, dict) and isinstance(
-                entry.get("state"), dict):
-            states[entry.get("stage", "?")] = entry["state"]
-    return states
+def stage_states(stages):
+    """Latest captured state per stage name (delegates to contracts)."""
+    return contracts_module.stage_states(stages)
 
-
-# -- independent verification --------------------------------------------
 
 def verify_github_search(snapshot: Dict[str, Any] | None,
                          stages: List[Dict[str, Any]],
@@ -168,11 +161,12 @@ def verify_github_search(snapshot: Dict[str, Any] | None,
     checks: List[Dict[str, Any]] = []
 
     found = states.get("search", {})
-    count = int(found.get("count") or 0)
+    count = contracts_module.ev_int(found, "count") or 0
     url = found.get("url")
     if not isinstance(url, str) or not url.strip():
         return {"status": "unavailable", "checks": []}
-    want_query = expected.get("query")
+    want_query = contracts_module.expect_str(
+        expected, "query", contract="gsearch")
     try:
         parsed_url = urlsplit(url)
         valid_target = bool(
