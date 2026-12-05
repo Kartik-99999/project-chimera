@@ -121,6 +121,14 @@ class WorkflowValidationError(ValueError):
     """User input failed workflow validation."""
 
 
+class ExecutorBusyError(WorkflowValidationError):
+    """Admission control refused a submit: too many open runs.
+
+    A subclass so generic validation handlers still work; callers
+    that distinguish SHOULD map it to 503 + retryable instead of 400.
+    """
+
+
 CREATE_PROJECT = WorkflowDefinition(
     workflow_id="create-project",
     title="Create a project",

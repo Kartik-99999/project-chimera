@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS executions (
     screenshot_path TEXT,
     actions_path TEXT,
     seal_path TEXT,                 -- tamper-evident seal sidecar (nullable)
+    artifact_bytes INTEGER,         -- sealed artifact total (nullable)
     progress_json TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_exec_source ON executions(source);
@@ -223,6 +224,14 @@ class Store:
                 self._conn.execute(
                     "ALTER TABLE executions ADD COLUMN seal_path TEXT")
                 columns.append("seal_path")
+            # Idempotent migration: per-run artifact accounting.
+            # Nullable: history predating accounting stays NULL
+            # (unknown), never zero.
+            if "artifact_bytes" not in columns:
+                self._conn.execute(
+                    "ALTER TABLE executions ADD COLUMN "
+                    "artifact_bytes INTEGER")
+                columns.append("artifact_bytes")
             self._conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_exec_campaign "
                 "ON executions(campaign_id)")
@@ -282,17 +291,21 @@ class Store:
         self._conn.commit()
         return exec_id
 
+    # Writable execution columns, shared by update_execution and
+    # complete_execution_if_open (single source; do not fork).
+    _EXECUTION_COLUMNS = frozenset({
+        "completed_at", "status", "verdict", "duration_ms", "error",
+        "error_type", "failure_category", "retries", "actions_count",
+        "trace_path", "snapshot_path", "screenshot_path",
+        "actions_path", "seal_path", "progress_json", "project_name",
+        "stage_timings_json", "artifact_bytes",
+    })
+
     @_locked
     def update_execution(self, exec_id: str,
                          fields: Mapping[str, Any]) -> None:
-        allowed = {
-            "completed_at", "status", "verdict", "duration_ms", "error",
-            "error_type", "failure_category", "retries", "actions_count",
-            "trace_path", "snapshot_path", "screenshot_path",
-            "actions_path", "seal_path", "progress_json", "project_name",
-            "stage_timings_json",
-        }
-        updates = {k: v for k, v in fields.items() if k in allowed}
+        updates = {k: v for k, v in fields.items()
+                   if k in self._EXECUTION_COLUMNS}
         if not updates:
             return
         self._conn.execute(
@@ -301,6 +314,37 @@ class Store:
             [*updates.values(), exec_id],
         )
         self._conn.commit()
+
+    @_locked
+    def count_open_executions(self) -> int:
+        """Queued + running executions (admission control input)."""
+        row = self._conn.execute(
+            "SELECT COUNT(*) FROM executions "
+            "WHERE status IN ('queued', 'running')").fetchone()
+        return int(row[0])
+
+    @_locked
+    def complete_execution_if_open(self, exec_id: str,
+                                   fields: Mapping[str, Any]) -> bool:
+        """Settle a run exactly once; False when already terminal.
+
+        The worker, the timeout monitor, and the error path race to
+        finish a run. A read-then-write here loses (a success can
+        overwrite a timeout or vice versa), so the state transition
+        is one conditional UPDATE: only ``queued``/``running`` rows
+        move, and the winner is whoever commits first.
+        """
+        updates = {k: v for k, v in fields.items()
+                   if k in self._EXECUTION_COLUMNS}
+        if not updates:
+            return False
+        cursor = self._conn.execute(
+            f"UPDATE executions SET {', '.join(f'{k}=?' for k in updates)} "
+            f"WHERE id=? AND status IN ('queued', 'running')",
+            [*updates.values(), exec_id],
+        )
+        self._conn.commit()
+        return cursor.rowcount > 0
 
     @_locked
     def replace_actions(self, exec_id: str,

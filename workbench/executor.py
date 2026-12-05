@@ -17,6 +17,7 @@ log while the driver runs, and cancellation flows through
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 from datetime import datetime
@@ -79,9 +80,11 @@ from chimera.agent import (
     submit_contact_form,
 )
 from chimera.safety import CancellationToken
+from workbench import proctree as proctree_module
 from workbench.store import Store, utcnow
 from workbench.workflows import (
     SCENARIO_FAULTS,
+    ExecutorBusyError,
     WorkflowValidationError,
     get_workflow,
 )
@@ -96,6 +99,34 @@ CHIMERA_ACTION_TIMEOUT_MS = 5000  # fixed agent default; not overridable
 #: (daemon thread; dies with the server process).
 RUN_TIMEOUT_S = 600.0
 
+#: Per-run artifact budget (bytes, across trace + snapshot +
+#: actions + screenshot + seal). Current drivers write kilobytes;
+#: the cap is defense-in-depth against a bloated evidence write,
+#: and bounds worst-case disk per admitted run. A breach fails the
+#: run like a timeout (evidence stays on disk, sealed).
+MAX_ARTIFACT_BYTES_PER_RUN = 25 * 1024 * 1024
+
+#: Grace between the cooperative stop request (wall-clock timeout)
+#: and SIGTERM/SIGKILL of the run's browser tree (seconds). A
+#: responsive worker unwinds inside this window and is never killed.
+KILL_GRACE_S = 5.0
+
+#: Grace between a user cancel and the hard kill (seconds). Longer
+#: than KILL_GRACE_S: cancel races a worker that is mid-teardown.
+CANCEL_KILL_GRACE_S = 10.0
+
+#: How long the monitor waits for a killed worker to unwind before
+#: giving up (seconds). Past this the thread is leaked (daemon: dies
+#: with the server) and the run slot with it; only a non-browser
+#: wedge reaches here, since killing the browser tree breaks every
+#: Playwright call out of its wait.
+AWAIT_WORKER_S = 30.0
+
+#: Serializes browser launches process-wide so the before/after
+#: child diff attributes each driver/browser process to exactly one
+#: run. Launches take ~1 s and are infrequent; contention is cheap.
+_LAUNCH_LOCK = threading.Lock()
+
 # error_type -> failure_category taxonomy for analytics.
 _FAILURE_TOKENS = (
     ("timeout", "timeout"),
@@ -105,6 +136,7 @@ _FAILURE_TOKENS = (
     ("tracewrite", "missing-evidence"),
     ("snapshot", "missing-evidence"),
     ("targetclosed", "browser-error"),
+    ("artifactbudget", "artifact-over-cap"),
 )
 
 
@@ -192,9 +224,14 @@ class Executor:
                  chimera_factory: Optional[Callable] = None,
                  baseline_factory: Optional[Callable] = None,
                  run_timeout_s: float = RUN_TIMEOUT_S,
-                 max_workers: int = 2):
+                 max_workers: int = 2,
+                 max_queued: int = 20,
+                 kill_grace_s: float = KILL_GRACE_S,
+                 cancel_kill_grace_s: float = CANCEL_KILL_GRACE_S,
+                 await_worker_s: float = AWAIT_WORKER_S):
         self._store = store
         self._root = Path(root)
+        self._max_inflight = max(1, max_workers) + max(0, max_queued)
         self._traces = self._root / "traces"
         self._shots = self._root / "screenshots"
         self._traces.mkdir(parents=True, exist_ok=True)
@@ -204,10 +241,24 @@ class Executor:
         self._custom_chimera_factory = chimera_factory is not None
         self._baseline_factory = baseline_factory or real_baseline_factory
         self._run_timeout_s = run_timeout_s
+        self._kill_grace_s = kill_grace_s
+        self._cancel_kill_grace_s = cancel_kill_grace_s
+        self._await_worker_s = await_worker_s
         self._run_slots = threading.Semaphore(max(1, max_workers))
-        self._timed_out: set = set()
         self._tokens: Dict[str, CancellationToken] = {}
+        # exec_id -> recorded browser-tree processes for the hard
+        # kill path; popped when the worker unwinds. Guarded by
+        # _lock, like _tokens.
+        self._tracked: Dict[str, List[proctree_module.TrackedProc]] = {}
+        # exec_id -> monotonic time of the cancel request (user or
+        # watchdog), for the cancel hard-kill grace.
+        self._cancel_at: Dict[str, float] = {}
+        # exec_id -> kill_tree report, kept for inspection/tests.
+        self._kill_reports: Dict[str, Dict[str, object]] = {}
         self._lock = threading.Lock()
+        # Serializes whole submits (admission check + row creation +
+        # thread start) so the queue bound is exact under concurrency.
+        self._submit_lock = threading.Lock()
         self._reap_orphaned_runs()
         from benchmarks import contracts as contracts_module
 
@@ -254,6 +305,28 @@ class Executor:
 
     # -- public API ---------------------------------------------------
 
+    def _admit_or_raise(self) -> None:
+        """Bounded admission: refuse when too many runs are open.
+
+        Each admitted submit spawns a worker thread, so an unbounded
+        queue is thread exhaustion by remote control. The check runs
+        under the submit lock together with row creation, so the
+        bound is exact within this process (cross-process submitters
+        sharing one DB are out of scope: single-owner DB, same as
+        campaigns.recover). Wedged workers holding slots
+        surface here as 503s instead of a pile-up.
+        """
+        try:
+            open_count = self._store.count_open_executions()
+        except Exception:  # noqa: BLE001 — store trouble: fail open
+            # Refusing every submit because the COUNT query hiccuped
+            # would be worse; the semaphore still bounds browsers.
+            return
+        if open_count >= self._max_inflight:
+            raise ExecutorBusyError(
+                f"server busy: {open_count} runs already open "
+                f"(limit {self._max_inflight}); retry later")
+
     def submit(self, workflow_id: str, driver: str,
              params: Mapping[str, Any],
              campaign_id: Optional[str] = None,
@@ -263,6 +336,25 @@ class Executor:
              confirm_profile: bool = False,
              sequence_id: Optional[str] = None,
              step_seq: Optional[int] = None) -> str:
+        # Admission check + row creation are atomic within this
+        # process: racing submitters queue here instead of each
+        # seeing a stale open-count and over-admitting.
+        with self._submit_lock:
+            return self._submit_inner(
+                workflow_id, driver, params, campaign_id,
+                trial_seq, trial_kind, profile, confirm_profile,
+                sequence_id, step_seq)
+
+    def _submit_inner(self, workflow_id: str, driver: str,
+                      params: Mapping[str, Any],
+                      campaign_id: Optional[str] = None,
+                      trial_seq: Optional[int] = None,
+                      trial_kind: Optional[str] = None,
+                      profile: Optional[str] = None,
+                      confirm_profile: bool = False,
+                      sequence_id: Optional[str] = None,
+                      step_seq: Optional[int] = None) -> str:
+        self._admit_or_raise()
         if profile and not confirm_profile:
             raise WorkflowValidationError(
                 "user-profile runs drive your logged-in browser and "
@@ -487,13 +579,148 @@ class Executor:
         if record["status"] not in ("queued", "running"):
             return False
         token.request(f"user cancelled execution {exec_id}")
+        with self._lock:
+            self._cancel_at.setdefault(exec_id, time.monotonic())
         return True
+
+    def kill_report(self, exec_id: str) -> Optional[Dict[str, object]]:
+        """The watchdog's hard-kill report for a run, if it fired."""
+        with self._lock:
+            return self._kill_reports.get(exec_id)
+
+    def _tracked_factory(self, factory: Callable, exec_id: str
+                         ) -> Callable:
+        """Wrap a browser factory with process-tree attribution.
+
+        The tree diff runs under the process-wide launch lock, so
+        concurrent runs cannot steal each other's driver PIDs. Fake
+        factories (tests) spawn nothing: the diff is empty and the
+        wrapper is a pass-through. Tracking failures degrade to
+        untracked (settle-only watchdog), never to a failed launch.
+        """
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            with _LAUNCH_LOCK:
+                try:
+                    before = proctree_module.proc_table()
+                except RuntimeError:
+                    before = {}
+                # Factory errors propagate untouched: tracking must
+                # never convert a launch failure into a fake success.
+                result = factory(*args, **kwargs)
+                recorded = self._diff_tree(before)
+            if recorded:
+                with self._lock:
+                    self._tracked[exec_id] = recorded
+            return result
+
+        for attr in ("holder",):
+            if hasattr(factory, attr):
+                setattr(wrapper, attr, getattr(factory, attr))
+        return wrapper
+
+    @staticmethod
+    def _diff_tree(before: Dict[int, tuple]
+                   ) -> List[proctree_module.TrackedProc]:
+        """New processes of this launch, rooted at our children.
+
+        The Playwright driver usually predates the factory call (the
+        agent starts it, then hands us the handle), so the browser
+        appears as a new descendant of a PRE-EXISTING child — a
+        direct-children diff would miss it entirely. Instead every
+        new PID whose ancestor chain reaches us is attributed, along
+        with its chain-top below us (the driver root the kill needs).
+        A sibling run's helper forked mid-launch can land here too;
+        kill_tree's lineage check refuses it at kill time.
+        """
+        try:
+            table = proctree_module.proc_table()
+        except RuntimeError:
+            return []
+        me = os.getpid()
+
+        def chain_top(pid: int) -> Optional[int]:
+            # Topmost ancestor strictly below us; None when the
+            # chain leaves our subtree (or loops, defensively).
+            node = pid
+            seen = set()
+            while node not in seen:
+                seen.add(node)
+                entry = table.get(node)
+                if entry is None:
+                    return None
+                parent = entry[0]
+                if parent == me:
+                    return node
+                if parent in (0, 1):
+                    return None
+                node = parent
+            return None
+
+        tops: List[int] = []
+        new_pids: List[int] = []
+        for pid, (_ppid, comm) in table.items():
+            if pid in before or comm == "ps":
+                # "ps" is our own snapshot subprocess (ps lists
+                # itself as our child); never a browser.
+                continue
+            top = chain_top(pid)
+            if top is None:
+                continue
+            new_pids.append(pid)
+            if top not in tops:
+                tops.append(top)
+        recorded: List[proctree_module.TrackedProc] = []
+        for pid in tops + [p for p in new_pids if p not in tops]:
+            ppid, comm = table[pid]
+            recorded.append(proctree_module.TrackedProc(
+                pid=pid, comm=comm, ppid=ppid))
+        return recorded
+
+    def _kill_run_tree(self, exec_id: str) -> Dict[str, object]:
+        with self._lock:
+            recorded = self._tracked.get(exec_id, [])
+        if not recorded:
+            # Fake/untracked factories spawn nothing: there is no
+            # tree to kill, and that is a healthy no-op, not an
+            # unsupported platform.
+            report: Dict[str, object] = {
+                "supported": True, "signalled": [],
+                "already_dead": [], "refused": [], "errors": [],
+                "survivors": [], "note": "no processes tracked",
+            }
+        else:
+            try:
+                report = proctree_module.kill_tree(
+                    recorded, grace_s=2.0)
+            except Exception as exc:  # noqa: BLE001 — kill never raises
+                report = {"supported": False, "errors": [str(exc)]}
+        with self._lock:
+            self._kill_reports[exec_id] = report
+        return report
 
     def running(self) -> List[str]:
         with self._lock:
             return list(self._tokens)
 
     # -- worker -------------------------------------------------------
+
+    def _settle_queued_cancel(self, exec_id: str,
+                              token: CancellationToken,
+                              started: float,
+                              progress: Dict[str, Any]) -> None:
+        """Settle a run cancelled before it ever held a run slot."""
+        self._store.complete_execution_if_open(exec_id, {
+            "status": "cancelled",
+            "verdict": "insufficient-evidence",
+            "completed_at": utcnow(),
+            "duration_ms": int((time.monotonic() - started) * 1000),
+            "error": ("cancelled while queued: "
+                      f"{token.reason or 'run cancelled'}"),
+            "error_type": "RunCancelledError",
+            "failure_category": "cancelled",
+            "progress_json": json.dumps(
+                {**progress, "phase": "done"}),
+        })
 
     def _run(self, exec_id: str, workflow_id: str, driver: str,
              spec: Dict[str, Any], slow_ms: int, disabled: bool,
@@ -512,23 +739,24 @@ class Executor:
             name=f"workbench-mon-{exec_id[:8]}", daemon=True)
         # Process-wide bound on concurrently running browsers: extra
         # submits wait here with status "queued" instead of each
-        # launching a Chromium.
-        self._run_slots.acquire()
+        # launching a Chromium. The wait is interruptible: a
+        # cancelled-queued run settles immediately instead of
+        # holding queue depth (and an admission slot) until a run
+        # slot frees — otherwise cancelled ghosts block admission.
+        while not self._run_slots.acquire(timeout=0.25):
+            if token.is_cancelled():
+                self._settle_queued_cancel(
+                    exec_id, token, started, progress)
+                with self._lock:
+                    self._tokens.pop(exec_id, None)
+                return
         try:
             if token.is_cancelled():
-                self._store.update_execution(exec_id, {
-                    "status": "cancelled",
-                    "verdict": "insufficient-evidence",
-                    "completed_at": utcnow(),
-                    "duration_ms": int(
-                        (time.monotonic() - started) * 1000),
-                    "error": ("cancelled while queued: "
-                              f"{token.reason or 'run cancelled'}"),
-                    "error_type": "RunCancelledError",
-                    "failure_category": "cancelled",
-                    "progress_json": json.dumps(
-                        {**progress, "phase": "done"}),
-                })
+                # CAS like every other settle path: a cancel racing a
+                # restart-reap or a late monitor write must not
+                # resurrect or clobber a terminal row.
+                self._settle_queued_cancel(
+                    exec_id, token, started, progress)
                 return
             self._store.update_execution(
                 exec_id, {"status": "running",
@@ -540,7 +768,8 @@ class Executor:
             shot_path = self._shots / _screenshot_name(exec_id)
             if driver == "chimera":
                 outcome = self._run_chimera(
-                    spec, url, log, shot_path, token, progress)
+                    exec_id, spec, url, log, shot_path, token,
+                    progress)
             else:
                 outcome = self._run_baseline(
                     exec_id, spec, url, log, shot_path, token,
@@ -548,18 +777,24 @@ class Executor:
             self._finish(exec_id, outcome, started, progress, log, url,
                          spec)
         except Exception as exc:  # noqa: BLE001 — executor must not die
-            if not self._is_timed_out(exec_id):
-                self._store.update_execution(exec_id, {
+            try:
+                self._store.complete_execution_if_open(exec_id, {
                     "status": "error",
                     "verdict": "insufficient-evidence",
                     "completed_at": utcnow(),
-                    "duration_ms": int((time.monotonic() - started) * 1000),
+                    "duration_ms": int(
+                        (time.monotonic() - started) * 1000),
                     "error": f"executor failure: {exc}",
                     "error_type": type(exc).__name__,
                     "failure_category": "executor-error",
                     "progress_json": json.dumps(
                         {**progress, "phase": "error"}),
                 })
+            except Exception:  # noqa: BLE001 — broken store: unwind
+                # The row cannot be settled when the store itself is
+                # down; the worker still unwinds (slot released in
+                # the finally below) instead of dying noisily.
+                pass
         finally:
             self._run_slots.release()
             stop.set()
@@ -567,14 +802,25 @@ class Executor:
                 monitor.join(timeout=2)
             with self._lock:
                 self._tokens.pop(exec_id, None)
-
-    def _is_timed_out(self, exec_id: str) -> bool:
-        with self._lock:
-            return exec_id in self._timed_out
+                # The worker unwound: its processes (if any) were
+                # closed by the driver teardown, so the tree record
+                # must not outlive the run — a later kill for this
+                # exec_id would otherwise signal recycled PIDs.
+                self._tracked.pop(exec_id, None)
+                self._cancel_at.pop(exec_id, None)
 
     def _monitor(self, exec_id: str, log: ActionLog, progress: Dict,
                  stop: threading.Event, token: CancellationToken,
                  started: float, run_timeout_s: float) -> None:
+        # Watchdog ladder: cooperative stop first (token + honest
+        # settle), hard kill of the browser tree after a grace, then
+        # a bounded wait for the worker to unwind (which releases the
+        # run slot automatically). The monitor only gives up on a
+        # non-browser wedge, which no signal to the tree can unstick.
+        timed_out = False
+        kill_at: Optional[float] = None
+        killed = False
+        give_up_at: Optional[float] = None
         while not stop.wait(0.3):
             try:
                 seen = len(log.records)
@@ -587,43 +833,62 @@ class Executor:
                         exec_id, {"progress_json": json.dumps(progress)})
                 except Exception:  # noqa: BLE001
                     pass
-            if time.monotonic() - started <= run_timeout_s:
-                continue
-            # Outer wall-clock bound: hostile pages can stall even
-            # timeout-bearing calls, so the row must finish here. A
-            # cooperative run aborts via the token; a wedged worker
-            # stays parked (daemon) and its late writes are refused.
-            try:
-                token.request(
-                    f"run exceeded {run_timeout_s:g}s wall-clock budget")
-            except Exception:  # noqa: BLE001 — monitor must not die
-                pass
-            try:
-                record = self._store.get_execution(exec_id)
-                if record is not None and record["status"] in (
-                        "queued", "running"):
-                    with self._lock:
-                        self._timed_out.add(exec_id)
-                    self._store.update_execution(exec_id, {
+            now = time.monotonic()
+            if not timed_out and now - started > run_timeout_s:
+                # Outer wall-clock bound: hostile pages can stall
+                # even timeout-bearing calls, so the row finishes
+                # here. A cooperative run aborts via the token; a
+                # wedged worker's late writes are refused by the CAS.
+                timed_out = True
+                try:
+                    token.request(
+                        f"run exceeded {run_timeout_s:g}s wall-clock "
+                        "budget")
+                except Exception:  # noqa: BLE001 — monitor must not die
+                    pass
+                with self._lock:
+                    self._cancel_at.setdefault(exec_id, now)
+                try:
+                    self._store.complete_execution_if_open(exec_id, {
                         "status": "failed",
                         "verdict": "insufficient-evidence",
                         "completed_at": utcnow(),
                         "duration_ms": int(
                             (time.monotonic() - started) * 1000),
                         "error": "run exceeded "
-                                 f"{run_timeout_s:g}s wall-clock budget; "
-                                 "worker abandoned",
+                                 f"{run_timeout_s:g}s wall-clock "
+                                 "budget; worker abandoned",
                         "error_type": "RunTimeoutError",
                         "failure_category": "run-timeout",
                         "progress_json": json.dumps(
                             {**progress, "phase": "timeout"}),
                     })
-            except Exception:  # noqa: BLE001 — monitor must not die
-                pass
-            stop.set()
-            return
+                except Exception:  # noqa: BLE001 — monitor must not die
+                    pass
+                kill_at = now + self._kill_grace_s
+            if kill_at is None and token.is_cancelled():
+                # User cancel path: same ladder with its own grace.
+                # A worker unwinding normally sets `stop` and the
+                # loop exits before the grace expires.
+                with self._lock:
+                    asked_at = self._cancel_at.get(exec_id, now)
+                if now - asked_at > self._cancel_kill_grace_s:
+                    kill_at = now
+            if kill_at is not None and not killed and now >= kill_at:
+                killed = True
+                give_up_at = now + self._await_worker_s
+                try:
+                    self._kill_run_tree(exec_id)
+                except Exception:  # noqa: BLE001 — monitor must not die
+                    pass
+            if give_up_at is not None and now >= give_up_at:
+                # The kill did not unstick the worker: a non-browser
+                # wedge (or an untracked factory). The thread and its
+                # slot leak until the server restarts; the row stays
+                # honestly terminal and the report says what fired.
+                return
 
-    def _run_chimera(self, spec: Dict[str, Any], url: str,
+    def _run_chimera(self, exec_id: str, spec: Dict[str, Any], url: str,
                      log: ActionLog, shot_path: Path,
                      token: CancellationToken,
                      progress: Dict) -> Dict[str, Any]:
@@ -633,7 +898,7 @@ class Executor:
         if spec.get("session_factory") is not None \
                 and not self._custom_chimera_factory:
             maker = spec["session_factory"]
-        factory = maker(log, shot_path)
+        factory = self._tracked_factory(maker(log, shot_path), exec_id)
         snapshot_page = spec["snapshot_page"]
 
         def observe(page: Any) -> Dict[str, Any]:
@@ -664,7 +929,8 @@ class Executor:
                       token: CancellationToken, timeout_override: int,
                       progress: Dict) -> Dict[str, Any]:
         holder: Dict[str, Any] = {}
-        factory = self._baseline_factory(log, shot_path, holder)
+        factory = self._tracked_factory(
+            self._baseline_factory(log, shot_path, holder), exec_id)
 
         progress["phase"] = "running"
         try:
@@ -700,10 +966,23 @@ class Executor:
                            if holder.get("shot") else None),
         }
 
+    def _row_still_open(self, exec_id: str) -> bool:
+        """Whether the row can still move (optimization hint only).
+
+        Correctness comes from complete_execution_if_open at commit;
+        this only skips wasted judging work for already-settled runs.
+        """
+        try:
+            record = self._store.get_execution(exec_id)
+        except Exception:  # noqa: BLE001 — store trouble: proceed
+            return True
+        return record is not None and record["status"] in ("queued",
+                                                           "running")
+
     def _finish(self, exec_id: str, outcome: Dict[str, Any],
                 started: float, progress: Dict, log: ActionLog,
                 url: str, spec: Dict[str, Any]) -> None:
-        if self._is_timed_out(exec_id):
+        if not self._row_still_open(exec_id):
             return
         duration_ms = int((time.monotonic() - started) * 1000)
         # The agent records its observer log in memory only; judge and
@@ -817,7 +1096,23 @@ class Executor:
                 seal_module.seal_path_for(self._traces, exec_id))
         except Exception:  # noqa: BLE001 — sealing never fails a run
             seal_path = None
-        self._store.update_execution(exec_id, {
+        artifact_bytes = _artifact_bytes(
+            (trace_path,
+             str(snap_path) if snap_path else None,
+             actions_path, screenshot_path, seal_path))
+        if artifact_bytes > MAX_ARTIFACT_BYTES_PER_RUN:
+            # Resource-bound breach, handled like a timeout: the run
+            # is failed honestly, the evidence stays on disk sealed,
+            # and the accounting survives on the row.
+            status = "failed"
+            verdict = "insufficient-evidence"
+            error = (f"artifact budget exceeded: {artifact_bytes} "
+                     f"bytes > {MAX_ARTIFACT_BYTES_PER_RUN}")
+            error_type = "ArtifactBudgetError"
+        # Conditional settle: whoever commits first (worker, timeout
+        # monitor, error path) wins; a loser here means the run was
+        # already finalized (timeout/cancel) and must not overwrite.
+        self._store.complete_execution_if_open(exec_id, {
             "status": status,
             "verdict": verdict,
             "completed_at": utcnow(),
@@ -834,6 +1129,7 @@ class Executor:
             "screenshot_path": screenshot_path,
             "actions_path": actions_path,
             "seal_path": seal_path,
+            "artifact_bytes": artifact_bytes,
             "progress_json": json.dumps({**progress, "phase": "done"}),
         })
 
@@ -1703,6 +1999,24 @@ def _count_errors(actions: List[Dict[str, Any]]) -> Optional[int]:
     if not actions:
         return None
     return sum(1 for a in actions if a.get("outcome") == "error")
+
+
+def _artifact_bytes(paths: tuple) -> int:
+    """Total on-disk bytes of a run's sealed artifacts.
+
+    Missing/unreadable files count zero (a missing artifact is
+    already recorded as absent in the seal); accounting must never
+    fail a run by itself.
+    """
+    total = 0
+    for path in paths:
+        if not path:
+            continue
+        try:
+            total += Path(path).stat().st_size
+        except OSError:
+            continue
+    return total
 
 
 def _parse_ts(value: Any) -> Optional[float]:

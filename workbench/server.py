@@ -13,13 +13,14 @@ from __future__ import annotations
 import functools
 import http.server
 import json
+import threading
 import urllib.parse
 from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional
 
 from workbench import analytics
 from workbench import seal as seal_module
-from workbench.executor import Executor
+from workbench.executor import Executor, ExecutorBusyError
 from workbench.import_history import default_run_files, import_paths
 from workbench.store import Store
 from workbench.workflows import (
@@ -108,18 +109,53 @@ def _filters(query: Mapping[str, list]) -> Dict[str, Any]:
 class Handler(http.server.SimpleHTTPRequestHandler):
     state: WorkbenchState  # set by serve()
 
+    # One request per connection: a parked keep-alive connection
+    # otherwise holds a handler thread forever, and
+    # ThreadingHTTPServer spawns a thread per connection. Single-shot
+    # responses make this cheap.
+    protocol_version = "HTTP/1.0"
+
     #: Per-request socket bound (seconds). Every API/static response
     #: is single-shot, so anything slower is a stuck or hostile
     #: client; without this a lying Content-Length parks a handler
-    #: thread forever (ThreadingHTTPServer spawns unboundedly).
+    #: thread for the whole wait.
     REQUEST_TIMEOUT = 30.0
 
+    #: How long a request waits for a handler slot before the
+    #: server answers 503 (seconds). Smooths bursts; a sustained
+    #: flood gets explicit rejections instead of a thread pile-up.
+    SLOT_WAIT_S = 5.0
+
     def handle_one_request(self) -> None:  # noqa: N802 — stdlib naming
+        slots = getattr(self.server, "handler_slots", None)
+        acquired = slots is None or slots.acquire(
+            blocking=True, timeout=self.SLOT_WAIT_S)
+        if not acquired:
+            self._send_busy()
+            return
         try:
-            self.connection.settimeout(self.REQUEST_TIMEOUT)
-        except OSError:  # noqa: BLE001 — race with a closing peer
+            try:
+                self.connection.settimeout(self.REQUEST_TIMEOUT)
+            except OSError:  # noqa: BLE001 — race with a closing peer
+                pass
+            super().handle_one_request()
+        finally:
+            if slots is not None:
+                slots.release()
+
+    def _send_busy(self) -> None:
+        # No request has been parsed yet, so give send_error the
+        # attributes it assumes (log_request reads requestline,
+        # our end_headers override reads path).
+        self.command = getattr(self, "command", None) or "?"
+        self.requestline = getattr(self, "requestline", None) or "?"
+        self.request_version = "HTTP/1.0"
+        self.path = getattr(self, "path", None) or "/"
+        try:
+            self.send_error(503, "server busy: too many requests")
+        except OSError:  # noqa: BLE001 — peer already gone
             pass
-        super().handle_one_request()
+        self.close_connection = True
 
     def log_message(self, *args: Any) -> None:  # quieter than default
         pass
@@ -423,6 +459,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     body.get("params", {}),
                     profile=body.get("profile"),
                     confirm_profile=body.get("confirm_profile") is True)
+            except ExecutorBusyError as exc:
+                return self._send(503, {"error": str(exc)})
             except WorkflowValidationError as exc:
                 return self._send(400, {"error": str(exc)})
             return self._send(201, {"id": exec_id})
@@ -783,6 +821,10 @@ def create_server(root: Path, port: int = 0,
         functools.partial(handler,
                           directory=str(static_dir or ROOT)))
     server.daemon_threads = True
+    # Bounded handler concurrency: API calls are quick single-shot
+    # DB/file operations, so 32 in flight is generous; excess waits
+    # SLOT_WAIT_S then gets an explicit 503 (see handle_one_request).
+    server.handler_slots = threading.Semaphore(32)
     return server
 
 
