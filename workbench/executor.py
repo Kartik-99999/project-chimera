@@ -1022,13 +1022,18 @@ class Executor:
         from benchmarks import contracts as contracts_module
 
         verifier_error: Optional[str] = None
+        bundle_stages: List[Any] = []
         entry = contracts_module.get_contract(spec.get("verify"))
         if entry is not None:
+            try:
+                bundle_stages = entry.load_stages(trace_path)
+            except Exception:  # noqa: BLE001 — judged as no stages
+                bundle_stages = []
             try:
                 result = contracts_module.judge_contract(
                     spec["verify"],
                     snapshot if isinstance(snapshot, dict) else None,
-                    entry.load_stages(trace_path),
+                    bundle_stages,
                     spec["expected"],
                     run_id=agent_run_id,
                     snapshot_ref=snapshot_ref,
@@ -1105,6 +1110,29 @@ class Executor:
                 seal_module.seal_path_for(self._traces, exec_id))
         except Exception:  # noqa: BLE001 — sealing never fails a run
             seal_path = None
+        # Offline evidence bundle (G05): the exact judged inputs,
+        # self-contained for fresh-process re-verification. Best
+        # effort like sealing: a bundle failure must not fail the
+        # run, but an unbundled run says so (bundle_path NULL).
+        from benchmarks import bundles as bundles_module
+
+        try:
+            row = self._store.get_execution(exec_id)
+            origin = (row or {}).get("origin") or "unknown"
+        except Exception:  # noqa: BLE001 — store trouble: label it
+            origin = "unknown"
+        try:
+            bundle_path = bundles_module.build_bundle(
+                self._traces / f"{exec_id}.bundle",
+                run_id=agent_run_id,
+                contract=spec.get("verify"),
+                origin=origin,
+                snapshot=snapshot
+                if isinstance(snapshot, dict) else None,
+                stages=bundle_stages,
+                expected=spec.get("expected"))
+        except Exception:  # noqa: BLE001 — bundling never fails a run
+            bundle_path = None
         artifact_bytes = _artifact_bytes(
             (trace_path,
              str(snap_path) if snap_path else None,
@@ -1140,6 +1168,7 @@ class Executor:
             "seal_path": seal_path,
             "artifact_bytes": artifact_bytes,
             "verifier_error": verifier_error,
+            "bundle_path": bundle_path,
             "progress_json": json.dumps({**progress, "phase": "done"}),
         })
 

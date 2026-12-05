@@ -1,0 +1,1 @@
+[{"stage":"cart","state":{"items":[{"name":"Sauce Labs Backpack","qty":"1"}],"reached":true}},{"stage":"complete","state":{"confirmation_text":"Thank you for your order!","confirmation_visible":true}},{"stage":"info","state":{"accepted":true}},{"stage":"inventory","state":{"items":[{"name":"Sauce Labs Backpack","price":"$29.99"}]}},{"stage":"login","state":{"logged_in":true}}]

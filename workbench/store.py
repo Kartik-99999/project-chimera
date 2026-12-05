@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS executions (
     seal_path TEXT,                 -- tamper-evident seal sidecar (nullable)
     artifact_bytes INTEGER,         -- sealed artifact total (nullable)
     verifier_error TEXT,            -- judge failure (verdict abstains)
+    bundle_path TEXT,               -- offline evidence bundle (nullable)
     progress_json TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_exec_source ON executions(source);
@@ -241,6 +242,12 @@ class Store:
                     "ALTER TABLE executions ADD COLUMN "
                     "verifier_error TEXT")
                 columns.append("verifier_error")
+            # Idempotent migration: offline evidence bundle pointer.
+            if "bundle_path" not in columns:
+                self._conn.execute(
+                    "ALTER TABLE executions ADD COLUMN "
+                    "bundle_path TEXT")
+                columns.append("bundle_path")
             self._conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_exec_campaign "
                 "ON executions(campaign_id)")
@@ -308,6 +315,7 @@ class Store:
         "trace_path", "snapshot_path", "screenshot_path",
         "actions_path", "seal_path", "progress_json", "project_name",
         "stage_timings_json", "artifact_bytes", "verifier_error",
+        "bundle_path",
     })
 
     @_locked

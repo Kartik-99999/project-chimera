@@ -601,8 +601,12 @@ def test_secrets_never_persisted(tmp_path: Path) -> None:
         assert "super-secret-pw" not in blob
         assert "***" in blob  # redacted placeholder recorded instead
         traces = tmp_path / "wb" / "traces"
-        for path in traces.iterdir():
-            assert "super-secret-pw" not in path.read_text()
+        # Every artifact file, including inside evidence bundles
+        # (whose value evidence is hashed, never raw).
+        files = [p for p in traces.rglob("*") if p.is_file()]
+        assert files, "no artifacts written"
+        for path in files:
+            assert "super-secret-pw" not in path.read_text(), path
     finally:
         store.close()
 
