@@ -64,6 +64,10 @@ class FakeStudioLocator:
     def select_option(self, value: Any, **kwargs: Any) -> None:
         self._page.values[self._selector] = str(value)
 
+    def element_handle(self, **kwargs: Any) -> Any:
+        from tests.stub_handles import StubHandle
+        return StubHandle(self, self._page)
+
 
 class FakeStudioPage:
     """Minimal page: form, create button, confirmation, list."""

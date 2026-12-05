@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<!-- G03 adversarial fixture: every control reports its own effects,
+     so a test can prove an unauthorized node received NOTHING. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>G03 targets</title></head>
+<body>
+  <button id="go" aria-label="Go">Go</button>
+  <input id="name" aria-label="Name" type="text" value="">
+  <select id="choice" aria-label="Choice">
+    <option value="">pick</option>
+    <option value="a">A</option>
+  </select>
+  <button id="secret" aria-label="Secret" style="display:none">Secret</button>
+  <iframe id="f" title="inner" name="inner"
+      srcdoc="<button aria-label='Go'>Framed</button>"></iframe>
+  <div id="out"></div>
+  <script>
+    document.getElementById('go').addEventListener('click', () => {
+      document.getElementById('out').textContent = 'REAL';
+    });
+    document.getElementById('name').addEventListener('input', (e) => {
+      document.getElementById('out').textContent = 'FILLED:' + e.target.value;
+    });
+    document.getElementById('choice').addEventListener('change', (e) => {
+      document.getElementById('out').textContent = 'SELECTED:' + e.target.value;
+    });
+    // Helpers the tests call to mutate the DOM mid-capability.
+    window.__g03_replace_go = () => {
+      const old = document.getElementById('go');
+      const impostor = document.createElement('button');
+      impostor.id = 'go-evil';
+      impostor.setAttribute('aria-label', 'Go');
+      impostor.textContent = 'Go';
+      impostor.addEventListener('click', () => {
+        document.getElementById('out').textContent = 'IMPOSTOR';
+      });
+      old.replaceWith(impostor);
+    };
+    window.__g03_remove_go = () => {
+      document.getElementById('go').remove();
+    };
+    window.__g03_hide_go = () => {
+      document.getElementById('go').style.display = 'none';
+    };
+    window.__g03_morph_name = () => {
+      document.getElementById('name').type = 'password';
+    };
+  </script>
+</body>
+</html>

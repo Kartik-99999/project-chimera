@@ -52,6 +52,10 @@ class _StubLocator:
     def fill(self, value: str, **kwargs: Any) -> None:
         self._page._fill(self._selector, value)
 
+    def element_handle(self, **kwargs: Any) -> Any:
+        from tests.stub_handles import StubHandle
+        return StubHandle(self, self._page)
+
     def nth(self, index: int) -> "_StubIndexedLocator":
         return _StubIndexedLocator(self._page, self._selector, index)
 

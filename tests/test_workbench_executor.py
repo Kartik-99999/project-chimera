@@ -44,6 +44,13 @@ class FakeLocator:
     def all_text_contents(self):
         return list(self._page.items)
 
+    def count(self):
+        return 1
+
+    def element_handle(self, **kwargs):
+        from tests.stub_handles import StubHandle
+        return StubHandle(self, self._page)
+
 
 class FakePage:
     def __init__(self, visible=False, items=(), broken=False):
@@ -53,6 +60,10 @@ class FakePage:
         self.pending = ""
         self.broken = broken
         self.shot_paths = []
+        self.url = "stub://test/page"
+        # Stable context stand-in, replaced by the factories that
+        # own a real FakeContext; capabilities bind to it.
+        self.context = object()
 
     def goto(self, url, **kw):
         self.calls.append(("goto", url))

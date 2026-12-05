@@ -80,6 +80,14 @@ class _Row:
             raise RuntimeError(self._fail)
         self.clicked += 1
 
+    def count(self):
+        return 1
+
+    def element_handle(self, **kwargs):
+        from tests.stub_handles import StubHandle
+        return StubHandle(self, None, tag=self._tag,
+                          input_type=self._input_type)
+
 
 class _Rows:
     def __init__(self, rows):

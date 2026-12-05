@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from adapters import saucedemo as sauce_adapter
+from guard import targets as targets_module
 
 STEP_TYPES = (
     "navigate",
@@ -860,16 +861,19 @@ def _act(page: Any, step: Mapping[str, Any], rendered: Dict[str, str],
         page.goto(url)
         return f"url={_safe_url(page)}"
     if kind == "click":
-        page.locator(selector).click(timeout=timeout_ms)
-        return "clicked"
+        return targets_module.act(
+            page, page.locator(selector), "click",
+            timeout_ms=timeout_ms)
     if kind == "fill":
-        page.locator(selector).fill(rendered.get("value", ""),
-                                    timeout=timeout_ms)
-        return "filled"
+        return targets_module.act(
+            page, page.locator(selector), "fill",
+            value=rendered.get("value", ""),
+            timeout_ms=timeout_ms)
     if kind == "select":
-        page.locator(selector).select_option(rendered.get("value", ""),
-                                             timeout=timeout_ms)
-        return "selected"
+        return targets_module.act(
+            page, page.locator(selector), "select",
+            value=rendered.get("value", ""),
+            timeout_ms=timeout_ms)
     raise StudioStepError("bad-step", f"{kind} steps perform no action")
 
 

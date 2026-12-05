@@ -52,6 +52,10 @@ class FakeFlipLocator:
     def click(self, **kwargs: Any) -> None:
         self._page._click(self._selector)
 
+    def element_handle(self, **kwargs: Any) -> Any:
+        from tests.stub_handles import StubHandle
+        return StubHandle(self, self._page)
+
     def nth(self, index: int) -> "_FakeFlipIndexedLocator":
         return _FakeFlipIndexedLocator(self._page, self._selector, index)
 
