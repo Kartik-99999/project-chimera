@@ -867,6 +867,22 @@ def _hash_value(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def approval_params(variables: Mapping[str, Any],
+                    version: Any) -> Dict[str, Any]:
+    """Operator-side binding inputs for an external-run approval.
+
+    Hashes the variables (secrets neither travel nor display — the
+    pending-request list shows hashes only) and pins the exact
+    workflow version. The executor recomputes this binding at
+    submit and refuses any mismatch, so an approval cannot drift
+    onto other variables or a newer definition.
+    """
+    canonical = json.dumps(dict(variables or {}), sort_keys=True,
+                           ensure_ascii=False, separators=(",", ":"))
+    return {"variables_hash": hashlib.sha256(
+        canonical.encode("utf-8")).hexdigest(), "version": version}
+
+
 def _action_entry(kind: str, selector: str,
                   completed: bool) -> Dict[str, Any]:
     """Structured evidence that an action ran (or failed to run)."""

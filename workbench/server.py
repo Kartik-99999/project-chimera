@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, Mapping, Optional
 
 from workbench import analytics
 from workbench import seal as seal_module
+from guard import authz as authz_module
 from workbench.executor import Executor, ExecutorBusyError
 from workbench.import_history import default_run_files, import_paths
 from workbench.store import Store
@@ -341,6 +342,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if parts == ["health"]:
             return self._send(200, {"ok": True,
                                     "executions": store.count()})
+        if parts == ["approvals"]:
+            return self._send(200, {"approvals":
+                                    self.state.executor.authz.
+                                    pending_requests()})
         if parts == ["workflows"]:
             return self._send(200, {"workflows": [
                 w.to_dict() for w in list_workflows()]})
@@ -458,9 +463,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     body.get("driver", ""),
                     body.get("params", {}),
                     profile=body.get("profile"),
-                    confirm_profile=body.get("confirm_profile") is True)
+                    confirm_profile=body.get("confirm_profile") is True,
+                    approval=body.get("approval"))
             except ExecutorBusyError as exc:
                 return self._send(503, {"error": str(exc)})
+            except authz_module.AuthzError as exc:
+                return self._send(403, {"error": str(exc)})
             except WorkflowValidationError as exc:
                 return self._send(400, {"error": str(exc)})
             return self._send(201, {"id": exec_id})
@@ -468,8 +476,56 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 and parts[2] == "cancel":
             if self.state.store.get_execution(parts[1]) is None:
                 return self._send(404, {"error": "unknown execution"})
-            cancelled = self.state.executor.cancel(parts[1])
+            try:
+                body = self._read_json()
+            except ValueError:
+                body = {}
+            try:
+                cancelled = self.state.executor.cancel(
+                    parts[1], approval=(body or {}).get("approval"))
+            except authz_module.AuthzError as exc:
+                return self._send(403, {"error": str(exc)})
             return self._send(200, {"cancelled": cancelled})
+        if parts == ["approvals"]:
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            try:
+                request_id = self.state.executor.authz.\
+                    request_approval(
+                        body.get("action", ""),
+                        body.get("scope", {}),
+                        body.get("params", {}))
+            except authz_module.ApprovalDeniedError as exc:
+                return self._send(403, {"error": str(exc)})
+            except authz_module.AuthzError as exc:
+                return self._send(400, {"error": str(exc)})
+            return self._send(201, {"id": request_id})
+        if len(parts) == 3 and parts[0] == "approvals" \
+                and parts[2] == "approve":
+            try:
+                body = self._read_json()
+            except ValueError:
+                body = {}
+            max_uses = body.get("max_uses", 1) \
+                if isinstance(body, dict) else 1
+            try:
+                token = self.state.executor.authz.approve(
+                    parts[1], max_uses=max_uses)
+            except authz_module.ApprovalNotFoundError as exc:
+                return self._send(404, {"error": str(exc)})
+            except authz_module.AuthzError as exc:
+                return self._send(400, {"error": str(exc)})
+            return self._send(200, {"token": token})
+        if parts == ["capabilities", "revoke"]:
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            revoked = self.state.executor.authz.revoke(
+                body.get("token", ""))
+            return self._send(200, {"revoked": revoked})
         if parts == ["import"]:
             try:
                 result = import_paths(

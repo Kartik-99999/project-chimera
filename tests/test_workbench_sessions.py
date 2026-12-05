@@ -145,17 +145,35 @@ def test_submit_profile_rejected_for_clean_only(tmp_path, profiles_home):
 
 
 def test_submit_profile_requires_existing_profile(tmp_path, profiles_home):
+    from guard import authz as authz_module
+
     store = Store(tmp_path / "w.db")
     try:
         ex = Executor(store, tmp_path / "wb")
-        with pytest.raises(ProfileMissingError):
+        # G08: the approval gate answers first (no existence oracle).
+        with pytest.raises(authz_module.ApprovalRequiredError):
             ex.submit("stackoverflow-search", "chimera",
                       {"query": "q"}, profile="ghost",
                       confirm_profile=True)
+
+        def _token(profile):
+            rid = ex.authz.request_approval(
+                "run.profile",
+                {"task": "stackoverflow-search",
+                 "profile": profile},
+                {"query": "q"})
+            return ex.authz.approve(rid)
+
+        # Past the gate, the original validations still fire.
+        with pytest.raises(ProfileMissingError):
+            ex.submit("stackoverflow-search", "chimera",
+                      {"query": "q"}, profile="ghost",
+                      confirm_profile=True, approval=_token("ghost"))
         with pytest.raises(ProfileNameError):
             ex.submit("stackoverflow-search", "chimera",
                       {"query": "q"}, profile="../evil",
-                      confirm_profile=True)
+                      confirm_profile=True,
+                      approval=_token("../evil"))
     finally:
         store.close()
 
@@ -184,9 +202,14 @@ def test_submit_profile_labels_run_and_uses_fake(tmp_path, profiles_home):
     try:
         ex = Executor(store, tmp_path / "wb",
                       chimera_factory=_fake_factory(FakeSoPage()))
+        rid = ex.authz.request_approval(
+            "run.profile",
+            {"task": "stackoverflow-search", "profile": "me"},
+            {"query": "pytest"})
+        token = ex.authz.approve(rid)
         exec_id = ex.submit("stackoverflow-search", "chimera",
                             {"query": "pytest"}, profile="me",
-                            confirm_profile=True)
+                            confirm_profile=True, approval=token)
         record = _wait_terminal(store, exec_id)
         assert record["session"] == "user:me"
         assert record["verdict"] == "verified-success"

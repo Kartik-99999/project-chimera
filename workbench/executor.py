@@ -38,6 +38,7 @@ from adapters import steam as steam_adapter
 from adapters import arxiv as arxiv_adapter
 from adapters import stackoverflow as so_adapter
 from adapters import amazon as amazon_adapter
+from guard import authz as authz_module
 from workbench import sessions as session_module
 from benchmarks.baseline_a import (
     run_contact_replay,
@@ -259,6 +260,9 @@ class Executor:
         # Serializes whole submits (admission check + row creation +
         # thread start) so the queue bound is exact under concurrency.
         self._submit_lock = threading.Lock()
+        # Authorization gateway (G08): approvals + capabilities for
+        # consequential actions. In-memory: restart clears it (safe).
+        self.authz = authz_module.AuthorizationGateway()
         self._reap_orphaned_runs()
         from benchmarks import contracts as contracts_module
 
@@ -307,6 +311,22 @@ class Executor:
 
     # -- public API ---------------------------------------------------
 
+    def _require_approval(self, action: str, scope: Dict[str, Any],
+                          params: Mapping[str, Any],
+                          approval: Optional[str]) -> None:
+        """Enforce the authorization gateway for one sensitive call."""
+        decision = self.authz.decide(action, scope)
+        if decision.effect == "allow":
+            return
+        if decision.effect == "deny":
+            raise authz_module.ApprovalDeniedError(
+                f"policy denies {action}: {decision.reason}")
+        if not approval:
+            raise authz_module.ApprovalRequiredError(
+                f"{action} needs operator approval: request one at "
+                f"POST /api/workbench/approvals ({decision.reason})")
+        self.authz.authorize(approval, action, scope, params)
+
     def _admit_or_raise(self) -> None:
         """Bounded admission: refuse when too many runs are open.
 
@@ -341,7 +361,8 @@ class Executor:
              profile: Optional[str] = None,
              confirm_profile: bool = False,
              sequence_id: Optional[str] = None,
-             step_seq: Optional[int] = None) -> str:
+             step_seq: Optional[int] = None,
+             approval: Optional[str] = None) -> str:
         # Admission check + row creation are atomic within this
         # process: racing submitters queue here instead of each
         # seeing a stale open-count and over-admitting.
@@ -349,7 +370,7 @@ class Executor:
             return self._submit_inner(
                 workflow_id, driver, params, campaign_id,
                 trial_seq, trial_kind, profile, confirm_profile,
-                sequence_id, step_seq)
+                sequence_id, step_seq, approval)
 
     def _submit_inner(self, workflow_id: str, driver: str,
                       params: Mapping[str, Any],
@@ -359,7 +380,8 @@ class Executor:
                       profile: Optional[str] = None,
                       confirm_profile: bool = False,
                       sequence_id: Optional[str] = None,
-                      step_seq: Optional[int] = None) -> str:
+                      step_seq: Optional[int] = None,
+                      approval: Optional[str] = None) -> str:
         self._admit_or_raise()
         if profile and not confirm_profile:
             raise WorkflowValidationError(
@@ -382,6 +404,15 @@ class Executor:
                 "profile must be a non-empty string: an empty "
                 "profile name is refused rather than silently "
                 "downgrading to a clean session")
+        if profile:
+            # Consequential: a logged-in browser session. The
+            # confirm flag states intent IN the call; the approval
+            # token proves a separate operator step bound to this
+            # exact task, profile, and parameters.
+            self._require_approval(
+                "run.profile",
+                {"task": workflow_id, "profile": profile}, params,
+                approval)
         if workflow_id.startswith("studio:"):
             if profile:
                 raise WorkflowValidationError(
@@ -389,7 +420,7 @@ class Executor:
             return self._submit_studio(
                 workflow_id[len("studio:"):], driver, params or {},
                 campaign_id, trial_seq, trial_kind,
-                sequence_id, step_seq)
+                sequence_id, step_seq, approval)
         workflow = get_workflow(workflow_id)
         if driver not in workflow.drivers:
             raise WorkflowValidationError(
@@ -464,7 +495,8 @@ class Executor:
                        trial_seq: Optional[int],
                        trial_kind: Optional[str],
                        sequence_id: Optional[str] = None,
-                       step_seq: Optional[int] = None) -> str:
+                       step_seq: Optional[int] = None,
+                       approval: Optional[str] = None) -> str:
         from workbench import studio as studio_module
 
         if driver not in ("chimera", "baseline-a"):
@@ -510,6 +542,16 @@ class Executor:
                  for k, v in values.items()}
         environment = definition["environment"]
         origin = "external" if environment == "saucedemo" else "local"
+        if origin == "external":
+            # Consequential: outside side effects. The bound
+            # parameters pin the exact variables (by hash — secrets
+            # never travel) and the exact definition version.
+            self._require_approval(
+                "run.external",
+                {"task": studio_module.studio_workflow_id(studio_id)},
+                studio_module.approval_params(
+                    dict(variables), record["version"]),
+                approval)
         scenario_id = (f"studio:{environment}:v{record['version']}")
         cleaned_params = {"workflow_name": record["name"],
                           "version": record["version"],
@@ -576,7 +618,8 @@ class Executor:
         thread.start()
         return exec_id
 
-    def cancel(self, exec_id: str) -> bool:
+    def cancel(self, exec_id: str,
+               approval: Optional[str] = None) -> bool:
         with self._lock:
             token = self._tokens.get(exec_id)
         record = self._store.get_execution(exec_id)
@@ -584,6 +627,12 @@ class Executor:
             return False
         if record["status"] not in ("queued", "running"):
             return False
+        # Policy point (default allow): a tighter policy can deny
+        # or require approval for cancelling others' runs.
+        self._require_approval(
+            "cancel",
+            {"task": record.get("workflow_id", "?"), "run": exec_id},
+            {"exec_id": exec_id}, approval)
         token.request(f"user cancelled execution {exec_id}")
         with self._lock:
             self._cancel_at.setdefault(exec_id, time.monotonic())

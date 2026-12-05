@@ -332,16 +332,48 @@ def test_profile_rejected_for_clean_only_workflow(server, tmp_path,
                                                  monkeypatch):
     call, _ = server
     monkeypatch.setenv("CHIMERA_PROFILES_DIR", str(tmp_path / "profiles"))
-    status, body = call("POST", "/api/workbench/executions", {
+
+    def _submit(payload):
+        return call("POST", "/api/workbench/executions", payload)
+
+    def _approve(action, scope, params):
+        status, req = call("POST", "/api/workbench/approvals",
+                           {"action": action, "scope": scope,
+                            "params": params})
+        assert status == 201
+        status, grant = call(
+            "POST", f"/api/workbench/approvals/{req['id']}/approve",
+            {})
+        assert status == 200
+        return grant["token"]
+
+    params = {"project_name": "Acme", "scenario": "normal"}
+    # G08: the approval gate answers first (403), so validation
+    # errors cannot oracle workflow/profile existence.
+    status, body = _submit({
         "workflow_id": "create-project", "driver": "chimera",
-        "params": {"project_name": "Acme", "scenario": "normal"},
-        "profile": "me", "confirm_profile": True})
+        "params": params, "profile": "me",
+        "confirm_profile": True})
+    assert status == 403
+    assert "approval" in body["error"]
+    # Past the gate, the original validations still fire.
+    token = _approve("run.profile",
+                     {"task": "create-project", "profile": "me"},
+                     params)
+    status, body = _submit({
+        "workflow_id": "create-project", "driver": "chimera",
+        "params": params, "profile": "me",
+        "confirm_profile": True, "approval": token})
     assert status == 400
     assert "user sessions" in body["error"]
-    status, body = call("POST", "/api/workbench/executions", {
+    token = _approve("run.profile",
+                     {"task": "stackoverflow-search",
+                      "profile": "ghost-profile-xyz"},
+                     {"query": "q"})
+    status, body = _submit({
         "workflow_id": "stackoverflow-search", "driver": "chimera",
         "params": {"query": "q"}, "profile": "ghost-profile-xyz",
-        "confirm_profile": True})
+        "confirm_profile": True, "approval": token})
     assert status == 400
     assert "sessions login" in body["error"]
 
