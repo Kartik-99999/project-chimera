@@ -1,0 +1,13 @@
+{
+  "actions": 3,
+  "denials": 0,
+  "duration_ms": 171,
+  "fault": "none",
+  "reported": {
+    "banner_visible": true
+  },
+  "run_id": "form-create-none-t0",
+  "task": "form-create",
+  "terminal_status": "succeeded",
+  "trial": 0
+}

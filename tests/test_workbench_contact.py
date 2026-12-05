@@ -35,6 +35,10 @@ class ContactFakeLocator:
         if self._has_text is not None:
             return any(self._has_text in item
                        for item in self._page.items)
+        if self._kind in ("label", "role"):
+            # Form controls are visible from page load; only the
+            # confirmation starts hidden (page.visible gates that).
+            return True
         return self._page.visible
 
     def all_text_contents(self):
@@ -43,6 +47,13 @@ class ContactFakeLocator:
     def wait_for(self, state=None, timeout=None):
         if state == "visible" and not self.is_visible():
             raise TimeoutError(f"waiting for {self._value!r} visible")
+
+    def count(self):
+        return 1
+
+    def element_handle(self, **kwargs):
+        from tests.stub_handles import StubHandle
+        return StubHandle(self, self._page)
 
 
 class ContactFakePage:

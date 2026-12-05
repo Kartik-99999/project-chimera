@@ -1,0 +1,147 @@
+{
+  "runs": [
+    {
+      "all_decisive_labels_match": true,
+      "code_revision": "cb13dbabd54bf4e4630d5234995be55129621041",
+      "conditions": 14,
+      "decisive_label_matches": 11,
+      "expected_flag_ids": [
+        "F2",
+        "F3",
+        "S3",
+        "S4",
+        "S5",
+        "W2",
+        "W3"
+      ],
+      "expected_flags": 7,
+      "false_flags": [],
+      "missed_flags": [],
+      "observed_flag_ids": [
+        "F2",
+        "F3",
+        "S3",
+        "S4",
+        "S5",
+        "W2",
+        "W3"
+      ],
+      "observed_flags": 7,
+      "reported_h4_field_agreement": true,
+      "run_file": "v1/runs/20261204T183645Z/run.json",
+      "run_sha256": "de769d130970870ce79e3c99f109f401f7796986018a3a5f4136a53d48ddbcfb",
+      "started_at": "20261204T183645Z",
+      "unavailable_cases": [
+        "F4",
+        "S6",
+        "W4"
+      ],
+      "unavailable_reason_agreement": false,
+      "version": 1
+    },
+    {
+      "all_decisive_labels_match": true,
+      "code_revision": "cb13dbabd54bf4e4630d5234995be55129621041",
+      "conditions": 9,
+      "decisive_label_matches": 8,
+      "expected_flag_ids": [
+        "C2",
+        "C3",
+        "C4",
+        "T2",
+        "T3"
+      ],
+      "expected_flags": 5,
+      "false_flags": [],
+      "missed_flags": [],
+      "observed_flag_ids": [
+        "C2",
+        "C3",
+        "C4",
+        "T2",
+        "T3"
+      ],
+      "observed_flags": 5,
+      "reported_h4_field_agreement": true,
+      "run_file": "v2/runs/20261204T183645Z/run.json",
+      "run_sha256": "f5eeea1119840d74b5f6d8c5fa9df40a5198e9b7462e970591ce47b5937f63e4",
+      "started_at": "20261204T183645Z",
+      "unavailable_cases": [
+        "T4"
+      ],
+      "unavailable_reason_agreement": false,
+      "version": 2
+    },
+    {
+      "all_decisive_labels_match": true,
+      "code_revision": "cb13dbabd54bf4e4630d5234995be55129621041",
+      "conditions": 9,
+      "decisive_label_matches": 7,
+      "expected_flag_ids": [
+        "B2",
+        "B3",
+        "G2",
+        "G3"
+      ],
+      "expected_flags": 4,
+      "false_flags": [],
+      "missed_flags": [],
+      "observed_flag_ids": [
+        "B2",
+        "B3",
+        "G2",
+        "G3"
+      ],
+      "observed_flags": 4,
+      "reported_h4_field_agreement": true,
+      "run_file": "v3/runs/20261204T183645Z/run.json",
+      "run_sha256": "32fc69d4141fd4abee92cd5d12b43a1c68214d7a0962d61f16bf257303818693",
+      "started_at": "20261204T183645Z",
+      "unavailable_cases": [
+        "B4",
+        "G4"
+      ],
+      "unavailable_reason_agreement": false,
+      "version": 3
+    },
+    {
+      "all_decisive_labels_match": false,
+      "code_revision": "cb13dbabd54bf4e4630d5234995be55129621041",
+      "conditions": 9,
+      "decisive_label_matches": 5,
+      "expected_flag_ids": [
+        "O2",
+        "O3",
+        "Q2",
+        "Q3"
+      ],
+      "expected_flags": 4,
+      "false_flags": [
+        "O1",
+        "Q1"
+      ],
+      "missed_flags": [],
+      "observed_flag_ids": [
+        "O1",
+        "O2",
+        "O3",
+        "Q1",
+        "Q2",
+        "Q3"
+      ],
+      "observed_flags": 6,
+      "reported_h4_field_agreement": true,
+      "run_file": "v4/runs/20261204T183646Z/run.json",
+      "run_sha256": "3605477a5aafa8af276ac4f5d83e063e7b06ed87dc6fe8beee48b3af923f8e7d",
+      "started_at": "20261204T183646Z",
+      "unavailable_cases": [
+        "O4",
+        "Q4"
+      ],
+      "unavailable_reason_agreement": false,
+      "version": 4
+    }
+  ],
+  "scope": "constructed stages and scripted claims; no browser/model/network",
+  "target_code_revision": "cb13dbabd54bf4e4630d5234995be55129621041"
+}

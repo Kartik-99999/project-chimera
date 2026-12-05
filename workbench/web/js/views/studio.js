@@ -16,6 +16,10 @@ const TYPE_HELP = {
   'verify-count': 'Assert how many elements match.',
   capture: 'Save a screenshot as evidence.',
   'verify-state': 'Terminal step: assert final application state.',
+  branch: 'Conditional: take the then or else step by comparing {{variables}} or step outputs.',
+  loop: 'Bounded repeat: run body steps count times (max 10).',
+  approval: 'Operator gate: the run needs an approval token for this step before it starts.',
+  'verify-contract': 'Judge step outputs against an inline Veritas contract.',
 };
 
 const ENV_LABEL = { demo: 'Demo Task Manager (bundled, local)', saucedemo: 'SauceDemo practice store (external)' };
@@ -86,7 +90,11 @@ async function viewList(el) {
 }
 
 function blankStep(type) {
-  const step = { key: `s${Date.now().toString(36)}`, type, label: '', timeout_ms: 5000, max_attempts: 3 };
+  const step = { key: `s${Date.now().toString(36)}`, type, label: '' };
+  if (!['branch', 'loop', 'approval', 'verify-contract'].includes(type)) {
+    step.timeout_ms = 5000;
+    step.max_attempts = 3;
+  }
   if (type === 'navigate') step.url = '';
   if (['click', 'fill', 'select'].includes(type)) step.selector = '';
   if (['fill', 'select'].includes(type)) step.value = '';
@@ -94,7 +102,25 @@ function blankStep(type) {
   if (type === 'verify-text') { step.text = ''; step.expect = 'present'; step.selector = ''; }
   if (type === 'verify-count') { step.selector = ''; step.op = 'eq'; step.count = 1; }
   if (type === 'verify-state') step.assertions = [{ kind: 'visible', selector: '' }];
+  if (type === 'branch') { step.condition = { left: '', op: 'eq', right: '' }; step.then = ''; step.else = ''; }
+  if (type === 'loop') { step.count = 2; step.body = []; step.index_var = ''; }
+  if (type === 'approval') { step.action = ''; step.reason = ''; }
+  if (type === 'verify-contract') { step.contract = { name: '', version: 1, input: {}, witnesses: [], predicates: [] }; step.inputs = {}; }
   return step;
+}
+
+function outputsText(outputs) {
+  if (!outputs || typeof outputs !== 'object') return '';
+  return Object.entries(outputs).map(([k, v]) => `${k}:${v}`).join(', ');
+}
+
+function parseOutputs(text) {
+  const out = {};
+  for (const part of String(text || '').split(',')) {
+    const [name, kind] = part.split(':').map((s) => s.trim());
+    if (name) out[name] = kind || 'str';
+  }
+  return out;
 }
 
 function stepSummary(step) {
@@ -104,9 +130,17 @@ function stepSummary(step) {
   if (step.value !== undefined && step.value !== '') bits.push(`= ${step.value}`);
   if (step.text) bits.push(`“${step.text}”`);
   if (step.type === 'verify-count') bits.push(`${step.op || 'eq'} ${step.count ?? '?'}`);
-  if (step.condition) bits.push(step.condition);
+  if (step.condition && typeof step.condition === 'string') bits.push(step.condition);
   if (step.type === 'verify-state') bits.push(`${(step.assertions || []).length} assertions`);
-  bits.push(`${step.timeout_ms || 5000}ms`, `×${step.max_attempts || 3}`);
+  if (step.type === 'branch') bits.push(`→ ${step.then || '?'} / ${step.else || '?'}`);
+  if (step.type === 'loop') bits.push(`×${step.count ?? '?'} ${(step.body || []).join(',')}`);
+  if (step.type === 'approval') bits.push(`gate: ${step.action || '?'}`);
+  if (step.type === 'verify-contract') bits.push('contract');
+  if (step.next) bits.push(`next → ${step.next}`);
+  if (step.on_failure === 'continue') bits.push('continue-on-failure');
+  if (['navigate', 'click', 'fill', 'select', 'wait', 'verify-text', 'verify-count', 'capture', 'verify-state'].includes(step.type)) {
+    bits.push(`${step.timeout_ms || 5000}ms`, `×${step.max_attempts || 3}`);
+  }
   if (step.idempotent === false) bits.push('non-idempotent');
   if (step.effect) bits.push('effect-gated');
   return bits.join(' · ');
@@ -162,14 +196,21 @@ async function viewDetail(el, badges, id) {
       + `<div class="panel"><h2>3 · Validation</h2><div id="st-validation"></div>`
       + `<div class="btn-row" style="margin-top:8px"><button class="btn primary" id="st-save">Save as new version</button>`
       + `<button class="btn" id="st-clone">Clone workflow</button>`
+      + `<button class="btn" id="st-export">Export JSON</button>`
+      + `<label class="btn" for="st-import-file" role="button" tabindex="0">Import JSON</label>`
+      + `<input type="file" id="st-import-file" accept="application/json" hidden>`
       + `<span class="dim">viewing <select id="st-version" aria-label="Version">${vlist || '<option value="">no versions</option>'}</select></span></div></div>`
+      + `<div class="panel"><h2>Dry run</h2><div id="st-dryrun"><p class="dim">Inspect approvals, preview order, and resolved variables without executing.</p></div>`
+      + `<div class="btn-row" style="margin-top:8px"><button class="btn" id="st-dryrun-btn">Dry-run saved version</button></div></div>`
       + navySection('Run workflow', `<h2>4 · Run</h2><div id="st-run"></div>`)
+      + `<div class="panel"><h2>Schedules</h2><div id="st-sched"></div></div>`
       + `<div id="st-figures"><p class="dim">Computing figures…</p></div>`
       + `<div class="panel flush"><div class="panel-head"><h2>Execution history</h2></div><div id="st-history"></div></div>`;
     renderSteps();
     renderVars();
     renderValidation();
     renderRun();
+    renderSched();
     loadFigures();
     loadHistory();
     wire();
@@ -265,6 +306,33 @@ async function viewDetail(el, badges, id) {
         + (s.assertions || []).map((a, j) => assertionRow(a, j)).join('') + `</div>`
         + `<div class="btn-row" style="margin-top:6px"><button class="btn" data-assert-add="${i}">Add assertion</button></div></div>`;
     }
+    if (t === 'branch') {
+      const c = s.condition || {};
+      h += txt('condition.left', 'Condition left ({{var}} or {{steps.k.n}})', c.left || '', true);
+      h += sel('condition.op', 'Comparison', c.op || 'eq',
+        [['eq', '='], ['neq', '≠'], ['contains', 'contains'], ['gt', '>'], ['lt', '<'], ['gte', '≥'], ['lte', '≤']]);
+      h += txt('condition.right', 'Condition right', c.right ?? '', false);
+      h += txt('then', 'Then step key', s.then || '', false);
+      h += txt('else', 'Else step key', s.else || '', false);
+    }
+    if (t === 'loop') {
+      h += num('count', 'Iterations (1–10)', s.count ?? 2, 1, 10);
+      h += txt('body', 'Body step keys (comma-separated)', (s.body || []).join(', '), true);
+      h += txt('index_var', 'Index variable (blank = none)', s.index_var || '', false);
+    }
+    if (t === 'approval') {
+      h += txt('action', 'Action name', s.action || '', false);
+      h += txt('reason', 'Why an operator must approve', s.reason || '', true);
+    }
+    if (t === 'verify-contract') {
+      h += `<div class="field wide"><label>Contract JSON<span class="dim"> (Veritas spec: name, version, input, witnesses, predicates)</span>`
+        + `<textarea data-f="contract" rows="6" spellcheck="false">${esc(JSON.stringify(s.contract || {}, null, 1))}</textarea></label></div>`;
+      h += `<div class="field wide"><label>Inputs (contract field → {{steps.key.name}})<textarea data-f="inputs" rows="3" spellcheck="false">${esc(JSON.stringify(s.inputs || {}, null, 1))}</textarea></label></div>`;
+    }
+    h += txt('next', 'Next step key (blank = next in list)', s.next || '', false);
+    h += sel('on_failure', 'On failure', s.on_failure || 'abort', [['abort', 'Abort the run'], ['continue', 'Record and continue']]);
+    h += txt('outputs', 'Outputs (name:type, comma-separated)', outputsText(s.outputs), true,
+      'e.g. value:str — consumable as {{steps.KEY.NAME}} downstream');
     if (['click', 'fill', 'select'].includes(t)) {
       const idemDefault = t !== 'click';
       h += chk('idempotent', `Safe to repeat (default ${idemDefault ? 'yes' : 'no'})`,
@@ -281,13 +349,21 @@ async function viewDetail(el, badges, id) {
         [['', 'None'], ['visible', 'Visible'], ['hidden', 'Hidden']]);
       h += txt('precondition.selector', 'Precondition selector', p.selector || '', true);
     }
-    h += num('timeout_ms', 'Timeout (ms)', s.timeout_ms ?? 5000,
-      S.meta.bounds.timeout_ms[0], S.meta.bounds.timeout_ms[1]);
-    h += num('max_attempts', 'Max attempts (Chimera)', s.max_attempts ?? 3,
-      S.meta.bounds.max_attempts[0], S.meta.bounds.max_attempts[1]);
-    return h + `<p class="caption wide">Execution contract: precondition → action → postcondition/effect, `
-      + `with evidence on every attempt. Non-idempotent steps without an observable effect run once — `
-      + `retries are refused, never repeated blindly.</p></div>`;
+    const isControl = ['branch', 'loop', 'approval', 'verify-contract'].includes(t);
+    if (!isControl) {
+      h += num('timeout_ms', 'Timeout (ms)', s.timeout_ms ?? 5000,
+        S.meta.bounds.timeout_ms[0], S.meta.bounds.timeout_ms[1]);
+      h += num('max_attempts', 'Max attempts (Chimera)', s.max_attempts ?? 3,
+        S.meta.bounds.max_attempts[0], S.meta.bounds.max_attempts[1]);
+      h += `<p class="caption wide">Execution contract: precondition → action → postcondition/effect, `
+        + `with evidence on every attempt. Non-idempotent steps without an observable effect run once — `
+        + `retries are refused, never repeated blindly.</p>`;
+    } else {
+      h += `<p class="caption wide">Control step: no page effects, no retries. Branches route on live values; `
+        + `loops iterate at most 10 times; approvals bind operator tokens before the run; contracts are judged `
+        + `from recorded step outputs.</p>`;
+    }
+    return h + `</div>`;
   }
 
   function assertionRow(a, j) {
@@ -313,13 +389,52 @@ async function viewDetail(el, badges, id) {
       if (input.type === 'number') return input.value === '' ? undefined : +input.value;
       return input.value;
     };
-    for (const name of ['label', 'key', 'url', 'selector', 'value', 'text', 'condition', 'expect', 'op']) {
+    for (const name of ['label', 'key', 'url', 'selector', 'value', 'text', 'expect', 'op']) {
       const v = val(name);
       if (v !== undefined) s[name] = v;
+    }
+    if (s.type === 'wait') {
+      const v = val('condition');
+      if (v !== undefined) s.condition = v;
     }
     for (const name of ['count', 'timeout_ms', 'max_attempts']) {
       const v = val(name);
       if (v !== undefined) s[name] = v;
+    }
+    for (const name of ['next', 'on_failure', 'then', 'else', 'action', 'reason', 'index_var']) {
+      const v = val(name);
+      if (v === undefined) continue;
+      if (v === '' && (name === 'next' || name === 'index_var')) delete s[name];
+      else if (name === 'on_failure' && v === 'abort') delete s.on_failure;
+      else s[name] = v;
+    }
+    if (s.type === 'branch') {
+      s.condition = {
+        left: val('condition.left') || '',
+        op: val('condition.op') || 'eq',
+        right: val('condition.right') || '',
+      };
+    }
+    if (s.type === 'loop') {
+      const raw = val('body');
+      if (raw !== undefined) {
+        s.body = String(raw).split(',').map((k) => k.trim()).filter(Boolean);
+      }
+    }
+    const outs = val('outputs');
+    if (outs !== undefined) {
+      const parsed = parseOutputs(outs);
+      if (Object.keys(parsed).length) s.outputs = parsed;
+      else delete s.outputs;
+    }
+    for (const name of ['contract', 'inputs']) {
+      const input = form.querySelector(`[data-f="${name}"]`);
+      if (!input) continue;
+      try {
+        s[name] = JSON.parse(input.value || '{}');
+      } catch {
+        s[name] = { __invalid_json: input.value };
+      }
     }
     const idem = val('idempotent');
     if (idem !== undefined) {
@@ -467,29 +582,76 @@ async function viewDetail(el, badges, id) {
         + `<option value="chimera">Chimera (retries + recovery)</option>`
         + `<option value="baseline-a">Baseline A (single attempt)</option>`
         + `</select></label></div></div>`
+        + `<div id="st-gates"></div>`
         + `<div class="btn-row"><button class="btn primary" id="st-execute">Execute v${esc(String(S.versionSel || S.record.current_version))} in a real browser</button>`
         + `<span class="dim" id="st-run-status"></span></div>`
         + `<div id="st-run-result" style="margin-top:8px"></div>`
       : `<p class="dim">Save a valid version before executing.</p>`);
+    S.tokens = S.tokens || {};
+    renderGates();
     const btn = box.querySelector('#st-execute');
     if (btn) btn.addEventListener('click', executeRun);
+  }
+
+  async function renderGates() {
+    const box = el.querySelector('#st-gates');
+    if (!box || !S.record.current_version) return;
+    let gates = [];
+    try {
+      const dry = await api.studioDryrun(S.id, runVariables());
+      gates = dry.approvals_needed || [];
+    } catch {
+      return;
+    }
+    if (!gates.length) {
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = `<p><strong>${gates.length} approval gate${gates.length === 1 ? '' : 's'}:</strong> `
+      + `each needs an operator token bound to this exact version and variables before the run starts.</p>`
+      + gates.map((g) => `<div class="cond-row" data-gate="${esc(g.key)}">`
+        + `<div class="field grow"><span><code>${esc(g.key)}</code> — ${esc(g.action)}`
+        + `<span class="dim"> (${esc(g.reason)})</span></span></div>`
+        + `<span data-gate-state>${S.tokens[g.key] ? '<span class="pill ok">token bound</span>' : ''}</span>`
+        + `<button class="btn" data-gate-approve="${esc(g.key)}">Request + approve</button></div>`).join('');
+    box.querySelectorAll('[data-gate-approve]').forEach((b) => b.addEventListener('click', async () => {
+      const key = b.dataset.gateApprove;
+      const state = box.querySelector(`[data-gate="${key}"] [data-gate-state]`);
+      b.disabled = true;
+      try {
+        const binding = await api.studioApprovalBinding(S.id, {
+          key, variables: runVariables(),
+          version: S.versionSel ? +S.versionSel : undefined,
+        });
+        const { id: reqId } = await api.approvalRequest({
+          action: binding.action, scope: binding.scope, params: binding.params,
+        });
+        const { token } = await api.approvalApprove(reqId);
+        S.tokens[key] = token;
+        state.innerHTML = '<span class="pill ok">token bound</span>';
+      } catch (err) {
+        state.innerHTML = `<span class="pill bad">${esc(err.message)}</span>`;
+        b.disabled = false;
+      }
+    }));
   }
 
   async function executeRun() {
     const status = el.querySelector('#st-run-status');
     const out = el.querySelector('#st-run-result');
     const btn = el.querySelector('#st-execute');
-    const variables = {};
-    el.querySelectorAll('[data-runvar]').forEach((input) => {
-      variables[input.dataset.runvar] = input.value;
-    });
+    const variables = runVariables();
     const driver = el.querySelector('#st-driver').value;
     btn.disabled = true;
     status.textContent = 'starting…';
     try {
       const { id: execId } = await api.start({
         workflow_id: `studio:${S.id}`, driver,
-        params: { variables, version: S.versionSel ? +S.versionSel : undefined },
+        params: {
+          variables,
+          version: S.versionSel ? +S.versionSel : undefined,
+          approvals: { ...(S.tokens || {}) },
+        },
       });
       status.innerHTML = `running — <a href="#/run/${encodeURIComponent(execId)}">watch live</a>`;
       const rec = await pollRun(execId);
@@ -512,6 +674,77 @@ async function viewDetail(el, badges, id) {
       if (execution.status !== 'queued' && execution.status !== 'running') return execution;
       await new Promise((r) => setTimeout(r, 1000));
     }
+  }
+
+  async function renderSched() {
+    const box = el.querySelector('#st-sched');
+    if (!box) return;
+    let rows = [];
+    try {
+      ({ schedules: rows } = await api.studioSchedules());
+    } catch { /* empty state shows the error */ }
+    const mine = rows.filter((s) => s.workflow_id === S.id);
+    box.innerHTML = (mine.length
+      ? `<div class="table-wrap"><table class="data"><thead><tr><th>Schedule</th><th>Status</th><th>Fired</th><th>Next</th><th>Expires</th><th></th></tr></thead><tbody>`
+        + mine.map((s) => `<tr><td class="mono">${esc(s.id.slice(0, 8))}</td><td>${statusPill(s.status)}</td>`
+          + `<td class="mono">${esc(String(s.runs_fired))}/${esc(String(s.max_runs))}</td>`
+          + `<td class="mono">${esc(fmtWhen(s.next_run_at))}</td><td class="mono">${esc(fmtWhen(s.expires_at))}</td>`
+          + `<td>${s.status === 'active' ? `<button class="btn danger" data-sched-stop="${esc(s.id)}">Stop</button>` : ''}</td></tr>`).join('')
+        + `</tbody></table></div>`
+      : `<p class="dim">No schedules for this workflow. Schedules fire saved demo versions with pinned variables — bounded runs, required expiry, explicit stop.</p>`)
+      + (S.record.environment === 'demo' && S.record.current_version
+        ? `<div class="btn-row" style="margin-top:8px"><button class="btn" id="st-sched-new">Schedule v${esc(String(S.versionSel || S.record.current_version))}</button></div>`
+          + `<div id="st-sched-form" style="margin-top:8px"></div>`
+        : `<p class="caption">Schedules run demo workflows only.</p>`);
+    box.querySelectorAll('[data-sched-stop]').forEach((b) => b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        await api.studioScheduleStop(b.dataset.schedStop);
+        renderSched();
+      } catch (err) {
+        box.insertAdjacentHTML('beforeend',
+          banner('bad', `<strong>Stop failed:</strong> ${esc(err.message)}`));
+        b.disabled = false;
+      }
+    }));
+    const nw = box.querySelector('#st-sched-new');
+    if (nw) nw.addEventListener('click', () => {
+      const form = box.querySelector('#st-sched-form');
+      form.innerHTML = `<div class="split">`
+        + `<div class="field"><label>Max runs (1–100)<input type="number" id="st-sched-max" value="1" min="1" max="100"></label></div>`
+        + `<div class="field"><label>Every (seconds, blank = once)<input type="number" id="st-sched-every" value="" min="5"></label></div>`
+        + `<div class="field"><label>Expires in (seconds)<input type="number" id="st-sched-exp" value="3600" min="1"></label></div></div>`
+        + `<div class="btn-row"><button class="btn primary" id="st-sched-create">Create schedule (I confirm)</button></div>`;
+      form.querySelector('#st-sched-create').addEventListener('click', async (e) => {
+        e.target.disabled = true;
+        try {
+          await api.studioScheduleCreate({
+            workflow_id: S.id,
+            version: S.versionSel ? +S.versionSel : undefined,
+            variables: runVariables(),
+            driver: (el.querySelector('#st-driver') || {}).value || 'chimera',
+            max_runs: +form.querySelector('#st-sched-max').value,
+            interval_s: form.querySelector('#st-sched-every').value === ''
+              ? undefined : +form.querySelector('#st-sched-every').value,
+            expires_in_s: +form.querySelector('#st-sched-exp').value,
+            confirm: true,
+          });
+          renderSched();
+        } catch (err) {
+          form.insertAdjacentHTML('beforeend',
+            banner('bad', `<strong>Schedule refused:</strong> ${esc(err.message)}`));
+          e.target.disabled = false;
+        }
+      });
+    });
+  }
+
+  function runVariables() {
+    const variables = {};
+    el.querySelectorAll('[data-runvar]').forEach((input) => {
+      variables[input.dataset.runvar] = input.value;
+    });
+    return variables;
   }
 
   async function loadFigures() {
@@ -602,8 +835,8 @@ async function viewDetail(el, badges, id) {
         S.record = got.workflow;
         S.versionSel = version;
         S.dirty = false;
-        msg.innerHTML = banner('info', `<strong>Saved as v${version}.</strong> Earlier versions stay pinned to their runs.`);
         render();
+        el.querySelector('#st-msg').innerHTML = banner('info', `<strong>Saved as v${version}.</strong> Earlier versions stay pinned to their runs.`);
       } catch (err) {
         const errs = (err.data && err.data.errors) || [];
         S.errors = errs;
@@ -618,6 +851,54 @@ async function viewDetail(el, badges, id) {
         window.location.hash = `#/studio/${encodeURIComponent(nid)}`;
       } catch (err) {
         msg.innerHTML = banner('bad', `<strong>Clone failed:</strong> ${esc(err.message)}`);
+      }
+    });
+    el.querySelector('#st-dryrun-btn').addEventListener('click', async () => {
+      const box = el.querySelector('#st-dryrun');
+      box.innerHTML = '<p class="dim">Inspecting…</p>';
+      try {
+        const dry = await api.studioDryrun(S.id, runVariables());
+        if ((dry.errors || []).length) {
+          box.innerHTML = `<ul class="st-errs">` + dry.errors.map((e) =>
+            `<li><code>${esc(e.code)}</code> ${esc(e.step ? `${e.step}: ` : '')}${esc(e.message)}</li>`).join('') + `</ul>`;
+          return;
+        }
+        box.innerHTML = `<p class="st-ok" style="margin:0">✓ Valid — first pass: `
+          + `<code>${(dry.preview || []).map(esc).join(' → ') || '(empty)'}</code></p>`
+          + ((dry.approvals_needed || []).length
+            ? `<p>Approvals required: ` + dry.approvals_needed.map((g) =>
+              `<code>${esc(g.key)}</code> (${esc(g.action)})`).join(', ') + `</p>`
+            : `<p class="dim">No approval gates on this version.</p>`);
+      } catch (err) {
+        box.innerHTML = banner('bad', `<strong>Dry-run failed:</strong> ${esc(err.message)}`);
+      }
+    });
+    el.querySelector('#st-export').addEventListener('click', async () => {
+      const msg = el.querySelector('#st-msg');
+      try {
+        const doc = await api.studioExport(S.id);
+        const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${S.record.name || 'workflow'}.studio.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch (err) {
+        msg.innerHTML = banner('bad', `<strong>Export failed:</strong> ${esc(err.message)}`);
+      }
+    });
+    el.querySelector('#st-import-file').addEventListener('change', async (e) => {
+      const msg = el.querySelector('#st-msg');
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const payload = JSON.parse(await file.text());
+        const { id: nid } = await api.studioImport(payload);
+        window.location.hash = `#/studio/${encodeURIComponent(nid)}`;
+      } catch (err) {
+        msg.innerHTML = banner('bad', `<strong>Import refused:</strong> ${esc(err.message)}`);
+      } finally {
+        e.target.value = '';
       }
     });
     el.querySelector('#st-version').addEventListener('change', async (e) => {

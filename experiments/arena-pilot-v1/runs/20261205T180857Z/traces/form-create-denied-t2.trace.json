@@ -1,0 +1,13 @@
+{
+  "actions": 3,
+  "denials": 1,
+  "duration_ms": 5215,
+  "fault": "denied",
+  "reported": {
+    "banner_visible": false
+  },
+  "run_id": "form-create-denied-t2",
+  "task": "form-create",
+  "terminal_status": "failed",
+  "trial": 2
+}

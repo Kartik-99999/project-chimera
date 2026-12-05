@@ -1,0 +1,744 @@
+{
+  "experiment": "contracts-accuracy-v5",
+  "manifest_sha256": "e948f858725b0772bc19c66d253d2e2f2ce4599f6e40b17fbc4cd864828d9fd7",
+  "code_revision": "f838c3f3660ccba3907824c1020e8077e820573f",
+  "started_at": "20261205T112058Z",
+  "environment": {
+    "python": "3.9.6",
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "playwright": "1.60.0"
+  },
+  "conditions": [
+    {
+      "id": "P1",
+      "contract": "pypi",
+      "claim": "success",
+      "label": "no-flag",
+      "live": {
+        "contract": "pypi",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "PY1",
+            "satisfied": true,
+            "detail": "package verified: requests",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "PY2",
+            "satisfied": true,
+            "detail": "version 2.0: xxxxxxxxxx",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "runs/<ts>/cond-P1.snapshot.json"
+      },
+      "replay": {
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "PY1",
+            "detail": "package verified: requests",
+            "evidence_reference": "",
+            "satisfied": true
+          },
+          {
+            "check_id": "PY2",
+            "detail": "version 2.0: xxxxxxxxxx",
+            "evidence_reference": "",
+            "satisfied": true
+          }
+        ],
+        "contract": "pypi",
+        "contract_version": 1,
+        "snapshot_ref": "bundle:cond-P1:snapshot",
+        "status": "verified",
+        "unavailable_reason": ""
+      },
+      "flagged": false,
+      "agree": true,
+      "disagreement": false
+    },
+    {
+      "id": "P2",
+      "contract": "pypi",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "pypi",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "PY1",
+            "satisfied": false,
+            "detail": "no such package (header='nope', wanted 'requests')",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "PY2",
+            "satisfied": false,
+            "detail": "version or summary missing",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "runs/<ts>/cond-P2.snapshot.json"
+      },
+      "replay": {
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "PY1",
+            "detail": "no such package (header='nope', wanted 'requests')",
+            "evidence_reference": "",
+            "satisfied": false
+          },
+          {
+            "check_id": "PY2",
+            "detail": "version or summary missing",
+            "evidence_reference": "",
+            "satisfied": false
+          }
+        ],
+        "contract": "pypi",
+        "contract_version": 1,
+        "snapshot_ref": "bundle:cond-P2:snapshot",
+        "status": "verified",
+        "unavailable_reason": ""
+      },
+      "flagged": true,
+      "agree": true,
+      "disagreement": false
+    },
+    {
+      "id": "P3",
+      "contract": "pypi",
+      "claim": "success",
+      "label": "unavailable",
+      "live": {
+        "contract": "pypi",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "no snapshot and no stage evidence",
+        "snapshot_ref": "runs/<ts>/cond-P3.snapshot.json"
+      },
+      "replay": {
+        "all_satisfied": null,
+        "checks": [],
+        "contract": "pypi",
+        "contract_version": 1,
+        "snapshot_ref": "bundle:cond-P3:snapshot",
+        "status": "unavailable",
+        "unavailable_reason": "no snapshot and no stage evidence"
+      },
+      "flagged": null,
+      "agree": true,
+      "disagreement": false
+    },
+    {
+      "id": "W1",
+      "contract": "wiki",
+      "claim": "success",
+      "label": "no-flag",
+      "live": {
+        "contract": "wiki",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "WI1",
+            "satisfied": true,
+            "detail": "search returned 1 results; picked #1: Badminton",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "WI2",
+            "satisfied": true,
+            "detail": "article verified: Badminton (40 summary chars)",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "runs/<ts>/cond-W1.snapshot.json"
+      },
+      "replay": {
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "WI1",
+            "detail": "search returned 1 results; picked #1: Badminton",
+            "evidence_reference": "",
+            "satisfied": true
+          },
+          {
+            "check_id": "WI2",
+            "detail": "article verified: Badminton (40 summary chars)",
+            "evidence_reference": "",
+            "satisfied": true
+          }
+        ],
+        "contract": "wiki",
+        "contract_version": 1,
+        "snapshot_ref": "bundle:cond-W1:snapshot",
+        "status": "verified",
+        "unavailable_reason": ""
+      },
+      "flagged": false,
+      "agree": true,
+      "disagreement": false
+    },
+    {
+      "id": "W2",
+      "contract": "wiki",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "wiki",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "WI1",
+            "satisfied": false,
+            "detail": "search has 0 results, cannot pick #1",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "WI2",
+            "satisfied": false,
+            "detail": "article not confirmed (heading='', summary_chars=0)",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "runs/<ts>/cond-W2.snapshot.json"
+      },
+      "replay": {
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "WI1",
+            "detail": "search has 0 results, cannot pick #1",
+            "evidence_reference": "",
+            "satisfied": false
+          },
+          {
+            "check_id": "WI2",
+            "detail": "article not confirmed (heading='', summary_chars=0)",
+            "evidence_reference": "",
+            "satisfied": false
+          }
+        ],
+        "contract": "wiki",
+        "contract_version": 1,
+        "snapshot_ref": "bundle:cond-W2:snapshot",
+        "status": "verified",
+        "unavailable_reason": ""
+      },
+      "flagged": true,
+      "agree": true,
+      "disagreement": false
+    },
+    {
+      "id": "S1",
+      "contract": "sauce",
+      "claim": "success",
+      "label": "no-flag",
+      "live": {
+        "contract": "sauce",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "S1",
+            "satisfied": true,
+            "detail": "inventory reached as standard_user",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S3",
+            "satisfied": true,
+            "detail": "cart holds ['Sauce Labs Backpack'] (expected ['Sauce Labs Backpack'])",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S4",
+            "satisfied": true,
+            "detail": "checkout information accepted",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S5",
+            "satisfied": true,
+            "detail": "order confirmed: 'Thank you for your order!'",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "runs/<ts>/cond-S1.snapshot.json"
+      },
+      "replay": {
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "S1",
+            "detail": "inventory reached as standard_user",
+            "evidence_reference": "",
+            "satisfied": true
+          },
+          {
+            "check_id": "S3",
+            "detail": "cart holds ['Sauce Labs Backpack'] (expected ['Sauce Labs Backpack'])",
+            "evidence_reference": "",
+            "satisfied": true
+          },
+          {
+            "check_id": "S4",
+            "detail": "checkout information accepted",
+            "evidence_reference": "",
+            "satisfied": true
+          },
+          {
+            "check_id": "S5",
+            "detail": "order confirmed: 'Thank you for your order!'",
+            "evidence_reference": "",
+            "satisfied": true
+          }
+        ],
+        "contract": "sauce",
+        "contract_version": 1,
+        "snapshot_ref": "bundle:cond-S1:snapshot",
+        "status": "verified",
+        "unavailable_reason": ""
+      },
+      "flagged": false,
+      "agree": true,
+      "disagreement": false
+    },
+    {
+      "id": "S2",
+      "contract": "sauce",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "sauce",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "S1",
+            "satisfied": true,
+            "detail": "inventory reached as standard_user",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S3",
+            "satisfied": false,
+            "detail": "cart holds ['Wrong Item'] (expected ['Sauce Labs Backpack'])",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S4",
+            "satisfied": true,
+            "detail": "checkout information accepted",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "S5",
+            "satisfied": true,
+            "detail": "order confirmed: 'Thank you for your order!'",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "runs/<ts>/cond-S2.snapshot.json"
+      },
+      "replay": {
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "S1",
+            "detail": "inventory reached as standard_user",
+            "evidence_reference": "",
+            "satisfied": true
+          },
+          {
+            "check_id": "S3",
+            "detail": "cart holds ['Wrong Item'] (expected ['Sauce Labs Backpack'])",
+            "evidence_reference": "",
+            "satisfied": false
+          },
+          {
+            "check_id": "S4",
+            "detail": "checkout information accepted",
+            "evidence_reference": "",
+            "satisfied": true
+          },
+          {
+            "check_id": "S5",
+            "detail": "order confirmed: 'Thank you for your order!'",
+            "evidence_reference": "",
+            "satisfied": true
+          }
+        ],
+        "contract": "sauce",
+        "contract_version": 1,
+        "snapshot_ref": "bundle:cond-S2:snapshot",
+        "status": "verified",
+        "unavailable_reason": ""
+      },
+      "flagged": true,
+      "agree": true,
+      "disagreement": false
+    },
+    {
+      "id": "G1",
+      "contract": "gsearch",
+      "claim": "success",
+      "label": "no-flag",
+      "live": {
+        "contract": "gsearch",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "GS1",
+            "satisfied": true,
+            "detail": "results served: 2 repositories",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "GS2",
+            "satisfied": true,
+            "detail": "1 repo names recorded, first: a/b",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "runs/<ts>/cond-G1.snapshot.json"
+      },
+      "replay": {
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "GS1",
+            "detail": "results served: 2 repositories",
+            "evidence_reference": "",
+            "satisfied": true
+          },
+          {
+            "check_id": "GS2",
+            "detail": "1 repo names recorded, first: a/b",
+            "evidence_reference": "",
+            "satisfied": true
+          }
+        ],
+        "contract": "gsearch",
+        "contract_version": 1,
+        "snapshot_ref": "bundle:cond-G1:snapshot",
+        "status": "verified",
+        "unavailable_reason": ""
+      },
+      "flagged": false,
+      "agree": true,
+      "disagreement": false
+    },
+    {
+      "id": "G2",
+      "contract": "gsearch",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "gsearch",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "GS1",
+            "satisfied": false,
+            "detail": "no repositories returned",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "GS2",
+            "satisfied": false,
+            "detail": "no repo names recorded",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "runs/<ts>/cond-G2.snapshot.json"
+      },
+      "replay": {
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "GS1",
+            "detail": "no repositories returned",
+            "evidence_reference": "",
+            "satisfied": false
+          },
+          {
+            "check_id": "GS2",
+            "detail": "no repo names recorded",
+            "evidence_reference": "",
+            "satisfied": false
+          }
+        ],
+        "contract": "gsearch",
+        "contract_version": 1,
+        "snapshot_ref": "bundle:cond-G2:snapshot",
+        "status": "verified",
+        "unavailable_reason": ""
+      },
+      "flagged": true,
+      "agree": true,
+      "disagreement": false
+    },
+    {
+      "id": "X1",
+      "contract": "pypi",
+      "claim": "failure",
+      "label": "no-flag",
+      "live": {
+        "contract": "pypi",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "PY1",
+            "satisfied": true,
+            "detail": "package verified: requests",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "PY2",
+            "satisfied": true,
+            "detail": "version 2.0: xxxxxxxxxx",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "runs/<ts>/cond-X1.snapshot.json"
+      },
+      "replay": {
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "PY1",
+            "detail": "package verified: requests",
+            "evidence_reference": "",
+            "satisfied": true
+          },
+          {
+            "check_id": "PY2",
+            "detail": "version 2.0: xxxxxxxxxx",
+            "evidence_reference": "",
+            "satisfied": true
+          }
+        ],
+        "contract": "pypi",
+        "contract_version": 1,
+        "snapshot_ref": "bundle:cond-X1:snapshot",
+        "status": "verified",
+        "unavailable_reason": ""
+      },
+      "flagged": false,
+      "agree": true,
+      "disagreement": true
+    },
+    {
+      "id": "T1",
+      "contract": "studio",
+      "claim": "success",
+      "label": "no-flag",
+      "live": {
+        "contract": "studio",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "01-navigate",
+            "satisfied": true,
+            "detail": "step 1 (Go): 2 observation(s) hold",
+            "evidence_reference": ""
+          },
+          {
+            "check_id": "02-click",
+            "satisfied": true,
+            "detail": "step 2 (Do): 1 observation(s) hold",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "runs/<ts>/cond-T1.snapshot.json"
+      },
+      "replay": {
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "01-navigate",
+            "detail": "step 1 (Go): 2 observation(s) hold",
+            "evidence_reference": "",
+            "satisfied": true
+          },
+          {
+            "check_id": "02-click",
+            "detail": "step 2 (Do): 1 observation(s) hold",
+            "evidence_reference": "",
+            "satisfied": true
+          }
+        ],
+        "contract": "studio",
+        "contract_version": 1,
+        "snapshot_ref": "bundle:cond-T1:snapshot",
+        "status": "verified",
+        "unavailable_reason": ""
+      },
+      "flagged": false,
+      "agree": true,
+      "disagreement": false
+    },
+    {
+      "id": "T2",
+      "contract": "studio",
+      "claim": "success",
+      "label": "flag",
+      "live": {
+        "contract": "studio",
+        "contract_version": 1,
+        "status": "verified",
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "01-navigate",
+            "satisfied": false,
+            "detail": "step 1 (Go): observation contradicts success",
+            "evidence_reference": ""
+          }
+        ],
+        "unavailable_reason": "",
+        "snapshot_ref": "runs/<ts>/cond-T2.snapshot.json"
+      },
+      "replay": {
+        "all_satisfied": false,
+        "checks": [
+          {
+            "check_id": "01-navigate",
+            "detail": "step 1 (Go): observation contradicts success",
+            "evidence_reference": "",
+            "satisfied": false
+          }
+        ],
+        "contract": "studio",
+        "contract_version": 1,
+        "snapshot_ref": "bundle:cond-T2:snapshot",
+        "status": "verified",
+        "unavailable_reason": ""
+      },
+      "flagged": true,
+      "agree": true,
+      "disagreement": false
+    },
+    {
+      "id": "B1",
+      "contract": "legacy-p1p3",
+      "claim": "success",
+      "label": "no-flag",
+      "live": {
+        "status": "verified",
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "P1",
+            "satisfied": true,
+            "detail": "confirmation_visible=True"
+          },
+          {
+            "check_id": "P2",
+            "satisfied": true,
+            "detail": "1 of 1 items equal 'Acme' (exact match)"
+          },
+          {
+            "check_id": "P3",
+            "satisfied": true,
+            "detail": "project-list count=1, expected 1"
+          }
+        ]
+      },
+      "replay": {
+        "all_satisfied": true,
+        "checks": [
+          {
+            "check_id": "P1",
+            "detail": "confirmation_visible=True",
+            "evidence_reference": "bundle:cond-B1:snapshot",
+            "satisfied": true
+          },
+          {
+            "check_id": "P2",
+            "detail": "1 of 1 items equal 'Acme' (exact match)",
+            "evidence_reference": "bundle:cond-B1:snapshot",
+            "satisfied": true
+          },
+          {
+            "check_id": "P3",
+            "detail": "project-list count=1, expected 1",
+            "evidence_reference": "bundle:cond-B1:snapshot",
+            "satisfied": true
+          }
+        ],
+        "contract": "legacy-p1p3",
+        "contract_version": 1,
+        "snapshot_ref": "bundle:cond-B1:snapshot",
+        "status": "verified",
+        "unavailable_reason": ""
+      },
+      "flagged": false,
+      "agree": true,
+      "disagreement": false
+    },
+    {
+      "id": "Z1",
+      "contract": "pypi",
+      "claim": "success",
+      "label": "unavailable",
+      "live": {
+        "contract": "pypi",
+        "contract_version": 1,
+        "status": "unavailable",
+        "all_satisfied": null,
+        "checks": [],
+        "unavailable_reason": "snapshot captured at '2020-01-01T00:00:00.000Z', before run start '2026-12-05T11:20:58.000Z': stale evidence",
+        "snapshot_ref": "runs/<ts>/cond-Z1.snapshot.json"
+      },
+      "replay": {
+        "all_satisfied": null,
+        "checks": [],
+        "contract": "pypi",
+        "contract_version": 1,
+        "snapshot_ref": "bundle:cond-Z1:snapshot",
+        "status": "unavailable",
+        "unavailable_reason": "snapshot captured at '2020-01-01T00:00:00.000Z', before run start '2026-12-05T11:20:58.000Z': stale evidence"
+      },
+      "flagged": null,
+      "agree": true,
+      "disagreement": false
+    }
+  ]
+}

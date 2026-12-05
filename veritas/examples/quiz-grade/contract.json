@@ -1,0 +1,44 @@
+{
+  "evidence": {
+    "max_age_s": 86400
+  },
+  "input": {
+    "pass_mark": {
+      "default": 60,
+      "required": false,
+      "type": "int"
+    },
+    "student": {
+      "required": true,
+      "type": "str"
+    }
+  },
+  "name": "quiz-grade",
+  "predicates": [
+    {
+      "id": "passed",
+      "max": 100,
+      "min": {
+        "input": "pass_mark"
+      },
+      "op": "range",
+      "path": "rows.0.0",
+      "witness": "scores"
+    },
+    {
+      "equals": 1,
+      "id": "one-row",
+      "op": "count",
+      "path": "rows",
+      "witness": "scores"
+    }
+  ],
+  "version": 1,
+  "witnesses": [
+    {
+      "key": "scores",
+      "kind": "db",
+      "target": "quiz.db"
+    }
+  ]
+}

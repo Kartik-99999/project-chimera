@@ -13,13 +13,15 @@ from __future__ import annotations
 import functools
 import http.server
 import json
+import threading
 import urllib.parse
 from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional
 
 from workbench import analytics
 from workbench import seal as seal_module
-from workbench.executor import Executor
+from guard import authz as authz_module
+from workbench.executor import Executor, ExecutorBusyError
 from workbench.import_history import default_run_files, import_paths
 from workbench.store import Store
 from workbench.workflows import (
@@ -72,8 +74,10 @@ class WorkbenchState:
     def __init__(self, root: Path, store: Optional[Store] = None,
                  executor: Optional[Executor] = None,
                  campaigns: Optional[Any] = None,
-                 sequences: Optional[Any] = None):
+                 sequences: Optional[Any] = None,
+                 schedules: Optional[Any] = None):
         from workbench.campaigns import CampaignRunner
+        from workbench.schedules import ScheduleRunner
         from workbench.sequences import SequenceRunner
 
         self.root = root
@@ -86,6 +90,32 @@ class WorkbenchState:
         self.sequences = sequences or SequenceRunner(
             self.store, self.executor)
         self.sequences.recover()
+        self.schedules = schedules or ScheduleRunner(
+            self.store, self.executor)
+        self.alert_lock = threading.Lock()
+        self._alert_seen: Dict[str, float] = {}
+        self._ledger: Any = None
+        self._ledger_lock = threading.Lock()
+
+    @property
+    def ledger(self) -> Any:
+        """Claim ledger, seeded from the committed seed on first use."""
+        from lab.ledger import Ledger
+
+        with self._ledger_lock:
+            if self._ledger is None:
+                path = Path(self.root) / "lab" / "claims.json"
+                ledger = Ledger(path)
+                if not path.exists():
+
+                    import lab as _lab
+
+                    seed_path = Path(_lab.__file__).resolve(
+                    ).parent / "seed_claims.json"
+                    ledger.seed(json.loads(seed_path.read_text(
+                        encoding="utf-8")))
+                self._ledger = ledger
+            return self._ledger
 
     def ensure_history(self) -> Dict[str, int]:
         if self.store.count() > 0:
@@ -108,18 +138,53 @@ def _filters(query: Mapping[str, list]) -> Dict[str, Any]:
 class Handler(http.server.SimpleHTTPRequestHandler):
     state: WorkbenchState  # set by serve()
 
+    # One request per connection: a parked keep-alive connection
+    # otherwise holds a handler thread forever, and
+    # ThreadingHTTPServer spawns a thread per connection. Single-shot
+    # responses make this cheap.
+    protocol_version = "HTTP/1.0"
+
     #: Per-request socket bound (seconds). Every API/static response
     #: is single-shot, so anything slower is a stuck or hostile
     #: client; without this a lying Content-Length parks a handler
-    #: thread forever (ThreadingHTTPServer spawns unboundedly).
+    #: thread for the whole wait.
     REQUEST_TIMEOUT = 30.0
 
+    #: How long a request waits for a handler slot before the
+    #: server answers 503 (seconds). Smooths bursts; a sustained
+    #: flood gets explicit rejections instead of a thread pile-up.
+    SLOT_WAIT_S = 5.0
+
     def handle_one_request(self) -> None:  # noqa: N802 — stdlib naming
+        slots = getattr(self.server, "handler_slots", None)
+        acquired = slots is None or slots.acquire(
+            blocking=True, timeout=self.SLOT_WAIT_S)
+        if not acquired:
+            self._send_busy()
+            return
         try:
-            self.connection.settimeout(self.REQUEST_TIMEOUT)
-        except OSError:  # noqa: BLE001 — race with a closing peer
+            try:
+                self.connection.settimeout(self.REQUEST_TIMEOUT)
+            except OSError:  # noqa: BLE001 — race with a closing peer
+                pass
+            super().handle_one_request()
+        finally:
+            if slots is not None:
+                slots.release()
+
+    def _send_busy(self) -> None:
+        # No request has been parsed yet, so give send_error the
+        # attributes it assumes (log_request reads requestline,
+        # our end_headers override reads path).
+        self.command = getattr(self, "command", None) or "?"
+        self.requestline = getattr(self, "requestline", None) or "?"
+        self.request_version = "HTTP/1.0"
+        self.path = getattr(self, "path", None) or "/"
+        try:
+            self.send_error(503, "server busy: too many requests")
+        except OSError:  # noqa: BLE001 — peer already gone
             pass
-        super().handle_one_request()
+        self.close_connection = True
 
     def log_message(self, *args: Any) -> None:  # quieter than default
         pass
@@ -288,12 +353,106 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if record["source"] != "workbench":
                 return self._send(403, {"error":
                     "benchmark history rows cannot be deleted"})
-            if record["status"] in ("queued", "running"):
+            if record["status"] in ("queued", "running", "paused"):
                 return self._send(409, {"error":
                     "cannot delete a running execution"})
             self.state.store.delete_execution(parts[1])
             return self._send(200, {"deleted": parts[1]})
         self._send(404, {"error": "unknown endpoint"})
+
+    def _alert(self, kind: str, severity: str, summary: str, *,
+               ref_kind: Optional[str] = None,
+               ref_id: Optional[str] = None) -> None:
+        """Record an alert (throttled: same kind+prefix 1x/30s).
+
+        Throttling keeps a flooding client from churning the alert
+        table (and pruning away older alerts) — repeated identical
+        signals collapse to one row per window.
+        """
+        import time as _time
+
+        now = _time.monotonic()
+        bucket = (kind, str(summary)[:60])
+        with self.state.alert_lock:
+            # None (never seen) always records: a 0.0 default would
+            # wrongly throttle when monotonic starts near zero.
+            last = self.state._alert_seen.get(bucket)
+            if last is not None and now - last < 30.0:
+                return
+            self.state._alert_seen[bucket] = now
+        try:
+            self.state.store.record_alert(
+                kind, severity, str(summary), ref_kind=ref_kind,
+                ref_id=ref_id)
+        except Exception:  # noqa: BLE001 — alerting never blocks
+            pass
+
+    def _deny(self, exc: BaseException, *,
+              ref_kind: Optional[str] = None,
+              ref_id: Optional[str] = None) -> None:
+        self._alert("denial", "warn", f"denied: {exc}",
+                    ref_kind=ref_kind, ref_id=ref_id)
+        return self._send(403, {"error": str(exc)})
+
+    def _stream_events(self, query: Any) -> None:
+        """Bounded server-sent event stream (never infinite).
+
+        Replays matching events, then polls briefly for new ones;
+        closes after ``limit`` events or ``timeout_s`` seconds,
+        whichever comes first. ``exec_id`` scopes to one run;
+        without it the stream covers all runs (newest last).
+        """
+        try:
+            limit = min(200, max(
+                1, int(query.get("limit", ["50"])[0])))
+            timeout_s = min(60.0, max(
+                1.0, float(query.get("timeout_s", ["10"])[0])))
+            since = int(query.get("since", ["0"])[0])
+        except (TypeError, ValueError):
+            return self._send(400, {"error": "bad stream params"})
+        exec_ids = query.get("exec_id", [])
+        exec_id = exec_ids[0] if exec_ids else None
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        import time as _time
+
+        deadline = _time.monotonic() + timeout_s
+        sent = 0
+        try:
+            while sent < limit and _time.monotonic() < deadline:
+                if exec_id is not None:
+                    page = self.state.store.list_events(
+                        exec_id, page=1, page_size=200)
+                    rows = [r for r in page.get("rows", [])
+                            if r.get("id", 0) > since]
+                else:
+                    rows = [r for r in
+                            self.state.store.list_recent_events(200)
+                            if r.get("id", 0) > since]
+                rows.sort(key=lambda r: r.get("id", 0))
+                for row in rows:
+                    if sent >= limit:
+                        break
+                    since = max(since, row.get("id", since))
+                    payload = json.dumps({
+                        "id": row.get("id"),
+                        "exec_id": row.get("exec_id"),
+                        "seq": row.get("seq"),
+                        "kind": row.get("kind"),
+                        "source": row.get("source"),
+                        "summary": row.get("summary")})
+                    self.wfile.write(
+                        f"data: {payload}\n\n".encode("utf-8"))
+                    sent += 1
+                self.wfile.flush()
+                if sent >= limit:
+                    break
+                _time.sleep(0.5)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
 
     # -- API ------------------------------------------------------------
 
@@ -305,6 +464,27 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if parts == ["health"]:
             return self._send(200, {"ok": True,
                                     "executions": store.count()})
+        if parts == ["workers"]:
+            return self._send(200, self.state.executor.workers())
+        if parts == ["alerts"]:
+            try:
+                page = int(query.get("page", ["1"])[0])
+                page_size = int(query.get("page_size", ["50"])[0])
+            except (TypeError, ValueError):
+                return self._send(400, {"error": "bad pagination"})
+            return self._send(
+                200, store.list_alerts(page=page,
+                                       page_size=page_size))
+        if parts == ["events", "stream"]:
+            return self._stream_events(query)
+        if parts == ["openapi.json"]:
+            from workbench import openapi as openapi_module
+
+            return self._send(200, openapi_module.spec())
+        if parts == ["approvals"]:
+            return self._send(200, {"approvals":
+                                    self.state.executor.authz.
+                                    pending_requests()})
         if parts == ["workflows"]:
             return self._send(200, {"workflows": [
                 w.to_dict() for w in list_workflows()]})
@@ -328,6 +508,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._send(404, {"error": "unknown execution"})
             record["stages_available"] = self._has_stages(record)
             record["steps_available"] = self._has_steps(record)
+            record["receipt"] = self._read_receipt(record)
+            from workbench import chronicle as chronicle_module
+            record["failure"] = chronicle_module.locate_failure(
+                record, record.get("checks", []),
+                record.get("actions", []))
             record["seal"] = seal_module.verify_seal(
                 record.get("seal_path"), self.state.root,
                 expected={"trace": record.get("trace_path"),
@@ -336,12 +521,67 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                           "screenshot": record.get("screenshot_path")})
             return self._send(200, {"execution": record})
         if len(parts) == 3 and parts[0] == "executions" \
+                and parts[2] == "recoveries":
+            from recovery import classes as classes_module
+
+            record = store.get_execution(parts[1])
+            if record is None:
+                return self._send(404, {"error": "unknown execution"})
+            try:
+                classification = classes_module.classify(record)
+            except ValueError as exc:
+                return self._send(409, {"error": str(exc)})
+            return self._send(200, {
+                "classification": classification,
+                "retryable": classes_module.retryable(classification),
+                "retries_used": store.count_recovery_retries(parts[1]),
+                "retry_budget": 3,
+                "attempts": store.list_recovery_attempts(parts[1])})
+        if len(parts) == 3 and parts[0] == "executions" \
                 and parts[2] == "artifact":
             kind = query.get("kind", [""])[0]
             if kind == "stepshot":
                 return self._stepshot(parts[1],
                                       query.get("ref", [""])[0])
             return self._artifact(parts[1], kind)
+        if len(parts) == 3 and parts[0] == "executions" \
+                and parts[2] in ("events", "timeline", "graph",
+                                 "compare", "export"):
+            from workbench import chronicle as chronicle_module
+
+            if store.get_execution(parts[1]) is None:
+                return self._send(404, {"error": "unknown execution"})
+            try:
+                if parts[2] in ("events", "timeline"):
+                    kinds = query.get("kinds", [""])[0]
+                    sources = query.get("sources", [""])[0]
+                    payload = chronicle_module.build_timeline(
+                        store, parts[1],
+                        kinds=[k for k in kinds.split(",") if k]
+                        or None,
+                        sources=[s for s in sources.split(",") if s]
+                        or None,
+                        page=int(query.get("page", ["1"])[0]),
+                        page_size=int(
+                            query.get("page_size", ["100"])[0]))
+                    return self._send(200, payload)
+                if parts[2] == "graph":
+                    return self._send(200, chronicle_module.build_graph(
+                        store, parts[1]))
+                if parts[2] == "compare":
+                    base = query.get("base", [""])[0]
+                    if not base:
+                        return self._send(
+                            400, {"error": "compare needs ?base=<id>"})
+                    return self._send(
+                        200, chronicle_module.compare_runs(
+                            store, parts[1], base))
+                return self._send(200, chronicle_module.export_run(
+                    store, parts[1]))
+            except KeyError as exc:
+                return self._send(404, {"error": str(exc)})
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
         if len(parts) == 2 and parts[0] == "analytics" \
                 and parts[1] in ANALYTICS:
             try:
@@ -362,6 +602,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if parts == ["sequences"]:
             return self._send(200, {"sequences":
                                     store.list_sequences()})
+        if parts == ["lab", "claims"]:
+            from dataclasses import asdict as _asdict
+
+            return self._send(200, {"claims": [
+                _asdict(c) for c in self.state.ledger.list(
+                    status=query.get("status", [None])[0],
+                    claim_type=query.get("type", [None])[0])]})
+        if len(parts) == 3 and parts[:2] == ["lab", "claims"]:
+            import lab as _lab
+            from dataclasses import asdict as _asdict
+
+            from lab import explorer as explorer_module
+
+            claim = self.state.ledger.get(parts[2])
+            if claim is None:
+                return self._send(404, {"error": "unknown claim"})
+            root = Path(_lab.__file__).resolve().parent.parent
+            chain = explorer_module.build_chain(claim, root)
+            chain["claim"] = _asdict(claim)
+            return self._send(200, chain)
         if len(parts) == 2 and parts[0] == "sequences":
             record = store.get_sequence(parts[1])
             if record is None:
@@ -393,6 +653,46 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     "max_steps": studio_module.MAX_STEPS,
                 },
             })
+        if parts == ["studio", "templates"]:
+            from workbench import studio as studio_module
+
+            return self._send(200, {"templates": [
+                {k: t[k] for k in ("id", "title", "description",
+                                   "environment")}
+                for t in studio_module.list_templates()]})
+        if len(parts) == 3 and parts[0] == "studio" \
+                and parts[1] == "templates":
+            from workbench import studio as studio_module
+
+            try:
+                return self._send(200, {"template":
+                                        studio_module.get_template(
+                                            parts[2])})
+            except studio_module.StudioError as exc:
+                return self._send(404, {"error": str(exc)})
+        if len(parts) == 4 and parts[0] == "studio" \
+                and parts[1] == "workflows" and parts[3] == "export":
+            from workbench import studio as studio_module
+
+            record = store.get_studio_workflow(parts[2])
+            if record is None or record.get("definition") is None:
+                return self._send(404, {"error":
+                                        "unknown studio workflow"})
+            try:
+                return self._send(200, studio_module.export_definition(
+                    record["name"], record["environment"],
+                    record["definition"]))
+            except studio_module.StudioError as exc:
+                return self._send(400, {"error": str(exc)})
+        if parts == ["studio", "schedules"]:
+            return self._send(200, {"schedules":
+                                    store.list_studio_schedules()})
+        if len(parts) == 3 and parts[0] == "studio" \
+                and parts[1] == "schedules":
+            record = store.get_studio_schedule(parts[2])
+            if record is None:
+                return self._send(404, {"error": "unknown schedule"})
+            return self._send(200, {"schedule": record})
         if len(parts) == 3 and parts[0] == "studio" \
                 and parts[1] == "workflows":
             version = query.get("version", [None])[0]
@@ -422,7 +722,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     body.get("driver", ""),
                     body.get("params", {}),
                     profile=body.get("profile"),
-                    confirm_profile=body.get("confirm_profile") is True)
+                    confirm_profile=body.get("confirm_profile") is True,
+                    approval=body.get("approval"))
+            except ExecutorBusyError as exc:
+                self._alert("busy", "warn",
+                            f"admission refused: {exc}")
+                return self._send(503, {"error": str(exc)})
+            except authz_module.AuthzError as exc:
+                return self._deny(exc)
             except WorkflowValidationError as exc:
                 return self._send(400, {"error": str(exc)})
             return self._send(201, {"id": exec_id})
@@ -430,8 +737,213 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 and parts[2] == "cancel":
             if self.state.store.get_execution(parts[1]) is None:
                 return self._send(404, {"error": "unknown execution"})
-            cancelled = self.state.executor.cancel(parts[1])
-            return self._send(200, {"cancelled": cancelled})
+            try:
+                body = self._read_json()
+            except ValueError:
+                body = {}
+            try:
+                cancelled = self.state.executor.cancel(
+                    parts[1], approval=(body or {}).get("approval"))
+            except authz_module.AuthzError as exc:
+                return self._deny(exc, ref_kind="run",
+                                       ref_id=parts[1])
+            # Truthful stop: the request receipt PLUS the row's real
+            # state (a request is not a termination).
+            current = self.state.store.get_execution(parts[1])
+            return self._send(200, {
+                "cancelled": cancelled,
+                "status": current.get("status") if current else None})
+        if len(parts) == 3 and parts[0] == "executions" and parts[1] \
+                and parts[2] in ("pause", "resume"):
+            record = self.state.store.get_execution(parts[1])
+            if record is None:
+                return self._send(404, {"error": "unknown execution"})
+            try:
+                body = self._read_json()
+            except ValueError:
+                body = {}
+            body = body or {}
+            try:
+                if parts[2] == "pause":
+                    try:
+                        seconds = float(body.get("seconds", 60.0))
+                    except (TypeError, ValueError):
+                        return self._send(
+                            400, {"error": "seconds must be a number"})
+                    done = self.state.executor.pause(
+                        parts[1], seconds,
+                        approval=body.get("approval"))
+                else:
+                    done = self.state.executor.resume(
+                        parts[1], approval=body.get("approval"))
+            except authz_module.AuthzError as exc:
+                return self._deny(exc, ref_kind="run",
+                                       ref_id=parts[1])
+            except WorkflowValidationError as exc:
+                return self._send(400, {"error": str(exc)})
+            current = self.state.store.get_execution(parts[1])
+            return self._send(200, {
+                parts[2] + "d": done,
+                "status": current.get("status") if current else None})
+        if len(parts) == 3 and parts[0] == "executions" and parts[1] \
+                and parts[2] == "recover":
+            from recovery import plans as plans_module
+
+            if self.state.store.get_execution(parts[1]) is None:
+                return self._send(404, {"error": "unknown execution"})
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            if not isinstance(body, dict):
+                return self._send(400, {"error":
+                                        "body must be an object"})
+            try:
+                result = plans_module.recover(
+                    self.state.store, self.state.executor,
+                    self.state.executor.authz, parts[1],
+                    body.get("plan"),
+                    approval=body.get("approval"))
+            except plans_module.RecoveryError as exc:
+                return self._send(400, {"error": str(exc)})
+            return self._send(200, result)
+        if len(parts) == 3 and parts[0] == "executions" and parts[1] \
+                and parts[2] == "recovery-binding":
+            from recovery import plans as plans_module
+
+            if self.state.store.get_execution(parts[1]) is None:
+                return self._send(404, {"error": "unknown execution"})
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            if not isinstance(body, dict):
+                return self._send(400, {"error":
+                                        "body must be an object"})
+            try:
+                payload = plans_module.binding(
+                    parts[1], body.get("plan"))
+            except plans_module.RecoveryError as exc:
+                return self._send(400, {"error": str(exc)})
+            return self._send(200, payload)
+        if parts == ["approvals"]:
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            try:
+                request_id = self.state.executor.authz.\
+                    request_approval(
+                        body.get("action", ""),
+                        body.get("scope", {}),
+                        body.get("params", {}))
+            except authz_module.ApprovalDeniedError as exc:
+                return self._deny(exc)
+            except authz_module.AuthzError as exc:
+                return self._send(400, {"error": str(exc)})
+            return self._send(201, {"id": request_id})
+        if len(parts) == 3 and parts[0] == "approvals" \
+                and parts[2] == "approve":
+            try:
+                body = self._read_json()
+            except ValueError:
+                body = {}
+            max_uses = body.get("max_uses", 1) \
+                if isinstance(body, dict) else 1
+            try:
+                token = self.state.executor.authz.approve(
+                    parts[1], max_uses=max_uses)
+            except authz_module.ApprovalNotFoundError as exc:
+                return self._send(404, {"error": str(exc)})
+            except authz_module.AuthzError as exc:
+                return self._send(400, {"error": str(exc)})
+            return self._send(200, {"token": token})
+        if parts == ["capabilities", "revoke"]:
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            revoked = self.state.executor.authz.revoke(
+                body.get("token", ""))
+            return self._send(200, {"revoked": revoked})
+        if parts == ["codeclaims"]:
+            from veritas import codecheck as codecheck_module
+            from workbench import codeclaim as codeclaim_module
+
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            if not isinstance(body, dict):
+                return self._send(400, {"error":
+                                        "body must be an object"})
+            if "approvals" in body:
+                # Reviews attest owners, not claimants: self-supplied
+                # approvals would be self-attestation wearing the
+                # owner-approvals/1 producer.
+                return self._send(400, {"error":
+                                        "approvals come from the "
+                                        "owner's codecheck-approvals."
+                                        "json, never the request"})
+            owner_path = Path(self.state.root) / \
+                "codecheck-approvals.json"
+            try:
+                owner_approvals = codecheck_module.\
+                    load_approvals_file(owner_path) \
+                    if owner_path.is_file() else None
+            except codecheck_module.ClaimError as exc:
+                return self._send(500, {"error":
+                                        "owner approvals unreadable: "
+                                        f"{exc}"})
+            try:
+                exec_id = codeclaim_module.submit(
+                    self.state.store, self.state.executor.authz,
+                    body.get("repo", ""), body.get("claim"),
+                    approvals=owner_approvals,
+                    approval=body.get("approval"),
+                    timeout=body.get("timeout", 300.0),
+                    artifacts_root=Path(self.state.root) / "codeclaims",
+                    worktree_parent=Path(self.state.root) / "worktrees")
+            except codeclaim_module.CodecheckBusyError as exc:
+                return self._send(503, {"error": str(exc)})
+            except codeclaim_module.CodeclaimError as exc:
+                return self._send(400, {"error": str(exc)})
+            except authz_module.AuthzError as exc:
+                return self._deny(exc)
+            return self._send(201, {"id": exec_id})
+        if parts == ["emergency", "stop"]:
+            try:
+                body = self._read_json()
+            except ValueError:
+                body = {}
+            body = body or {}
+            if body.get("confirm") is not True:
+                return self._send(400, {"error":
+                                        "emergency stop needs "
+                                        "confirm=true"})
+            try:
+                result = self.state.executor.emergency_stop(
+                    body.get("reason") or "operator emergency stop",
+                    approval=body.get("approval"))
+            except authz_module.AuthzError as exc:
+                return self._deny(exc)
+            try:
+                self.state.schedules.shutdown()
+            except Exception:  # noqa: BLE001 — best effort
+                pass
+            return self._send(200, result)
+        if parts == ["emergency", "clear"]:
+            try:
+                body = self._read_json()
+            except ValueError:
+                body = {}
+            try:
+                cleared = self.state.executor.emergency_clear(
+                    approval=(body or {}).get("approval"))
+            except authz_module.AuthzError as exc:
+                return self._deny(exc)
+            self.state.schedules.ensure_running()
+            return self._send(200, {"cleared": cleared})
         if parts == ["import"]:
             try:
                 result = import_paths(
@@ -450,6 +962,45 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except WorkflowValidationError as exc:
                 return self._send(400, {"error": str(exc)})
             return self._send(201, {"id": campaign_id})
+        if parts == ["lab", "claims"]:
+            from dataclasses import asdict as _asdict
+
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            try:
+                claim = self.state.ledger.register(body)
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            return self._send(201, {"claim": _asdict(claim)})
+        if len(parts) == 4 and parts[:2] == ["lab", "claims"] \
+                and parts[3] == "verify":
+            import lab as _lab
+            from dataclasses import asdict as _asdict
+
+            from lab import checks as checks_module
+
+            claim = self.state.ledger.get(parts[2])
+            if claim is None:
+                return self._send(404, {"error": "unknown claim"})
+            root = Path(_lab.__file__).resolve().parent.parent
+            findings = checks_module.verify_claim(claim, root)
+            demotion = checks_module.suggest_status(claim, findings)
+            severity = {"SUPPORTED": 4, "PARTIAL": 3,
+                        "UNVERIFIED": 2, "UNAVAILABLE": 1,
+                        "CONTRADICTED": 0}
+            applied = None
+            if demotion is not None and severity.get(
+                    demotion, -1) < severity.get(claim.status, -1):
+                claim = self.state.ledger.set_status(
+                    claim.id, demotion,
+                    f"verify: {len(findings)} finding(s); "
+                    f"first: {findings[0]['code']}")
+                applied = demotion
+            return self._send(200, {
+                "claim": _asdict(claim), "findings": findings,
+                "demoted_to": applied})
         if parts == ["sequences"]:
             try:
                 body = self._read_json()
@@ -460,6 +1011,104 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except WorkflowValidationError as exc:
                 return self._send(400, {"error": str(exc)})
             return self._send(201, {"id": sequence_id})
+        if len(parts) == 4 and parts[0] == "studio" \
+                and parts[1] == "workflows" \
+                and parts[3] == "approval-binding":
+            from workbench import studio as studio_module
+
+            record = self.state.store.get_studio_workflow(parts[2])
+            if record is None:
+                return self._send(404, {"error":
+                                        "unknown studio workflow"})
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            if not isinstance(body, dict):
+                return self._send(400, {"error":
+                                        "body must be an object"})
+            from workbench import flow as flow_module
+
+            key = body.get("key")
+            gates = [g["key"] for g in flow_module.collect_approvals(
+                (record.get("definition") or {}).get("steps", []))]
+            if key not in gates:
+                return self._send(400, {"error":
+                                        f"no approval gate {key!r}"})
+            variables = body.get("variables", {})
+            if not isinstance(variables, dict):
+                return self._send(400, {"error":
+                                        "variables must be an object"})
+            version = body.get("version", record["version"])
+            task = studio_module.studio_workflow_id(parts[2])
+            return self._send(200, {
+                "action": "studio.step_approval",
+                "scope": {"task": task, "key": key},
+                "params": {
+                    **studio_module.approval_params(
+                        variables, version),
+                    "step": key}})
+        if parts == ["studio", "import"]:
+            from workbench import studio as studio_module
+
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            try:
+                imported = studio_module.import_definition(body)
+            except studio_module.StudioError as exc:
+                return self._send(400, {"error": str(exc)})
+            workflow_id = self.state.store.create_studio_workflow({
+                "name": imported["name"],
+                "description": imported["description"],
+                "environment": imported["environment"],
+                "env_params": {},
+            })
+            self.state.store.save_studio_version(
+                workflow_id, imported["definition"])
+            return self._send(201, {"id": workflow_id})
+        if len(parts) == 4 and parts[0] == "studio" \
+                and parts[1] == "workflows" and parts[3] == "dryrun":
+            from workbench import studio as studio_module
+
+            record = self.state.store.get_studio_workflow(parts[2])
+            if record is None or record.get("definition") is None:
+                return self._send(404, {"error":
+                                        "unknown studio workflow"})
+            try:
+                body = self._read_json()
+            except ValueError:
+                body = {}
+            if not isinstance(body, dict):
+                return self._send(400, {"error":
+                                        "body must be an object"})
+            definition = {**record["definition"],
+                          "environment": record["environment"]}
+            return self._send(200, studio_module.dry_run(
+                definition, body.get("variables")))
+        if parts == ["studio", "schedules"]:
+            try:
+                body = self._read_json()
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            from workbench.schedules import ScheduleError
+
+            try:
+                schedule_id = self.state.schedules.create(body)
+            except ScheduleError as exc:
+                return self._send(400, {"error": str(exc)})
+            self.state.schedules.ensure_running()
+            return self._send(201, {"id": schedule_id})
+        if len(parts) == 4 and parts[0] == "studio" \
+                and parts[1] == "schedules" and parts[3] == "stop":
+            from workbench.schedules import ScheduleError
+
+            try:
+                record = self.state.schedules.stop(parts[2])
+            except ScheduleError as exc:
+                return self._send(404, {"error": str(exc)})
+            return self._send(200, {"schedule": record})
         if parts == ["studio", "validate"]:
             from workbench import studio as studio_module
 
@@ -587,6 +1236,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _read_receipt(self, record: Mapping[str, Any]) -> Any:
+        """Best-effort parsed receipt for the detail view (or None)."""
+        raw = record.get("receipt_path")
+        if not raw:
+            return None
+        path = Path(raw)
+        if not path.is_absolute():
+            path = self.state.root / path
+        try:
+            resolved = path.resolve()
+            resolved.relative_to(self.state.root.resolve())
+            with open(resolved, "rb") as fh:
+                data = fh.read(1024 * 1024 + 1)
+            if len(data) > 1024 * 1024:
+                return None
+            doc = json.loads(data.decode("utf-8"))
+        except (OSError, ValueError):
+            return None
+        return doc if isinstance(doc, dict) else None
+
     def _has_steps(self, record: Mapping[str, Any]) -> bool:
         from workbench import studio as studio_module
 
@@ -630,6 +1299,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         mapping = {"trace": ("trace_path", "application/json"),
                    "snapshot": ("snapshot_path", "application/json"),
                    "actions": ("actions_path", "application/json"),
+                   "receipt": ("receipt_path", "application/json"),
                    "screenshot": ("screenshot_path", "image/png")}
         raw: Optional[str]
         if kind == "stages":
@@ -783,6 +1453,10 @@ def create_server(root: Path, port: int = 0,
         functools.partial(handler,
                           directory=str(static_dir or ROOT)))
     server.daemon_threads = True
+    # Bounded handler concurrency: API calls are quick single-shot
+    # DB/file operations, so 32 in flight is generous; excess waits
+    # SLOT_WAIT_S then gets an explicit 503 (see handle_one_request).
+    server.handler_slots = threading.Semaphore(32)
     return server
 
 
@@ -806,11 +1480,13 @@ def main(argv: Optional[list] = None) -> int:
     port = server.server_address[1]
     print(f"Chimera Workbench: http://127.0.0.1:{port}/workbench/")
     print(f"Research Console:  http://127.0.0.1:{port}/research/")
+    state.schedules.ensure_running()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        state.schedules.shutdown()
         server.server_close()
         state.store.close()
     return 0

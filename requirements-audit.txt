@@ -1,0 +1,4 @@
+# pip-audit resolves app/test dependencies in isolation. Keep its audit
+# aligned with the pinned CI installation without including pip-audit itself.
+-c constraints-ci.txt
+-r requirements-dev.txt

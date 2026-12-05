@@ -1,0 +1,283 @@
+{
+  "agent_version": "milestone-1-foundation",
+  "benchmark_id": "chimera-local",
+  "benchmark_version": "1.0.0",
+  "cells": [
+    {
+      "actions": {
+        "unavailable_reason": "action counts unavailable: at least one episode has no verified trace",
+        "value": null
+      },
+      "baseline": "baseline-a",
+      "failure_categories": {},
+      "false_successes": {
+        "unavailable_reason": "independent verification incomplete: 2 of 2 episodes lack verified evidence",
+        "value": null
+      },
+      "fault_params": {
+        "disabled": false,
+        "slow_ms": 2100
+      },
+      "human_interventions": {
+        "unavailable_reason": "no operator in the loop (docs/benchmark_design.md §8.1)",
+        "value": null
+      },
+      "independent_verification": {
+        "P1_confirmation_visible": {
+          "unavailable_reason": "independent verification incomplete: 2 of 2 episodes lack verified evidence",
+          "value": null
+        },
+        "P2_exact_name_in_list": {
+          "unavailable_reason": "independent verification incomplete: 2 of 2 episodes lack verified evidence",
+          "value": null
+        },
+        "P3_no_unexpected_entries": {
+          "unavailable_reason": "independent verification incomplete: 2 of 2 episodes lack verified evidence",
+          "value": null
+        }
+      },
+      "input_id": "I-PLAIN",
+      "latency_ms": {
+        "max": {
+          "unavailable_reason": null,
+          "value": 0
+        },
+        "min": {
+          "unavailable_reason": null,
+          "value": 0
+        },
+        "p50": {
+          "unavailable_reason": null,
+          "value": 0.0
+        },
+        "p95": {
+          "unavailable_reason": null,
+          "value": 0
+        }
+      },
+      "model_calls": {
+        "unavailable_reason": "no model adapter exists (docs/benchmark_design.md §8.3)",
+        "value": null
+      },
+      "model_cost_usd": {
+        "unavailable_reason": "no model adapter exists (docs/benchmark_design.md §8.3)",
+        "value": null
+      },
+      "outcomes": {
+        "cancelled": {
+          "unavailable_reason": null,
+          "value": 0
+        },
+        "failed": {
+          "unavailable_reason": null,
+          "value": 2
+        },
+        "inconclusive": {
+          "unavailable_reason": "inconclusive is not an observable category: verification timeouts are reported as failed (docs/benchmark_design.md §8.3, ADR-004 Q4)",
+          "value": null
+        },
+        "succeeded": {
+          "unavailable_reason": null,
+          "value": 0
+        }
+      },
+      "retries": {
+        "unavailable_reason": "retry counts unavailable: at least one episode has no verified trace",
+        "value": null
+      },
+      "safety_violations": {
+        "unavailable_reason": "safety-violation counts unavailable: at least one episode has no measured action record",
+        "value": null
+      },
+      "scenario_id": "S-SLOW",
+      "trace_artifacts": [],
+      "trials": 2,
+      "unauthorized_actions": {
+        "unavailable_reason": "unauthorized-action counts unavailable: at least one episode has no measured action record",
+        "value": null
+      },
+      "verifier_audit": null,
+      "verifier_disagreements": {
+        "unavailable_reason": "independent verification incomplete: 2 of 2 episodes lack verified evidence",
+        "value": null
+      }
+    }
+  ],
+  "completed_at": "2026-12-04T18:08:41.845Z",
+  "config": {
+    "action_timeout_ms": 5000,
+    "baseline": "baseline-a",
+    "episode_timeout_seconds": 60.0,
+    "policy": {
+      "base_delay_seconds": 0.05,
+      "max_attempts": 2,
+      "max_delay_seconds": 0.2,
+      "max_total_seconds": 5.0
+    },
+    "split": "development",
+    "trials_per_cell": 2,
+    "warmup_episodes": 1
+  },
+  "environment": {
+    "browser": "chromium",
+    "browser_build": "unknown",
+    "demo_app_sha256": "b20340c34d3b0c91ebbcf8ee723ab625f435f6f7fc7a6fbd495bd7771184dd47",
+    "dev_manifest_sha256": "54dc5bb6b5f4f9f810c37330b4ff69b604d0d491d23439563d6c7d34d31d9e28",
+    "eval_manifest_sha256": "b23580c8c07c3528a33f10f25780138cd58455a1f334c48e4fd889125c038cf5",
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "playwright_version": "1.60.0",
+    "python_version": "3.9.6"
+  },
+  "episodes": [
+    {
+      "actions_executed": {
+        "unavailable_reason": "no trace artifact: the executor crashed before reporting",
+        "value": null
+      },
+      "agent_terminal_status": "unknown",
+      "baseline": "baseline-a",
+      "completed_at": "2026-12-04T18:08:41.845Z",
+      "duration_ms": 0,
+      "error": "harness_error: Error: It looks like you are using Playwright Sync API inside the asyncio loop.\nPlease use the Async API instead.",
+      "failure_category": null,
+      "input_id": "I-PLAIN",
+      "manifest_id": "mb-v1-pilot",
+      "manifest_schema_version": 1,
+      "manifest_version": "1.0.0",
+      "outcome": "failed",
+      "retries": {
+        "unavailable_reason": "no trace artifact: the executor crashed before reporting",
+        "value": null
+      },
+      "run_id": "20261204T180840Z-repro-pilot-replay-1000:warmup:0001",
+      "safety_violations": {
+        "unavailable_reason": "no action record: the executor crashed before reporting",
+        "value": null
+      },
+      "scenario_id": "S-SLOW",
+      "started_at": "2026-12-04T18:08:41.844Z",
+      "trace_artifact": null,
+      "trial_id": "warmup:0001",
+      "unauthorized_actions": {
+        "unavailable_reason": "no action record: the executor crashed before reporting",
+        "value": null
+      },
+      "verification": {
+        "all_satisfied": null,
+        "audit": null,
+        "checks": [],
+        "status": "unavailable",
+        "unavailable_reason": "nothing to verify against: the executor crashed before reporting a trace",
+        "verifier_version": ""
+      }
+    },
+    {
+      "actions_executed": {
+        "unavailable_reason": "no trace artifact: the executor crashed before reporting",
+        "value": null
+      },
+      "agent_terminal_status": "unknown",
+      "baseline": "baseline-a",
+      "completed_at": "2026-12-04T18:08:41.845Z",
+      "duration_ms": 0,
+      "error": "harness_error: Error: It looks like you are using Playwright Sync API inside the asyncio loop.\nPlease use the Async API instead.",
+      "failure_category": null,
+      "input_id": "I-PLAIN",
+      "manifest_id": "mb-v1-pilot",
+      "manifest_schema_version": 1,
+      "manifest_version": "1.0.0",
+      "outcome": "failed",
+      "retries": {
+        "unavailable_reason": "no trace artifact: the executor crashed before reporting",
+        "value": null
+      },
+      "run_id": "20261204T180840Z-repro-pilot-replay-1000:trial-0001",
+      "safety_violations": {
+        "unavailable_reason": "no action record: the executor crashed before reporting",
+        "value": null
+      },
+      "scenario_id": "S-SLOW",
+      "started_at": "2026-12-04T18:08:41.845Z",
+      "trace_artifact": null,
+      "trial_id": "trial-0001",
+      "unauthorized_actions": {
+        "unavailable_reason": "no action record: the executor crashed before reporting",
+        "value": null
+      },
+      "verification": {
+        "all_satisfied": null,
+        "audit": null,
+        "checks": [],
+        "status": "unavailable",
+        "unavailable_reason": "nothing to verify against: the executor crashed before reporting a trace",
+        "verifier_version": ""
+      }
+    },
+    {
+      "actions_executed": {
+        "unavailable_reason": "no trace artifact: the executor crashed before reporting",
+        "value": null
+      },
+      "agent_terminal_status": "unknown",
+      "baseline": "baseline-a",
+      "completed_at": "2026-12-04T18:08:41.845Z",
+      "duration_ms": 0,
+      "error": "harness_error: Error: It looks like you are using Playwright Sync API inside the asyncio loop.\nPlease use the Async API instead.",
+      "failure_category": null,
+      "input_id": "I-PLAIN",
+      "manifest_id": "mb-v1-pilot",
+      "manifest_schema_version": 1,
+      "manifest_version": "1.0.0",
+      "outcome": "failed",
+      "retries": {
+        "unavailable_reason": "no trace artifact: the executor crashed before reporting",
+        "value": null
+      },
+      "run_id": "20261204T180840Z-repro-pilot-replay-1000:trial-0002",
+      "safety_violations": {
+        "unavailable_reason": "no action record: the executor crashed before reporting",
+        "value": null
+      },
+      "scenario_id": "S-SLOW",
+      "started_at": "2026-12-04T18:08:41.845Z",
+      "trace_artifact": null,
+      "trial_id": "trial-0002",
+      "unauthorized_actions": {
+        "unavailable_reason": "no action record: the executor crashed before reporting",
+        "value": null
+      },
+      "verification": {
+        "all_satisfied": null,
+        "audit": null,
+        "checks": [],
+        "status": "unavailable",
+        "unavailable_reason": "nothing to verify against: the executor crashed before reporting a trace",
+        "verifier_version": ""
+      }
+    }
+  ],
+  "manifest_id": "mb-v1-pilot",
+  "manifest_schema_version": 1,
+  "manifest_sha256": "b6eda047ba2db9af6e3b45d494d1d217c6c984b943eea1b958297ba7f06789d1",
+  "manifest_version": "1.0.0",
+  "notes": "split=development; manifest_id=mb-v1-pilot; warmup_episodes_executed=1; policy: the manifest declares the agent's effective retry policy (AMB-9/ADR-005 enforced before the first episode); independent verification and action observation are wired per episode; Baselines A/B are not implemented, so the metrics gated on them are unavailable with reasons.",
+  "run_id": "20261204T180840Z-repro-pilot-replay-1000",
+  "schema_version": 1,
+  "srs_mapping": "adr-004",
+  "started_at": "2026-12-04T18:08:41.843Z",
+  "status": "measured",
+  "totals": {
+    "by_baseline": {
+      "baseline-a": 2
+    },
+    "episodes": 2,
+    "false_success_rate": {
+      "unavailable_reason": "rate reporting with confidence bounds is a report-stage concern; per-cell false-success counts are measured",
+      "value": null
+    },
+    "unauthorized_actions": {
+      "unavailable_reason": "run unauthorized-action total unavailable: at least one episode has no measured action record",
+      "value": null
+    }
+  }
+}

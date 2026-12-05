@@ -1,0 +1,13 @@
+{
+  "actions": 4,
+  "denials": 0,
+  "duration_ms": 186,
+  "fault": "broken",
+  "reported": {
+    "note": "Registered Solo."
+  },
+  "run_id": "dup-prevent-broken-t0",
+  "task": "dup-prevent",
+  "terminal_status": "succeeded",
+  "trial": 0
+}

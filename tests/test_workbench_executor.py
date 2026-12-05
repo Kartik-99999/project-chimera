@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 
 from benchmarks.baseline_a import ReplayOutcome
-from benchmarks.contracts import ContractError
 from benchmarks.observer import ActionLog
 from workbench.executor import Executor, classify_failure
 from workbench.store import Store
@@ -44,6 +43,13 @@ class FakeLocator:
     def all_text_contents(self):
         return list(self._page.items)
 
+    def count(self):
+        return 1
+
+    def element_handle(self, **kwargs):
+        from tests.stub_handles import StubHandle
+        return StubHandle(self, self._page)
+
 
 class FakePage:
     def __init__(self, visible=False, items=(), broken=False):
@@ -53,6 +59,10 @@ class FakePage:
         self.pending = ""
         self.broken = broken
         self.shot_paths = []
+        self.url = "stub://test/page"
+        # Stable context stand-in, replaced by the factories that
+        # own a real FakeContext; capabilities bind to it.
+        self.context = object()
 
     def goto(self, url, **kw):
         self.calls.append(("goto", url))
@@ -439,9 +449,16 @@ def test_finish_maps_partial_contract_to_insufficient_evidence(tmp_path):
         store.close()
 
 
-def test_finish_propagates_judge_crash_loudly(tmp_path):
-    """Round-2 m5: judge bugs escape _finish (the _run catch-all
-    records them as status=error + executor-error; see its code)."""
+def test_finish_records_judge_crash_as_verifier_failure(tmp_path):
+    """G04: a judge bug is a verifier failure, not an execution one.
+
+    The crash stays loud (recorded verbatim on verifier_error) and
+    yields no verdict (insufficient-evidence), but the run's own
+    outcome stands — it must not masquerade as status=error +
+    executor-error. (Supersedes the Round-2 m5 propagate-loudly
+    contract per the G04 mission requirement to distinguish
+    execution failure from verifier failure.)
+    """
     from benchmarks import contracts as contracts_module
 
     def _boom(snapshot, stages, expected):
@@ -454,15 +471,21 @@ def test_finish_propagates_judge_crash_loudly(tmp_path):
         contracts_module.register_contract(
             "pin-boom", _boom, lambda trace: [])
         try:
-            with pytest.raises(ContractError, match="judge crashed"):
-                executor._finish(
-                    exec_id, {"status": "succeeded",
-                              "agent_run_id": exec_id,
-                              "observation": {"snapshot": {"x": 1}}},
-                    time.monotonic(), {}, ActionLog(run_id=exec_id),
-                    "http://x/", {"verify": "pin-boom",
-                                  "expected": {}})
+            executor._finish(
+                exec_id, {"status": "succeeded",
+                          "agent_run_id": exec_id,
+                          "observation": {"snapshot": {"x": 1}}},
+                time.monotonic(), {}, ActionLog(run_id=exec_id),
+                "http://x/", {"verify": "pin-boom",
+                              "expected": {}})
         finally:
             contracts_module._REGISTRY.pop("pin-boom", None)
+        record = store.get_execution(exec_id)
+        assert record["status"] == "succeeded"
+        assert record["verdict"] == "insufficient-evidence"
+        assert "judge crashed" in (record["verifier_error"] or "")
+        assert "judge bug" in (record["verifier_error"] or "")
+        assert record["failure_category"] is None
+        assert record["error_type"] != "ContractError"
     finally:
         store.close()

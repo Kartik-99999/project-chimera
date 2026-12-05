@@ -1,0 +1,8 @@
+{
+  "status": "BLOCKED",
+  "reason": "No valid browser episodes: Chromium launch failed with SIGTRAP/MachPort Permission denied; Replay arms reported Playwright Sync API inside the asyncio loop.",
+  "measured_rows": 10,
+  "valid_outcome_matches": 0,
+  "classification": "harness/environment errors; not a negative experimental result",
+  "source": "copied from independent rerun output in /private/tmp; original preserved"
+}

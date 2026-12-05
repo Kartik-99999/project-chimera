@@ -1,0 +1,274 @@
+[
+  {
+    "id": "arena-h1-precision",
+    "text": "Arena pilot v1: verifier precision 12/12 with zero false alarms over 36 episodes.",
+    "type": "experimental-data",
+    "source": "experiments/arena-pilot-v1/REPORT.md",
+    "support": [
+      "experiments/arena-pilot-v1/runs/20261205T180857Z/run.json",
+      "experiments/arena-pilot-v1/runs/20261205T180857Z/analysis.md"
+    ],
+    "method": "Independent DOM contracts judged scripted-agent runs; oracle labels from fixture-internal commit state; precision recomputed by arena/analysis.py.",
+    "artifacts": [
+      "experiments/arena-pilot-v1/runs/20261205T180857Z/run.json",
+      "experiments/arena-pilot-v1/runs/20261205T180857Z/analysis.md",
+      "experiments/arena-pilot-v1/runs/20261205T180857Z/meta.json"
+    ],
+    "provenance": {
+      "revision": "a832725e0404aabc628f3c514464fb2083c58cf5",
+      "date": "2026-12-05",
+      "producer": "arena-pilot-v1 run + arena/analysis.py"
+    },
+    "limitations": "Pilot scale (12 flagged episodes); scripted agents; static fixtures; one machine.",
+    "status": "SUPPORTED",
+    "recompute": {
+      "script": "arena/analysis.py",
+      "args": [
+        "experiments/arena-pilot-v1/runs/20261205T180857Z/run.json"
+      ],
+      "expect": {
+        "stdout_contains": [
+          "TP=12 FP=0 FN=0 TN=24"
+        ]
+      }
+    },
+    "detail": "Curated at seed: report table verified against run file; recompute green."
+  },
+  {
+    "id": "arena-h3-mcnemar",
+    "text": "Arena pilot v1: verifier beats self-report, McNemar b=12 c=0 p=0.0005 (paired by episode).",
+    "type": "experimental-data",
+    "source": "experiments/arena-pilot-v1/REPORT.md",
+    "support": [
+      "experiments/arena-pilot-v1/runs/20261205T180857Z/run.json",
+      "experiments/arena-pilot-v1/runs/20261205T180857Z/analysis.md"
+    ],
+    "method": "Exact two-sided McNemar on verifier-vs-self-report correctness over matched judged episodes.",
+    "artifacts": [
+      "experiments/arena-pilot-v1/runs/20261205T180857Z/run.json",
+      "experiments/arena-pilot-v1/runs/20261205T180857Z/analysis.md",
+      "experiments/arena-pilot-v1/runs/20261205T180857Z/meta.json"
+    ],
+    "provenance": {
+      "revision": "a832725e0404aabc628f3c514464fb2083c58cf5",
+      "date": "2026-12-05",
+      "producer": "arena-pilot-v1 run + arena/analysis.py"
+    },
+    "limitations": "Pooled across heterogeneous tasks/faults; pilot-scale n.",
+    "status": "SUPPORTED",
+    "recompute": {
+      "script": "arena/analysis.py",
+      "args": [
+        "experiments/arena-pilot-v1/runs/20261205T180857Z/run.json"
+      ],
+      "expect": {
+        "stdout_contains": [
+          "b=12 c=0 p=0.0005"
+        ]
+      }
+    },
+    "detail": "Curated at seed: p-value recomputes exactly."
+  },
+  {
+    "id": "va-precision-rerun",
+    "text": "Verifier-accuracy rerun 20261205T175926Z: precision 6/6, recall 6/6, all 13 labels match.",
+    "type": "experimental-data",
+    "source": "experiments/verifier-accuracy-v1/REPORT-20261205.md",
+    "support": [
+      "experiments/verifier-accuracy-v1/runs/20261205T175926Z/run.json",
+      "experiments/verifier-accuracy-v1/runs/20261205T175926Z/analysis.md"
+    ],
+    "method": "Constructed page states observed in Chromium; production verifier judges scripted claims; analyze.py recomputes.",
+    "artifacts": [
+      "experiments/verifier-accuracy-v1/runs/20261205T175926Z/run.json",
+      "experiments/verifier-accuracy-v1/runs/20261205T175926Z/analysis.md"
+    ],
+    "provenance": {
+      "revision": "38b59528e5f109f44417b46be4f1355c1d551a91",
+      "date": "2026-12-05",
+      "producer": "run_experiment.py + analyze.py"
+    },
+    "limitations": "Deterministic n=1 conditions; scripted claims; static fixtures.",
+    "status": "SUPPORTED",
+    "recompute": {
+      "script": "experiments/verifier-accuracy-v1/analyze.py",
+      "args": [
+        "experiments/verifier-accuracy-v1/runs/20261205T175926Z/run.json"
+      ],
+      "expect": {
+        "stdout_contains": [
+          "RESULT: ALL LABELS MATCH"
+        ]
+      }
+    },
+    "detail": "Curated at seed."
+  },
+  {
+    "id": "repro-pilot-match",
+    "text": "Matched-budget pilot repro 20261205T175956Z: 10/10 episodes match the frozen pilot.",
+    "type": "experimental-data",
+    "source": "experiments/repro-mb-v1-pilot/REPORT-20261205.md",
+    "support": [
+      "experiments/repro-mb-v1-pilot/runs/20261205T175956Z/compare.md"
+    ],
+    "method": "Frozen manifest re-executed via stock run_manifest; compare.py matches per-episode triples.",
+    "artifacts": [
+      "experiments/repro-mb-v1-pilot/runs/20261205T175956Z/meta.json",
+      "experiments/repro-mb-v1-pilot/runs/20261205T175956Z/compare.md"
+    ],
+    "provenance": {
+      "revision": "38b59528e5f109f44417b46be4f1355c1d551a91",
+      "date": "2026-12-05",
+      "producer": "run_repro.py + compare.py"
+    },
+    "limitations": "Deterministic drivers only; one machine; margin-thin replay-2500 arm.",
+    "status": "SUPPORTED",
+    "recompute": {
+      "script": "experiments/repro-mb-v1-pilot/compare.py",
+      "args": [
+        "experiments/repro-mb-v1-pilot/runs/20261205T175956Z"
+      ],
+      "expect": {
+        "stdout_contains": [
+          "RESULT: REPRODUCED"
+        ]
+      }
+    },
+    "detail": "Curated at seed."
+  },
+  {
+    "id": "store-list-events-locked",
+    "text": "Store.list_events holds the store lock like every other store accessor.",
+    "type": "software-behavior",
+    "source": "workbench/store.py",
+    "support": [
+      "workbench/store.py"
+    ],
+    "method": "Code inspection: @_locked decorator present; full suite green twice with no native sqlite crash after the fix.",
+    "artifacts": [
+      "workbench/store.py"
+    ],
+    "provenance": {
+      "revision": "G20 commit",
+      "date": "2026-12-05",
+      "producer": "operator inspection + test suite"
+    },
+    "limitations": "Static property; race absence evidenced by suite stability, not proof.",
+    "status": "SUPPORTED",
+    "detail": "Curated at seed."
+  },
+  {
+    "id": "browsergym-license",
+    "text": "BrowserGym is distributed under the Apache License 2.0.",
+    "type": "external-literature",
+    "source": "https://raw.githubusercontent.com/ServiceNow/BrowserGym/main/LICENSE",
+    "support": [
+      "https://raw.githubusercontent.com/ServiceNow/BrowserGym/main/LICENSE"
+    ],
+    "method": "Fetched and read the official LICENSE file; recorded in arena/ENVIRONMENTS.md.",
+    "artifacts": [
+      "arena/ENVIRONMENTS.md"
+    ],
+    "provenance": {
+      "accessed": "2026-12-05",
+      "producer": "operator web fetch"
+    },
+    "limitations": "License at fetch time; upstream may relicense (unlikely for Apache-2.0 grants).",
+    "status": "SUPPORTED",
+    "detail": "Curated at seed: license text read in full."
+  },
+  {
+    "id": "example-episode-count",
+    "text": "EXAMPLE (deliberately inconsistent): all 40/40 arena pilot episodes passed.",
+    "type": "experimental-data",
+    "source": "lab fixture",
+    "support": [
+      "experiments/arena-pilot-v1/runs/20261205T180857Z/run.json"
+    ],
+    "method": "Fixture: the run file records 36 episodes, so 40/40 cannot match.",
+    "artifacts": [
+      "experiments/arena-pilot-v1/runs/20261205T180857Z/run.json",
+      "experiments/arena-pilot-v1/runs/20261205T180857Z/meta.json"
+    ],
+    "provenance": {
+      "revision": "a832725e0404aabc628f3c514464fb2083c58cf5",
+      "producer": "lab fixture"
+    },
+    "limitations": "Deliberate fixture for the denominator check.",
+    "status": "CONTRADICTED",
+    "example": true,
+    "detail": "Fixture: expect denominator-unmatched."
+  },
+  {
+    "id": "example-revision",
+    "text": "EXAMPLE (deliberately mismatched): the arena pilot ran at revision deadbeef.",
+    "type": "experimental-data",
+    "source": "lab fixture",
+    "support": [
+      "experiments/arena-pilot-v1/runs/20261205T180857Z/meta.json"
+    ],
+    "method": "Fixture: meta.json records a different revision.",
+    "artifacts": [
+      "experiments/arena-pilot-v1/runs/20261205T180857Z/meta.json"
+    ],
+    "provenance": {
+      "revision": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+      "producer": "lab fixture"
+    },
+    "limitations": "Deliberate fixture for the revision check.",
+    "status": "CONTRADICTED",
+    "example": true,
+    "detail": "Fixture: expect revision-mismatch."
+  },
+  {
+    "id": "example-failing-log",
+    "text": "EXAMPLE (deliberately inconsistent): the fixture pilot passed all episodes.",
+    "type": "experimental-data",
+    "source": "lab fixture",
+    "support": [
+      "lab/fixtures/failing.log"
+    ],
+    "method": "Fixture: the cited log contains a FAILED marker.",
+    "artifacts": [
+      "lab/fixtures/failing.log"
+    ],
+    "provenance": {
+      "producer": "lab fixture"
+    },
+    "limitations": "Deliberate fixture for the report-vs-log check.",
+    "status": "CONTRADICTED",
+    "example": true,
+    "detail": "Fixture: expect report-log-disagree."
+  },
+  {
+    "id": "verifier-eliminates-all",
+    "text": "Independent verification eliminates all false completions in production use.",
+    "type": "subjective-interpretation",
+    "source": "operator hypothesis (unsupported)",
+    "support": [],
+    "method": "None: no production study exists; pilot scope is static fixtures and scripted agents.",
+    "artifacts": [],
+    "provenance": {
+      "producer": "operator"
+    },
+    "limitations": "Semantic conclusion without evidence; would need a production study with independent ground truth.",
+    "status": "UNVERIFIED",
+    "detail": "Must stay UNVERIFIED: absolute language, no support."
+  },
+  {
+    "id": "vague-literature",
+    "text": "EXAMPLE: studies show contract verifiers beat self-reports on live agents.",
+    "type": "external-literature",
+    "source": "unspecified",
+    "support": [],
+    "method": "Fixture: no retrievable source cited.",
+    "artifacts": [],
+    "provenance": {
+      "producer": "lab fixture"
+    },
+    "limitations": "Deliberate fixture for the citation check.",
+    "status": "UNVERIFIED",
+    "example": true,
+    "detail": "Fixture: expect citation-insufficient."
+  }
+]

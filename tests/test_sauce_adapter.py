@@ -86,7 +86,12 @@ def test_verify_failures_are_verified_not_missing():
     by_id = {c["check_id"]: c for c in report["checks"]}
     assert by_id["S1"]["satisfied"] is False
     assert "locked out" in by_id["S1"]["detail"]
-    assert by_id["S3"]["satisfied"] is False  # cart never reached
+    # G06: steps never reached abstain (None) instead of failing —
+    # missing evidence is not failure evidence (the S1 failure still
+    # makes the aggregate a verified failure).
+    assert by_id["S3"]["satisfied"] is None
+    assert by_id["S4"]["satisfied"] is None
+    assert by_id["S5"]["satisfied"] is None
     # Empty cart that stays empty matches honestly.
     states = _full_states()
     states["cart"] = {"badge": None, "reached": True, "items": []}
@@ -248,6 +253,15 @@ def test_verify_stress_success():
         "T1", "T2", "T3", "T4", "T5", "T6"]
     assert all(c["satisfied"] for c in verdict["checks"])
     assert "120ms" in by_id["T1"]["detail"]
+
+
+def test_verify_stress_rejects_unexpected_confirmation_text():
+    states = _stress_states()
+    states["complete"]["confirmation_text"] = "Something else"
+    verdict = adapter.verify_stress_order(
+        None, _stages(**states), _stress_expected())
+    by_id = {c["check_id"]: c for c in verdict["checks"]}
+    assert by_id["T6"]["satisfied"] is False
 
 
 def test_verify_stress_problem_user_shape():

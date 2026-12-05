@@ -38,6 +38,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
+from benchmarks import contracts as contracts_module
 
 APPROVED_ORIGIN = "https://www.flipkart.com"
 
@@ -288,29 +289,14 @@ def write_stages(trace_dir: Path, run_id: str,
     return str(path)
 
 
-def read_stages_file(path: Optional[str]) -> List[Dict[str, Any]]:
-    if not path:
-        return []
-    try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    stages = doc.get("stages")
-    return stages if isinstance(stages, list) else []
+def read_stages_file(path):
+    """Load a stages file's stage list (delegates to contracts)."""
+    return contracts_module.read_stages_file(path)
 
 
-def stages_path_for_trace(trace_path: Optional[str]) -> Optional[str]:
+def stages_path_for_trace(trace_path):
     """Stages-file path next to a trace/report artifact, if derivable."""
-    if not trace_path:
-        return None
-    stem = str(trace_path)
-    if stem.endswith(".replay.json"):
-        stem = stem[: -len(".replay.json")]
-    elif stem.endswith(".json"):
-        stem = stem[: -len(".json")]
-    else:
-        return None
-    return stem + STAGES_SUFFIX
+    return contracts_module.stages_path_for_trace(trace_path)
 
 
 def stages_for_trace(trace_path: Optional[str]) -> List[Dict[str, Any]]:
@@ -318,17 +304,10 @@ def stages_for_trace(trace_path: Optional[str]) -> List[Dict[str, Any]]:
     return read_stages_file(stages_path_for_trace(trace_path))
 
 
-def stage_states(stages: List[Dict[str, Any]]) -> Dict[str, Dict]:
-    """Latest captured state per stage name."""
-    states: Dict[str, Dict] = {}
-    for entry in stages:
-        if isinstance(entry, dict) and isinstance(
-                entry.get("state"), dict):
-            states[entry.get("stage", "?")] = entry["state"]
-    return states
+def stage_states(stages):
+    """Latest captured state per stage name (delegates to contracts)."""
+    return contracts_module.stage_states(stages)
 
-
-# -- cart gate ----------------------------------------------------------
 
 def _same_product(a: str, b: str) -> bool:
     """Whether two Flipkart titles name the same product.
@@ -339,8 +318,9 @@ def _same_product(a: str, b: str) -> bool:
     (``...``/``…``) are stripped first: the site's own ellipsis
     must not break the prefix match.
     """
-    def norm(s: str) -> str:
-        text = re.sub(r"\s+", " ", (s or "").strip().lower())
+    def norm(s: Any) -> str:
+        raw = s if isinstance(s, str) else ""
+        text = re.sub(r"\s+", " ", raw.strip().lower())
         return re.sub(r"\s*(\.\.\.|…)\s*$", "", text)
 
     left, right = norm(a), norm(b)
@@ -359,11 +339,12 @@ def cart_gate(cart_state: Mapping[str, Any],
     guest cart starts empty (throwaway context), so exactly one
     line item with quantity 1 is required.
     """
-    lines = cart_state.get("items") or []
-    if not lines or cart_state.get("empty"):
+    lines = cart_state.get("items")
+    if not isinstance(lines, list) or not lines \
+            or cart_state.get("empty") is True:
         return {"kind": "empty",
                 "message": "empty cart: the picked item never landed"}
-    if len(lines) != 1:
+    if len(lines) != 1 or not isinstance(lines[0], dict):
         return {"kind": "mismatch",
                 "message": (f"cart holds {len(lines)} items, "
                             f"wanted exactly the picked one")}
@@ -399,45 +380,73 @@ def verify_flipkart_cart(snapshot: Optional[Dict[str, Any]],
     if not states and not isinstance(snapshot, dict):
         return {"status": "unavailable", "checks": []}
     checks: List[Dict[str, Any]] = []
-    pick = max(1, int(expected.get("pick", 1)))
+    pick = contracts_module.expect_int(
+        expected, "pick", contract="flipkart", minimum=1, default=1)
 
-    search = states.get("search", {})
-    results = search.get("results") or []
-    picked = results[pick - 1] if len(results) >= pick else {}
-    picked_href = str(picked.get("href") or "")
-    picked_title = str(picked.get("title") or "")
-    picked_ok = bool(picked_href and picked_title)
-    checks.append({
-        "check_id": "F1",
-        "satisfied": bool(picked_ok),
-        "detail": (f"search returned {len(results)} results; "
-                   f"picked #{pick}: {picked_title[:80]}" if picked_ok else
-                   f"search has {len(results)} results, "
-                   f"cannot pick #{pick}"),
-    })
+    search = states.get("search")
+    if search is None:
+        checks.append({
+            "check_id": "F1",
+            "satisfied": None,
+            "detail": "search stage not captured",
+        })
+        picked_href = ""
+        picked_title = ""
+    else:
+        results = contracts_module.ev_list(search, "results")
+        maybe = results[pick - 1] if len(results) >= pick else {}
+        picked = maybe if isinstance(maybe, dict) else {}
+        picked_href = str(picked.get("href") or "")
+        picked_title = str(picked.get("title") or "")
+        picked_ok = bool(picked_href and picked_title)
+        checks.append({
+            "check_id": "F1",
+            "satisfied": bool(picked_ok),
+            "detail": (f"search returned {len(results)} results; "
+                       f"picked #{pick}: {picked_title[:80]}"
+                       if picked_ok else
+                       f"search has {len(results)} results, "
+                       f"cannot pick #{pick}"),
+        })
 
-    product = states.get("product", {})
-    on_product = bool(picked_href) and (
-        picked_href.split("?")[0] in str(product.get("url") or ""))
-    title_ok = _same_product(str(product.get("title") or ""), picked_title)
-    added = product.get("added") is True
-    reached = bool(on_product and title_ok)
-    checks.append({
-        "check_id": "F2",
-        "satisfied": bool(reached and added),
-        "detail": (f"product reached and added: {picked_title[:80]}"
-                   if reached and added else
-                   "product not confirmed added "
-                   f"(on_page={on_product}, title={title_ok}, "
-                   f"added={added})"),
-    })
+    product = states.get("product")
+    if product is None:
+        checks.append({
+            "check_id": "F2",
+            "satisfied": None,
+            "detail": "product stage not captured",
+        })
+    else:
+        on_product = bool(picked_href) and (
+            picked_href.split("?")[0] in str(product.get("url") or ""))
+        title_ok = _same_product(
+            str(product.get("title") or ""), picked_title)
+        added = product.get("added") is True
+        reached = bool(on_product and title_ok)
+        checks.append({
+            "check_id": "F2",
+            "satisfied": bool(reached and added),
+            "detail": (f"product reached and added: "
+                       f"{picked_title[:80]}"
+                       if reached and added else
+                       "product not confirmed added "
+                       f"(on_page={on_product}, title={title_ok}, "
+                       f"added={added})"),
+        })
 
-    cart = states.get("cart", {})
-    gate = cart_gate(cart, picked_title)
-    checks.append({
-        "check_id": "F3",
-        "satisfied": gate is None,
-        "detail": ("cart holds exactly the picked item (qty 1)"
-                   if gate is None else gate["message"]),
-    })
+    cart = states.get("cart")
+    if cart is None:
+        checks.append({
+            "check_id": "F3",
+            "satisfied": None,
+            "detail": "cart stage not captured",
+        })
+    else:
+        gate = cart_gate(cart, picked_title)
+        checks.append({
+            "check_id": "F3",
+            "satisfied": gate is None,
+            "detail": ("cart holds exactly the picked item (qty 1)"
+                       if gate is None else gate["message"]),
+        })
     return {"status": "verified", "checks": checks}

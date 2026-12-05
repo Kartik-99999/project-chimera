@@ -13,6 +13,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any, Dict, List
+from benchmarks import contracts as contracts_module
 from urllib.parse import quote_plus
 
 APPROVED_ORIGIN = "https://www.amazon.com"
@@ -239,29 +240,14 @@ def write_stages(trace_dir: Path, run_id: str,
     return str(path)
 
 
-def read_stages_file(path: str | None) -> List[Dict[str, Any]]:
-    if not path:
-        return []
-    try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    stages = doc.get("stages")
-    return stages if isinstance(stages, list) else []
+def read_stages_file(path):
+    """Load a stages file's stage list (delegates to contracts)."""
+    return contracts_module.read_stages_file(path)
 
 
-def stages_path_for_trace(trace_path: str | None) -> str | None:
+def stages_path_for_trace(trace_path):
     """Stages-file path next to a trace/report artifact, if derivable."""
-    if not trace_path:
-        return None
-    stem = str(trace_path)
-    if stem.endswith(".replay.json"):
-        stem = stem[: -len(".replay.json")]
-    elif stem.endswith(".json"):
-        stem = stem[: -len(".json")]
-    else:
-        return None
-    return stem + STAGES_SUFFIX
+    return contracts_module.stages_path_for_trace(trace_path)
 
 
 def stages_for_trace(trace_path: str | None) -> List[Dict[str, Any]]:
@@ -269,14 +255,9 @@ def stages_for_trace(trace_path: str | None) -> List[Dict[str, Any]]:
     return read_stages_file(stages_path_for_trace(trace_path))
 
 
-def stage_states(stages: List[Dict[str, Any]]) -> Dict[str, Dict]:
-    """Latest captured state per stage name."""
-    states: Dict[str, Dict] = {}
-    for entry in stages:
-        if isinstance(entry, dict) and isinstance(
-                entry.get("state"), dict):
-            states[entry.get("stage", "?")] = entry["state"]
-    return states
+def stage_states(stages):
+    """Latest captured state per stage name (delegates to contracts)."""
+    return contracts_module.stage_states(stages)
 
 
 # -- independent verification --------------------------------------------
@@ -303,8 +284,9 @@ def _same_product(a: str, b: str) -> bool:
     normalized, non-trivial overlap) counts as a match. Same rule as
     the Flipkart adapter's ``_same_product``.
     """
-    def norm(s: str) -> str:
-        text = re.sub(r"\s+", " ", (s or "").strip().lower())
+    def norm(s: Any) -> str:
+        raw = s if isinstance(s, str) else ""
+        text = re.sub(r"\s+", " ", raw.strip().lower())
         return re.sub(r"\s*(\.\.\.|…)\s*$", "", text)
 
     left, right = norm(a), norm(b)
@@ -329,37 +311,52 @@ def verify_amazon_price(snapshot: Dict[str, Any] | None,
     states = stage_states(stages)
     if not states and not isinstance(snapshot, dict):
         return {"status": "unavailable", "checks": []}
-    search = states.get("search", {})
-    product = states.get("product", {})
-    if search.get("gate") is True or product.get("gate") is True:
+    search = states.get("search")
+    product = states.get("product")
+    if (isinstance(search, dict) and search.get("gate") is True) or (
+            isinstance(product, dict) and product.get("gate") is True):
         return {"status": "verified", "checks": _gate_checks()}
     checks: List[Dict[str, Any]] = []
-    try:
-        pick = int(expected.get("pick") or 0)
-    except (TypeError, ValueError):
-        pick = 0
+    pick = contracts_module.expect_int(
+        expected, "pick", contract="amazon", minimum=1, default=1)
 
-    results = search.get("results")
-    if not isinstance(results, list):
-        results = []
-    count = int(search.get("count") or 0)
-    picked = results[pick - 1] if 1 <= pick <= len(results) else {}
-    picked_name = str(picked.get("name") or "") if isinstance(
-        picked, dict) else ""
-    found = bool(picked_name)
-    checks.append({
-        "check_id": "AM1",
-        "satisfied": bool(found),
-        "detail": (f"search returned {count} products, "
-                   f"picked #{pick}: {picked_name[:60]}" if found else
-                   f"search returned {count} products, "
-                   f"cannot pick #{pick}"),
-    })
+    if search is None:
+        checks.append({
+            "check_id": "AM1",
+            "satisfied": None,
+            "detail": "search stage not captured",
+        })
+        picked_name = ""
+    else:
+        results = search.get("results")
+        if not isinstance(results, list):
+            results = []
+        count = contracts_module.ev_int(search, "count") or 0
+        picked = results[pick - 1] if 1 <= pick <= len(results) else {}
+        picked_name = str(picked.get("name") or "") if isinstance(
+            picked, dict) else ""
+        found = bool(picked_name)
+        checks.append({
+            "check_id": "AM1",
+            "satisfied": bool(found),
+            "detail": (f"search returned {count} products, "
+                       f"picked #{pick}: {picked_name[:60]}"
+                       if found else
+                       f"search returned {count} products, "
+                       f"cannot pick #{pick}"),
+        })
 
+    if product is None:
+        checks.append({
+            "check_id": "AM2",
+            "satisfied": None,
+            "detail": "product stage not captured",
+        })
+        return {"status": "verified", "checks": checks}
     name = str(product.get("name") or "")
     price = str(product.get("price") or "")
-    held = bool(found and name and _same_product(name, picked_name)
-               and price)
+    held = bool(picked_name and name
+                and _same_product(name, picked_name) and price)
     checks.append({
         "check_id": "AM2",
         "satisfied": bool(held),

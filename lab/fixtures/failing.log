@@ -1,0 +1,7 @@
+# Lab fixture: a log that DISAGREES with success prose.
+# Any claim citing this file as passing evidence must be flagged
+# by check_report_logs. Do not "fix" this file: its failure is
+# the test.
+wrote runs/fixture/run.json (4 episodes)
+FAILED tests/test_fixture.py::test_episode_three - assert 1 == 2
+1 failed, 3 passed in 0.42s

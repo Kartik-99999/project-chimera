@@ -482,3 +482,136 @@ model
   planned capabilities.
 - `CURRENT_STATUS.md` — the running session log with measured results.
 - `PROJECT_CHIMERA_SRS.md` — the requirements authority.
+
+---
+
+## 8. G06 addendum (2026-12-05) — verified controls vs residual risks
+
+Sections 1–7 above are the Milestone-1 assessment, preserved as
+written. This section maps every threat and gap to its status after
+the G01–G05 foundation work on `eng/chimera-supertool`, with the
+evidence that proves each claim. "Verified" means covered by an
+executed test named here; anything else stays a residual.
+
+### Threats
+
+| ID | Status | Control (verified) / residual |
+|----|--------|-------------------------------|
+| T-1 prompt injection | PARTIAL | Model arm validates every action (`validate_action` allowlist, index ranges, value caps) and re-enumerates + revalidates targets before acting (`tests/test_baseline_b.py`); boundary guards + netguard abort off-task navigation/fetch (`tests/test_netguard*.py`). Residual: no dedicated prompt-injection adversarial suite per §12.4 (planner trusts enumerated text within the allowlist). |
+| T-2 navigation | VERIFIED | G01 per-task network authorization: scheme/origin/method/DNS policy enforced pre-flight on navigation, resources, fetch/XHR, forms, popups; WebSockets constructor-disabled; redirect chains mediated per hop (`tests/test_netguard_browser.py` proves zero bytes to forbidden servers). Residual: origin-policy redirect-hop gap documented in code; file episodes airtight. |
+| T-3 unsafe click | VERIFIED | G03 handle-bound target capabilities: authorize-then-act through the inspected node with witness token, context/frame/document/action/expiry binding (`tests/test_g03_targets.py`: replacement, frame-swap, detachment, stale, hidden, morph, unauthorized-action all refused with zero effect). Residual: ms check-and-act race (no atomic primitive in Playwright); verification READS still re-resolve. |
+| T-4/T-13 secrets | VERIFIED (workflows) | Secret values redacted (`***`) from records, traces, steps files, progress (`test_secrets_never_persisted` scans every artifact incl. bundles); value evidence persists as sha256, never raw. Residual: model API keys (no live-model spend yet); literal-`***` text collision (documented, vanishing). |
+| T-5 exhaustion | VERIFIED | G02: exact bounded admission (submit lock, 503), 32 handler slots, run wall-clock budgets, per-run 25MB artifact cap, watchdog SIGTERM/SIGKILL of wedged browser trees with automatic slot recovery (`tests/test_g02_bounds.py`, incl. real-Chromium wedge demo). Residual: non-browser wedges leak slot until restart; no per-run RAM cap (needs process isolation, G19); no retention janitor (R-7 open). |
+| T-6 ambiguity | VERIFIED | Tri-state verdicts (`verified-success`/`verified-failure`/`insufficient-evidence`) derived by one rule (`derive_verdict`); inconclusive aggregates and unavailable evidence never classify (`tests/test_g04_adversarial.py`, `tests/test_contracts*.py`). |
+| T-7 cancel delay | VERIFIED | Cooperative cancel preserved; watchdog ladder adds hard termination (token → grace → tree kill → bounded wait); queued-cancel settles immediately instead of holding queue depth (`tests/test_g02_bounds.py`). The M1 "never force-kills" statement above is superseded for browser trees (threads are still never force-killed). |
+| T-8 trace failure | VERIFIED | Unchanged M1 behavior (still enforced + tested); seals now also cover trace presence/absence (`tests/test_seal.py`). |
+| T-9 leaks | VERIFIED | Teardown audit: all four driver paths close context+browser in `finally` on the owning thread; watchdog kills trees the driver cannot close; restart reaps orphaned rows (`_reap_orphaned_runs`); no stray processes after suites (checked). Residual: only a SIGKILLed server (out of scope, as before). |
+| T-10 session leak | VERIFIED | Unchanged (per-run contexts/profiles); user-profile runs need per-request confirmation (`confirm_profile`). |
+| T-11 malformed/stale | VERIFIED | G04: strict expected validation (`ContractError` on wiring bugs), crash-free evidence handling, size/depth bounds, wrong-run + stale-snapshot → unavailable, duplicate stages last-wins (documented + tested), bool≠int throughout (`tests/test_g04_adversarial.py`, `tests/test_contracts_fuzz.py`). |
+| T-12 tampering | VERIFIED (detect) | Tamper-evident seals over run artifacts + G05 immutable versioned evidence bundles with digests (traversal/symlink/dup/version/size/digest/run checks; `tests/test_g05_bundles.py`); v5 experiment proves offline replay agreement 14/14. Detection only — no prevention, no key-signed provenance (G09). |
+| T-14 concurrency | VERIFIED | Exact submit lock (no over-admission under races), per-connection handler slots, UUID artifact names, atomic writes; flood + race tests (`tests/test_g02_bounds.py`). |
+
+### Gaps (Section 5)
+
+| # | Status |
+|---|--------|
+| R-1 allowlist | DONE (G01 netguard + model target allowlist + G03 capabilities). Authorization-before-Playwright with recorded denials tested. |
+| R-2 approval gate | OPEN. No consequential-action approval flow (G08). |
+| R-3 INCONCLUSIVE | DONE (tri-state verdicts + per-check None + `derive_verdict`). |
+| R-4 state machine | PARTIAL. CAS settle (`complete_execution_if_open`) makes terminal transitions atomic; no full coded transition table. |
+| R-5 prompt-injection suite | OPEN (see T-1). |
+| R-6 redaction | DONE for workflows (see T-4). Screenshots unrestricted beyond failure-only capture. |
+| R-7 retention | OPEN. Per-run caps bound growth per run; no janitor. |
+| R-8 integrity | DONE (detect): seals + bundles. Prevention/signing: G09. |
+| R-9 adversarial suite | PARTIAL. Adversarial fixtures exist for network (G01), targets (G03), contracts (G04), bundles (G05); prompt-injection (R-5) and permission-model cases still missing. |
+| R-10 run budget | DONE (wall-clock + step budgets + artifact caps). RAM caps: G19. |
+| R-11 concurrency tests | DONE (`test_flood_submit_bound_is_exact`, handler-slot 503, race coverage). Soak tests: open. |
+| R-12 model keys | OPEN (no live-model spend; llm transport guards HTTPS-only + no secret logging, tested). |
+| R-13 verification engine | DONE (16-contract registry + independent judges + offline bundles; `docs/engineering/CONTRACT-MATRIX.md`). |
+
+### What the foundation release still blocks
+
+No public deployment, no broad agent permissions, and no live-model
+spend until R-2/R-5/R-7/R-12 close or are explicitly risk-accepted by
+the owner. The G06 gate records CI run IDs and SHAs in
+`docs/engineering/SUPERTOOL-STATUS.md`.
+
+## 9. G13 addendum (2026-12-05) — code-claim slice assessment
+
+Independent architecture + security review of the G07–G13 core
+(subagent, read-only) returned BLOCK with two blockers; both are
+fixed and proven by the tests named here. Anything below marked
+residual is accepted for the local single-user tool and must be
+revisited before any shared or privileged deployment (full process
+isolation is G19 work).
+
+### Fixed (verified)
+
+| ID | Fix | Proof |
+|----|-----|-------|
+| B2 pytest option injection | Leading-dash/colon/control paths refused in `_repo_rel` at claim validation AND re-validated inside `run_approved` before any subprocess exists; `--` kept as belt-and-braces | `test_claim_validation_refuses_hostile_shapes`, `test_option_boundary_refuses_dash_arg_before_execution` (ClaimError, 5 hostile shapes incl. `-V`), `test_option_boundary_keeps_separator_before_path` (argv shape). Upstream `--` semantics are NOT pinned: pytest 9 branches its parser on sys.version_info (exit 4 on 3.12 vs 5 on 3.11 for identical argv, proven in CI) and honors `-p<mod>` (v8+v9) and `--version`/`-V` (v9) past `--` — the guarantee lives in refusal, not in pytest's parser. |
+| B1 process containment | Per-run process group (`start_new_session`) + SIGKILL of the whole group after pass/fail/timeout; unpredictable `mkdtemp` worktrees; worktree HEAD re-asserted pre-run | `test_slice_concurrent_same_claims_do_not_corrupt`, timeout-abstention tests, no surviving sleepers after suites |
+| B1 write containment (macOS) | `sandbox-exec` profile denies all file writes except the resolved worktree | Empirically proven both directions (outside write → `EPERM`, inside write ok); label `sandbox-exec(net+fs)` on every run record |
+| M1 preflight cwd | Fresh owner-only cwd + `-I` isolated mode | `test_preflight_ignores_planted_tmp_modules` (planted `/tmp/pytest.py` ignored) |
+| M2 approvals provenance | Server rejects body-supplied approvals (400); reviews attest only from the owner's `codecheck-approvals.json` | `test_codeclaims_rejects_bad_requests`, `test_codeclaims_owner_file_attests_reviews` |
+| M3 sandbox honesty | Negative-control probe (sandboxed child MUST fail a loopback connect); mechanism label on every run; `--require-sandbox` fail-closed flag | `test_sandbox_prefix_is_verified_by_negative_control`, `test_require_sandbox_refuses_without_mechanism` |
+| M4 worktree sharing | `mkdtemp` per-run directories | Concurrency test above |
+| M5 db URI injection | `?`/`#`/NUL rejected, path URI-quoted before interpolation | `test_db_query_rejects_uri_breakout_paths` |
+| M6 fs_scan bounds | Per-file/total byte caps, chunked hashing, no symlinked-dir descent, containment re-check | `test_fs_scan_ignores_symlinked_dirs_and_caps_bytes` |
+| M7 slot exhaustion | 4-lane codecheck semaphore (non-blocking; 503 + retry when full) while 28 handler slots stay free | `test_slice_busy_lanes_raise_retryable`, `test_codeclaims_busy_lanes_503` |
+| m1/m2/m4–m8/m10/m11/m14 | Error labels, skipped reasons, validate-before-authorize, raw+repo param binding, string caps, strict SDK tri-state, catch-all error rows, plugin autoload off | `tests/test_g12_codecheck.py`, `tests/test_g13_slice.py`, `test_sdk_models_parse_and_fail_closed` |
+
+### Accepted residuals (do not deploy past these without G19)
+
+- **Same-user file reads.** Sandboxed tests cannot write outside
+  the worktree (macOS) but can still READ operator files. Do not
+  verify claims from adversaries on a host holding secrets; use a
+  disposable VM for untrusted repos.
+- **Session-escaping payloads.** A test that calls `setsid()`
+  leaves the killed process group. Contained writes + no network
+  (where probed) bound the damage to same-user reads.
+- **Linux file writes.** `unshare -n` covers the network only;
+  file-write containment is macOS-only until G19. The run label
+  (`unshare(netns)` vs `sandbox-exec(net+fs)`) always says which.
+- **No-sandbox hosts.** Where neither mechanism probes alive the
+  run proceeds labeled `none(...)` (refusal would brick stock
+  Ubuntu 24.04, which restricts userns). `--require-sandbox`
+  fails closed for operators who need the guarantee.
+- **Loopback operator model (m9).** Any local process can request
+  and approve its own approval; the boundary is the loopback
+  interface, appropriate to the single-user tool only.
+- **Status vocabulary (m3).** `insufficient-evidence` pairs with
+  run-status `succeeded` when the run itself completed: status is
+  run health, verdict is judgment (established `derive_verdict`
+  semantics, shared with browser flows).
+
+## 10. G20–G28 addendum (2026-12-05) — recovery, arena, lab, supply
+
+New surfaces since G13, each with its enforced control and proof.
+"Verified" means covered by an executed test named here.
+
+| # | Surface | Control (enforced, not logged) | Proof |
+|---|---------|-------------------------------|-------|
+| R1 | Recovery re-runs consequential work | `recovery.execute` Guard policy (default require-approval); exact plan binding; transient-only retry with 3/run budget; redacted submit params refused for replay | `tests/test_g20_recovery.py` (approval, budget, refusal, secret-replay, duplicate-key cases) |
+| R2 | Recovery rewrites history | Failed runs never edited: retry/compensate/rollback create NEW runs; originals keep verdicts; every attempt recorded | `test_retry_transient_replays_params_as_new_run`, compensate/rollback e2e verdict assertions |
+| R3 | Blind retry of writes | Action-level idempotency refusal in Chimera driver + run-level transient-only gate; unknown faults fail closed | `test_chimera_refuses_blind_retry_of_non_idempotent`, unknown/manual retry refusals |
+| R4 | Rollback of shared state | Rollback offered only for fixture-owned disposable environments (demo `empty`); everything else refused | `test_rollback_unsupported_workflow_refused` |
+| A1 | Arena oracle leakage to agents | Agents are DOM-only scripts; a test greps `arena/agents.py` for the oracle handle and fails on any reference | `test_agents_never_touch_oracle_state` |
+| A2 | Arena fixture escape | Fixture URLs resolved + containment-checked against `arena/fixtures/`; NetGuard file-policy context per episode, fail-closed when unroutable | `test_fixture_url_contained`, denied-cell denial assertions |
+| L1 | Claim-ledger recompute as code execution | Recompute allowlist (3 read-only analyzer scripts), repo-contained args only, no flags/URLs/shell, 120 s timeout; runners that write are excluded | `test_check_recompute_forbids_unlisted` |
+| L2 | Auto-certification of claims | Checks only demote (severity-ordered); SUPPORTED stays an operator assertion; examples keep labels | `test_suggest_status_downgrades_only`, verify-endpoint tests |
+| L3 | Ledger path traversal | Support/artifact paths resolved + containment-checked; escapes flagged, never opened | `test_check_artifacts_escape_and_missing` |
+| S1 | CI action substitution | All 14 action refs pinned to reviewed tag-commit SHAs (tag comments kept) | `test_ci_actions_pinned_to_shas` |
+| S2 | Vulnerable closure | pip-audit over the pinned closure in CI; single scoped waiver (PYSEC-2026-1845, 3.9 leg only, local-/tmp-only) | `test_waiver_scope_documented`, pip-audit job |
+| S3 | Unlogged store races | Every `Store` accessor holds the lock (the one exception, `list_events`, caused native sqlite segfaults and was locked) | Full suite green repeatedly post-fix; `test_concurrent_readers_and_writers_stay_consistent` |
+
+### Accepted residuals (unchanged in kind, restated for scope)
+
+- Recovery approvals inherit the loopback operator model (m9):
+  adequate for the single-user tool only.
+- Arena determinism is by construction (scripted agents, static
+  fixtures), not adversarially red-teamed.
+- The SBOM describes the installed Python closure; Chromium and
+  OS packages are recorded by version string only.
+- pip-audit is one scanner: "no other known advisories in the
+  pinned closure" is the claim, not "no vulnerabilities."

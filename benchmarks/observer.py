@@ -509,6 +509,36 @@ class RecordingLocator:
             return _derive
         return wrapped
 
+    def all(self) -> List[Any]:
+        """Resolve to a list of recording locators (one per match).
+
+        Needed explicitly: the generic ``__getattr__`` delegation
+        would return the inner locator's RAW list, whose clicks
+        and fills bypass recording (and capability record hooks).
+        """
+        inner = object.__getattribute__(self, "_locator").all()
+        log = object.__getattribute__(self, "_log")
+        return [RecordingLocator(row, {"by": "derived", "via": "all"},
+                                 log)
+                for row in inner]
+
+    @property
+    def locator_target(self) -> Dict[str, Any]:
+        """How this locator was constructed (for capability records)."""
+        return dict(object.__getattribute__(self, "_target"))
+
+    def record_call(self, action_type: str, extra: Mapping[str, Any],
+                    func: Callable[[], Any]) -> Any:
+        """Run ``func`` as a recorded endpoint call (G03 hook).
+
+        Target-capability acts go through the bound handle instead of
+        this locator's own click/fill; routing the record through
+        here keeps the action log byte-identical to locator-direct
+        acts (same action types, same targets, attempts-are-evidence
+        on error).
+        """
+        return self._record_call(action_type, extra, func)
+
     def _record_call(self, action_type: str, extra: Mapping[str, Any],
                      func: Callable[[], Any]) -> Any:
         log = object.__getattribute__(self, "_log")

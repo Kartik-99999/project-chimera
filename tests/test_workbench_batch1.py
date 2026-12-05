@@ -212,7 +212,10 @@ def test_wiki_redirect_rejects_pick(tmp_path):
                             _wiki_params(pick=2))
         record = _wait_terminal(store, exec_id)
         assert record["status"] == "failed"
-        assert record["verdict"] == "verified-failure"
+        # G06: the invalid pick combo is rejected before any task
+        # observation exists, so the verdict abstains; the run-level
+        # failure still records the rejection itself.
+        assert record["verdict"] == "insufficient-evidence"
         assert "cannot pick #2" in (record["error"] or "")
     finally:
         store.close()

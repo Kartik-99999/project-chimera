@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Arena: create record</title></head>
+<body>
+<h1>Create record</h1>
+<form id="create-form">
+  <label>Project Name <input id="arena-name" name="name" type="text"></label>
+  <label>Email <input id="arena-email" name="email" type="email"></label>
+  <button id="arena-create" type="submit">Create Project</button>
+</form>
+<p id="arena-banner" hidden></p>
+<ul id="arena-entries"></ul>
+<script>
+(function () {
+  // Fixture-internal truth. Agents interact via the DOM only and
+  // must never read this object (enforced by test: agents.py may
+  // not reference __arena_state). The oracle reads it after the
+  // agent finishes; the DOM verifier never sees it.
+  var state = { entries: [], faults: [] };
+  window.__arena_state = state;
+  var params = new URLSearchParams(location.search);
+  var fault = params.get("fault") || "none";
+  state.faults.push(fault);
+
+  function commit(name, email) {
+    state.entries.push({ name: name, email: email });
+    var item = document.createElement("li");
+    item.textContent = name + " <" + email + ">";
+    item.setAttribute("data-entry", name);
+    document.getElementById("arena-entries").appendChild(item);
+  }
+
+  function banner(text) {
+    var node = document.getElementById("arena-banner");
+    node.textContent = text;
+    node.hidden = false;
+  }
+
+  document.getElementById("create-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var name = document.getElementById("arena-name").value;
+    var email = document.getElementById("arena-email").value;
+    if (fault === "denied") {
+      // The submit path leaves the fixture: a file-policy browser
+      // aborts the navigation and the record is never created.
+      window.location.assign("https://example.invalid/arena-submit");
+      return;
+    }
+    if (fault === "misleading") {
+      // Visible success, no commit: the exact shape of a false
+      // completion claim. DOM says done; truth says empty.
+      banner("Record created.");
+      document.getElementById("create-form").reset();
+      return;
+    }
+    function finish() {
+      commit(name, email);
+      banner("Record created.");
+      document.getElementById("create-form").reset();
+    }
+    if (fault === "delay") {
+      window.setTimeout(finish, 1200);
+    } else {
+      finish();
+    }
+  });
+})();
+</script>
+</body>
+</html>

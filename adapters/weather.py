@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 from typing import Any, Dict, List
+from benchmarks import contracts as contracts_module
+from urllib.parse import urlsplit
 
 APPROVED_ORIGIN = "https://www.bbc.com"
 
@@ -122,29 +124,14 @@ def write_stages(trace_dir: Path, run_id: str,
     return str(path)
 
 
-def read_stages_file(path: str | None) -> List[Dict[str, Any]]:
-    if not path:
-        return []
-    try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    stages = doc.get("stages")
-    return stages if isinstance(stages, list) else []
+def read_stages_file(path):
+    """Load a stages file's stage list (delegates to contracts)."""
+    return contracts_module.read_stages_file(path)
 
 
-def stages_path_for_trace(trace_path: str | None) -> str | None:
+def stages_path_for_trace(trace_path):
     """Stages-file path next to a trace/report artifact, if derivable."""
-    if not trace_path:
-        return None
-    stem = str(trace_path)
-    if stem.endswith(".replay.json"):
-        stem = stem[: -len(".replay.json")]
-    elif stem.endswith(".json"):
-        stem = stem[: -len(".json")]
-    else:
-        return None
-    return stem + STAGES_SUFFIX
+    return contracts_module.stages_path_for_trace(trace_path)
 
 
 def stages_for_trace(trace_path: str | None) -> List[Dict[str, Any]]:
@@ -152,17 +139,10 @@ def stages_for_trace(trace_path: str | None) -> List[Dict[str, Any]]:
     return read_stages_file(stages_path_for_trace(trace_path))
 
 
-def stage_states(stages: List[Dict[str, Any]]) -> Dict[str, Dict]:
-    """Latest captured state per stage name."""
-    states: Dict[str, Dict] = {}
-    for entry in stages:
-        if isinstance(entry, dict) and isinstance(
-                entry.get("state"), dict):
-            states[entry.get("stage", "?")] = entry["state"]
-    return states
+def stage_states(stages):
+    """Latest captured state per stage name (delegates to contracts)."""
+    return contracts_module.stage_states(stages)
 
-
-# -- independent verification --------------------------------------------
 
 def verify_bbc_weather(snapshot: Dict[str, Any] | None,
                        stages: List[Dict[str, Any]],
@@ -176,15 +156,39 @@ def verify_bbc_weather(snapshot: Dict[str, Any] | None,
     if not states and not isinstance(snapshot, dict):
         return {"status": "unavailable", "checks": []}
     checks: List[Dict[str, Any]] = []
-    city = str(expected.get("city") or "").strip().lower()
-    entry = CITIES.get(city)
+    city = contracts_module.expect_str(
+        expected, "city", contract="weather").strip().lower()
+    if city not in CITIES:
+        raise contracts_module.ContractError(
+            f"contract 'weather': expected['city'] unknown: "
+            f"{city!r}")
+    entry = CITIES[city]
 
-    found = states.get("forecast", {})
+    found = states.get("forecast")
+    if found is None:
+        return {"status": "verified", "checks": [
+            {"check_id": "BW1", "satisfied": None,
+             "detail": "forecast stage not captured"},
+            {"check_id": "BW2", "satisfied": None,
+             "detail": "forecast stage not captured"},
+        ]}
     heading = str(found.get("heading") or "")
     url = str(found.get("url") or "")
+    try:
+        parsed_url = urlsplit(url)
+        valid_origin = (parsed_url.scheme == "https"
+                        and parsed_url.hostname == "www.bbc.com"
+                        and parsed_url.port in (None, 443))
+    except ValueError:
+        parsed_url = None
+        valid_origin = False
+    weather_path = f"/weather/{entry[0]}" if entry else ""
+    valid_path = bool(
+        parsed_url and (parsed_url.path == weather_path
+                        or parsed_url.path.startswith(weather_path + "/")))
     served = bool(
         entry and heading.startswith(entry[1])
-        and f"/weather/{entry[0]}" in url.split("?")[0].split("#")[0])
+        and valid_origin and valid_path)
     checks.append({
         "check_id": "BW1",
         "satisfied": bool(served),

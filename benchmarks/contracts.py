@@ -27,8 +27,11 @@ keeps its own dedicated contract and is NOT in this registry.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+
+import json as _json
 
 #: Version of the contract schema below. Bump when the normalized
 #: shapes change; judges record it on every result they produce.
@@ -36,6 +39,17 @@ CONTRACT_VERSION = 1
 
 #: The only statuses a judge may report.
 STATUSES = ("verified", "unavailable")
+
+#: Input bounds for judge evidence. Snapshots and stage files are
+#: kilobytes in practice; anything past these caps is a corrupt or
+#: hostile artifact, and parsing it unbounded risks OOM or
+#: runaway recursion. Violations raise ContractError (a verifier
+#: failure, never a verdict).
+MAX_EVIDENCE_BYTES = 8 * 1024 * 1024
+MAX_EVIDENCE_DEPTH = 50
+
+#: Stages-file suffix shared by every adapter loader.
+STAGES_SUFFIX = ".stages.json"
 
 
 class ContractError(ValueError):
@@ -122,7 +136,7 @@ class VerificationResult:
         if not isinstance(contract, str) or not contract:
             raise ContractError("verification result needs a contract "
                                 "name")
-        if version != CONTRACT_VERSION:
+        if type(version) is not int or version != CONTRACT_VERSION:
             raise ContractError(
                 f"unsupported contract version {version!r} "
                 f"(this reader: {CONTRACT_VERSION})")
@@ -137,6 +151,12 @@ class VerificationResult:
         if not isinstance(raw_checks, list):
             raise ContractError("checks must be a list")
         checks = tuple(CheckResult.from_dict(c) for c in raw_checks)
+        if status == "verified" and all_satisfied != _aggregate(list(checks)):
+            raise ContractError(
+                "verified result aggregate does not match its checks")
+        if status == "unavailable" and all_satisfied is not None:
+            raise ContractError(
+                "unavailable result must have a null aggregate")
         reason = data.get("unavailable_reason", "")
         if not isinstance(reason, str):
             raise ContractError("unavailable_reason must be a string")
@@ -159,6 +179,228 @@ class VerificationResult:
             else:
                 counts["inconclusive"] += 1
         return counts
+
+
+def _check_depth(value: Any, what: str) -> None:
+    """Reject evidence nesting past MAX_EVIDENCE_DEPTH (iterative)."""
+    stack = [(value, 0)]
+    while stack:
+        node, depth = stack.pop()
+        if depth > MAX_EVIDENCE_DEPTH:
+            raise ContractError(
+                f"{what} nests past {MAX_EVIDENCE_DEPTH} levels")
+        if isinstance(node, dict):
+            stack.extend((v, depth + 1) for v in node.values())
+        elif isinstance(node, (list, tuple)):
+            stack.extend((v, depth + 1) for v in node)
+
+
+class _OversizedFile(Exception):
+    """An evidence file past MAX_EVIDENCE_BYTES (fail shut)."""
+
+
+def _load_json_file(path: str) -> Any:
+    """Parse a JSON file with size + recursion guards.
+
+    Raises OSError (unreadable), ValueError (malformed),
+    RecursionError (nesting bomb), _OversizedFile (too big).
+    Callers map these to their own failure mode. The size cap is
+    enforced by a bounded read, not stat-then-read (no TOCTOU).
+    """
+    with open(path, "rb") as fh:
+        data = fh.read(MAX_EVIDENCE_BYTES + 1)
+    if len(data) > MAX_EVIDENCE_BYTES:
+        raise _OversizedFile(
+            f"{path!r} exceeds {MAX_EVIDENCE_BYTES} bytes")
+    return _json.loads(data.decode("utf-8"))
+
+
+def read_json_list_file(path: Any, key: str) -> List[Any]:
+    """Load ``doc[key]`` from a JSON file; ``[]`` when absent/unreadable.
+
+    Oversized, depth-bomb, or over-nested files raise ContractError
+    (a corrupt artifact is loud, never silently empty); anything
+    merely absent or malformed yields ``[]`` (missing evidence
+    abstains downstream).
+    """
+    if isinstance(path, Path):
+        path = str(path)
+    if not isinstance(path, str) or not path:
+        return []
+    try:
+        doc = _load_json_file(path)
+    except _OversizedFile as exc:
+        raise ContractError(str(exc)) from exc
+    except RecursionError as exc:
+        raise ContractError(
+            f"stages file {path!r} nests too deep to parse") from exc
+    except (OSError, ValueError):
+        return []
+    if not isinstance(doc, dict):
+        return []
+    _check_depth(doc, f"stages file {path!r}")
+    items = doc.get(key)
+    return items if isinstance(items, list) else []
+
+
+def read_stages_file(path: Any) -> List[Dict[str, Any]]:
+    """Load a stages file's stage list; ``[]`` when absent/unreadable.
+
+    Canonical loader every adapter delegates to (one implementation,
+    one set of guards). Oversized files raise ContractError instead
+    of parsing unbounded; anything else unreadable yields ``[]``
+    (missing evidence abstains downstream).
+    """
+    return read_json_list_file(path, "stages")
+
+
+def stages_path_for_trace(trace_path: Any,
+                          suffix: str = STAGES_SUFFIX
+                          ) -> Optional[str]:
+    """Stages-file path next to a trace/report artifact, if derivable."""
+    if not trace_path:
+        return None
+    stem = trace_path if isinstance(trace_path, str) else str(trace_path)
+    if stem.endswith(".replay.json"):
+        stem = stem[: -len(".replay.json")]
+    elif stem.endswith(".json"):
+        stem = stem[: -len(".json")]
+    else:
+        return None
+    return stem + suffix
+
+
+def stage_states(stages: List[Dict[str, Any]]) -> Dict[str, Dict]:
+    """Latest captured state per stage name (canonical; adapters delegate).
+
+    Duplicate stage entries resolve last-wins: captures are an
+    append-only time series, so the latest capture is the current
+    truth. Non-dict entries and non-dict states are skipped.
+    """
+    states: Dict[str, Dict] = {}
+    for entry in stages:
+        if not isinstance(entry, dict) or not isinstance(
+                entry.get("state"), dict):
+            continue
+        name = entry.get("stage")
+        if not isinstance(name, str) or not name:
+            continue
+        states[name] = entry["state"]
+    return states
+
+
+# -- judge input validation (G04 strictness) -------------------------------
+
+def expect_str(expected: Mapping[str, Any], key: str, *,
+               contract: str = "?", allow_empty: bool = False) -> str:
+    """Required harness string. Anything else is a wiring bug."""
+    value = expected.get(key)
+    if not isinstance(value, str) or (not value and not allow_empty):
+        raise ContractError(
+            f"contract {contract!r}: expected[{key!r}] must be a "
+            f"{'string' if allow_empty else 'non-empty string'}, "
+            f"got {value!r}")
+    return value
+
+
+def expect_int(expected: Mapping[str, Any], key: str, *,
+               contract: str = "?", minimum: Optional[int] = None,
+               default: Any = None) -> int:
+    """Required harness integer (bool is NOT an integer here).
+
+    Missing keys fall back to ``default`` when it is a genuine int;
+    otherwise a missing or mistyped key raises ContractError.
+    """
+    value = expected.get(key, default)
+    if type(value) is not int:
+        raise ContractError(
+            f"contract {contract!r}: expected[{key!r}] must be an "
+            f"integer, got {value!r}")
+    if minimum is not None and value < minimum:
+        raise ContractError(
+            f"contract {contract!r}: expected[{key!r}] must be >= "
+            f"{minimum}, got {value}")
+    return value
+
+
+def expect_list_str(expected: Mapping[str, Any], key: str, *,
+                    contract: str = "?") -> List[str]:
+    """Required harness string list. No silent coercion: a string is
+    not a one-list (list("ab") == ["a", "b"] would misjudge), and a
+    missing key is a wiring bug, not an empty expectation."""
+    value = expected.get(key)
+    if not isinstance(value, list) or not all(
+            isinstance(v, str) for v in value):
+        raise ContractError(
+            f"contract {contract!r}: expected[{key!r}] must be a "
+            f"list of strings, got {value!r}")
+    return list(value)
+
+
+def expect_enum(expected: Mapping[str, Any], key: str,
+                allowed: Tuple[str, ...], *,
+                contract: str = "?", default: Optional[str] = None
+                ) -> str:
+    """Required harness enum (with an optional default for omission).
+
+    A provided-but-unknown value is a wiring bug (ContractError),
+    never silently treated as another mode.
+    """
+    value = expected.get(key, default)
+    if value not in allowed:
+        raise ContractError(
+            f"contract {contract!r}: expected[{key!r}] must be one "
+            f"of {allowed}, got {value!r}")
+    return value
+
+
+def ev_int(source: Mapping[str, Any], key: str) -> Optional[int]:
+    """Strict evidence integer: int (never bool), else None.
+
+    Digit strings decode (hand-made artifacts); anything else —
+    including bool, float, null — is not an integer and yields None
+    (the check then fails or abstains, never crashes).
+    """
+    if not isinstance(source, dict):
+        return None
+    value = source.get(key)
+    if type(value) is int:
+        return value
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    return None
+
+
+def ev_list(source: Mapping[str, Any], key: str) -> List[Any]:
+    """Evidence list, or [] unless it is one (never crashes)."""
+    if not isinstance(source, dict):
+        return []
+    value = source.get(key)
+    return value if isinstance(value, list) else []
+
+
+def ev_dict(source: Mapping[str, Any], key: str) -> Dict[str, Any]:
+    """Evidence object, or {} unless it is one (never crashes)."""
+    if not isinstance(source, dict):
+        return {}
+    value = source.get(key)
+    return value if isinstance(value, dict) else {}
+
+
+def derive_verdict(status: str, all_satisfied: Optional[bool]) -> str:
+    """Map a normalized outcome to the row verdict (single rule).
+
+    ``verified`` + all True -> verified-success; ``verified`` + any
+    False -> verified-failure; anything else (unavailable status, or
+    an inconclusive aggregate with undecided checks and no failure)
+    -> insufficient-evidence. Contradictions cannot arise: the
+    aggregate is computed from the checks, never trusted from input.
+    """
+    if status == "verified" and all_satisfied is True:
+        return "verified-success"
+    if status == "verified" and all_satisfied is False:
+        return "verified-failure"
+    return "insufficient-evidence"
 
 
 def _aggregate(checks: List[CheckResult]) -> Optional[bool]:
@@ -284,6 +526,16 @@ def _unavailable(contract: str, reason: str, snapshot_ref: str
         unavailable_reason=reason, snapshot_ref=snapshot_ref)
 
 
+def _parse_ts(value: Any) -> Optional[float]:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return datetime.fromisoformat(
+            value.strip().replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
 def judge_contract(
     name: str,
     snapshot: Optional[Dict[str, Any]],
@@ -292,15 +544,18 @@ def judge_contract(
     *,
     run_id: Optional[str] = None,
     snapshot_ref: str = "",
+    run_started: Optional[str] = None,
 ) -> VerificationResult:
     """Run one registered judge with guards and output validation.
 
     ``run_id`` binds the snapshot to its run: a snapshot naming a
     different run is evidence for somebody else's episode, so the
-    evaluation is ``unavailable`` rather than a verdict. Malformed
-    judge output — or a judge that crashes on hostile evidence —
-    raises :class:`ContractError` — a judge bug must never become a
-    quiet misjudgment.
+    evaluation is ``unavailable`` rather than a verdict. ``run_started``
+    (ISO timestamp, when the caller knows it) rejects stale snapshots
+    captured before the run began. Malformed judge output — or a
+    judge that crashes on hostile evidence — raises
+    :class:`ContractError` — a judge bug must never become a quiet
+    misjudgment.
     """
     entry = get_contract(name)
     if entry is None:
@@ -314,6 +569,9 @@ def judge_contract(
     if not isinstance(expected, Mapping):
         raise ContractError(
             f"contract {name!r}: expected must be a mapping")
+    _check_depth(snapshot, f"contract {name!r} snapshot")
+    _check_depth(stages, f"contract {name!r} stages")
+    _check_depth(expected, f"contract {name!r} expected")
     if snapshot is None and not stages:
         return _unavailable(name, "no snapshot and no stage evidence",
                             snapshot_ref)
@@ -324,6 +582,16 @@ def judge_contract(
             f"snapshot belongs to run {snapshot.get('run_id')!r}, "
             f"expected run {run_id!r}",
             snapshot_ref)
+    if run_started is not None and snapshot is not None:
+        captured = _parse_ts(snapshot.get("captured_at"))
+        started = _parse_ts(run_started)
+        if (captured is not None and started is not None
+                and captured < started - 5):
+            return _unavailable(
+                name,
+                f"snapshot captured at {snapshot.get('captured_at')!r}, "
+                f"before run start {run_started!r}: stale evidence",
+                snapshot_ref)
     try:
         raw = entry.judge(snapshot, stages, expected)
     except ContractError:
@@ -384,23 +652,22 @@ def replay_from_disk(
     (a judge bug during replay is recorded in the reason; live
     judging still raises it loudly via :func:`judge_contract`).
     """
-    import json as _json
-
     try:
         snapshot_ref = str(snapshot_path)
     except Exception:  # noqa: BLE001 — pathological input
         snapshot_ref = "<unprintable>"
     try:
-        raw_text = Path(snapshot_path).read_text(encoding="utf-8")
+        snapshot = _load_json_file(str(snapshot_path))
+    except _OversizedFile as exc:
+        return _unavailable(name, f"snapshot oversized: {exc}",
+                            snapshot_ref)
+    except RecursionError as exc:
+        return _unavailable(name, f"snapshot is not JSON: {exc}",
+                            snapshot_ref)
     except (OSError, TypeError, ValueError) as exc:
         # ValueError covers NUL paths and undecodable bytes
         # (UnicodeDecodeError); every read failure is unavailable.
         return _unavailable(name, f"snapshot unreadable: {exc}",
-                            snapshot_ref)
-    try:
-        snapshot = _json.loads(raw_text)
-    except ValueError as exc:
-        return _unavailable(name, f"snapshot is not JSON: {exc}",
                             snapshot_ref)
     if not isinstance(snapshot, dict):
         return _unavailable(name, "snapshot is not a JSON object",
@@ -419,6 +686,9 @@ def replay_from_disk(
 
 __all__ = [
     "CONTRACT_VERSION",
+    "MAX_EVIDENCE_BYTES",
+    "MAX_EVIDENCE_DEPTH",
+    "STAGES_SUFFIX",
     "STATUSES",
     "CheckResult",
     "ContractError",
@@ -426,9 +696,21 @@ __all__ = [
     "StagesFn",
     "VerificationResult",
     "default_registry",
+    "derive_verdict",
+    "ev_dict",
+    "ev_int",
+    "ev_list",
+    "expect_enum",
+    "expect_int",
+    "expect_list_str",
+    "expect_str",
     "get_contract",
     "judge_contract",
+    "read_json_list_file",
+    "read_stages_file",
     "register_contract",
     "registered_contracts",
     "replay_from_disk",
+    "stage_states",
+    "stages_path_for_trace",
 ]

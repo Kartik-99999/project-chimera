@@ -83,6 +83,7 @@ from benchmarks.verifier import (
     capture_page_state,
     snapshot_path_for,
 )
+from guard import targets as targets_module
 
 #: Baseline identifier recorded in cells, episodes, and run configs.
 BASELINE_ID = "baseline-a"
@@ -420,15 +421,17 @@ def run_replay(
             name_input = page.get_by_label("Project Name")
             alive = _attempt(
                 STEP_FILL, 'label "Project Name"',
-                lambda: name_input.fill(
-                    project_name, timeout=step_timeout_ms),
+                lambda: targets_module.act(
+                    page, name_input, "fill", value=project_name,
+                    timeout_ms=step_timeout_ms),
             )
         if alive:
             _check_cancel()
             create_button = page.get_by_role("button", name="Create Project")
             _attempt(STEP_CLICK, 'button "Create Project"',
-                     lambda: create_button.click(
-                         timeout=step_timeout_ms))
+                     lambda: targets_module.act(
+                         page, create_button, "click",
+                         timeout_ms=step_timeout_ms))
     except RunCancelledError as exc:
         terminal = "cancelled"
         error = f"RunCancelledError: {exc}"
@@ -567,15 +570,17 @@ def run_contact_replay(
             field = page.get_by_label(label)
             alive = _attempt(
                 STEP_FILL, f'label "{label}"',
-                lambda field=field, value=value: field.fill(
-                    value, timeout=step_timeout_ms),
+                lambda field=field, value=value: targets_module.act(
+                    page, field, "fill", value=value,
+                    timeout_ms=step_timeout_ms),
             )
         if alive:
             _check_cancel()
             send_button = page.get_by_role("button", name="Send Message")
             _attempt(STEP_CLICK, 'button "Send Message"',
-                     lambda: send_button.click(
-                         timeout=step_timeout_ms))
+                     lambda: targets_module.act(
+                         page, send_button, "click",
+                         timeout_ms=step_timeout_ms))
     except RunCancelledError as exc:
         terminal = "cancelled"
         error = f"RunCancelledError: {exc}"
@@ -641,16 +646,19 @@ def run_contact_replay(
 def replay_url(fault: Any) -> str:
     """The demo-app URL for a fault config, built harness-side.
 
-    Deliberately not reused from ``chimera.agent``: Baseline A is a
-    harness artifact and must not import the agent. Parity with the
-    agent's URL builder is pinned by
+    Resolves the page through ``chimera.assets`` (stdlib-only path
+    resolution, not the agent): Baseline A is a harness artifact and
+    must not import the agent. Parity with the agent's URL builder
+    is pinned by
     ``tests/test_baseline_a.py::test_replay_url_matches_agent_url``,
     so any drift fails loudly instead of running replay against a
     different page than Chimera.
     """
     from urllib.parse import urlencode
 
-    demo_app = Path(__file__).resolve().parent.parent / "demo_app" / "index.html"
+    from chimera.assets import demo_asset_path
+
+    demo_app = demo_asset_path("index.html")
     params = fault.url_params()
     if not params:
         return f"file://{demo_app}"
@@ -812,20 +820,25 @@ def run_saucedemo_replay(
             _check_cancel()
             alive = _attempt(
                 STEP_FILL, "sauce-username",
-                lambda: page.locator(adapter.SEL_USERNAME).fill(
-                    str(order.get("user", "")), timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(adapter.SEL_USERNAME), "fill",
+                    value=str(order.get("user", "")),
+                    timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             alive = _attempt(
                 STEP_FILL, "sauce-password",
-                lambda: page.locator(adapter.SEL_PASSWORD).fill(
-                    str(order.get("password", "")), timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(adapter.SEL_PASSWORD), "fill",
+                    value=str(order.get("password", "")),
+                    timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             alive = _attempt(
                 STEP_CLICK, "sauce-login",
-                lambda: page.locator(adapter.SEL_LOGIN_BUTTON).click(
-                    timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(adapter.SEL_LOGIN_BUTTON),
+                    "click", timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             adapter.wait_for_any(
@@ -840,8 +853,9 @@ def run_saucedemo_replay(
             _check_cancel()
             alive = _attempt(
                 STEP_SELECT, "sauce-sort",
-                lambda: page.locator(adapter.SEL_SORT).select_option(
-                    sort_key, timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(adapter.SEL_SORT), "select",
+                    value=sort_key, timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             _note_stage("inventory")
@@ -851,15 +865,17 @@ def run_saucedemo_replay(
             _check_cancel()
             alive = _attempt(
                 STEP_CLICK, f"sauce-add:{slug}",
-                lambda slug=slug: page.locator(
-                    adapter.add_to_cart_selector(slug)).click(
-                        timeout=step_timeout_ms))
+                lambda slug=slug: targets_module.act(
+                    page, page.locator(
+                        adapter.add_to_cart_selector(slug)),
+                    "click", timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             alive = _attempt(
                 STEP_CLICK, "sauce-cart-link",
-                lambda: page.locator(adapter.SEL_CART_LINK).click(
-                    timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(adapter.SEL_CART_LINK),
+                    "click", timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             adapter.wait_for_any(page, [adapter.SEL_CART_LIST], settle_ms)
@@ -873,8 +889,9 @@ def run_saucedemo_replay(
             _check_cancel()
             alive = _attempt(
                 STEP_CLICK, "sauce-checkout",
-                lambda: page.locator(adapter.SEL_CHECKOUT).click(
-                    timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(adapter.SEL_CHECKOUT),
+                    "click", timeout_ms=step_timeout_ms))
         for field, selector in (
                 ("firstName", adapter.SEL_FIRST),
                 ("lastName", adapter.SEL_LAST),
@@ -884,15 +901,18 @@ def run_saucedemo_replay(
             _check_cancel()
             alive = _attempt(
                 STEP_FILL, f"sauce-{field}",
-                lambda field=field, selector=selector: page.locator(
-                    selector).fill(str(info.get(field, "")),
-                                   timeout=step_timeout_ms))
+                lambda field=field, selector=selector:
+                targets_module.act(
+                    page, page.locator(selector), "fill",
+                    value=str(info.get(field, "")),
+                    timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             alive = _attempt(
                 STEP_CLICK, "sauce-continue",
-                lambda: page.locator(adapter.SEL_CONTINUE).click(
-                    timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(adapter.SEL_CONTINUE),
+                    "click", timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             adapter.wait_for_any(
@@ -911,8 +931,9 @@ def run_saucedemo_replay(
             _note_stage("overview")
             alive = _attempt(
                 STEP_CLICK, "sauce-finish",
-                lambda: page.locator(adapter.SEL_FINISH).click(
-                    timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(adapter.SEL_FINISH),
+                    "click", timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             adapter.wait_for_any(
@@ -1136,21 +1157,26 @@ def run_saucedemo_stress_replay(
             _check_cancel()
             alive = _attempt(
                 STEP_FILL, "sauce-username",
-                lambda: page.locator(adapter.SEL_USERNAME).fill(
-                    str(order.get("user", "")), timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(adapter.SEL_USERNAME), "fill",
+                    value=str(order.get("user", "")),
+                    timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             alive = _attempt(
                 STEP_FILL, "sauce-password",
-                lambda: page.locator(adapter.SEL_PASSWORD).fill(
-                    str(order.get("password", "")), timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(adapter.SEL_PASSWORD), "fill",
+                    value=str(order.get("password", "")),
+                    timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             login_t0 = time.monotonic()
             alive = _attempt(
                 STEP_CLICK, "sauce-login",
-                lambda: page.locator(adapter.SEL_LOGIN_BUTTON).click(
-                    timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(adapter.SEL_LOGIN_BUTTON),
+                    "click", timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             login_targets = [adapter.SEL_INVENTORY_LIST,
@@ -1172,8 +1198,9 @@ def run_saucedemo_stress_replay(
             _check_cancel()
             alive = _attempt(
                 STEP_SELECT, "sauce-sort",
-                lambda: page.locator(adapter.SEL_SORT).select_option(
-                    sort_key, timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(adapter.SEL_SORT), "select",
+                    value=sort_key, timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             _note_stage("inventory")
@@ -1183,15 +1210,17 @@ def run_saucedemo_stress_replay(
             _check_cancel()
             alive = _attempt(
                 STEP_CLICK, f"sauce-add:{slug}",
-                lambda slug=slug: page.locator(
-                    adapter.add_to_cart_selector(slug)).click(
-                        timeout=step_timeout_ms))
+                lambda slug=slug: targets_module.act(
+                    page, page.locator(
+                        adapter.add_to_cart_selector(slug)),
+                    "click", timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             alive = _attempt(
                 STEP_CLICK, "sauce-cart-link",
-                lambda: page.locator(adapter.SEL_CART_LINK).click(
-                    timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(adapter.SEL_CART_LINK),
+                    "click", timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             adapter.wait_for_any(page, [adapter.SEL_CART_LIST], settle_ms)
@@ -1205,9 +1234,11 @@ def run_saucedemo_stress_replay(
             _check_cancel()
             alive = _attempt(
                 STEP_CLICK, f"sauce-remove:{remove_slug}",
-                lambda: page.locator(
-                    adapter.remove_from_cart_selector(
-                        remove_slug)).click(timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(
+                        adapter.remove_from_cart_selector(
+                            remove_slug)),
+                    "click", timeout_ms=step_timeout_ms))
         if alive and remove_slug is not None:
             _check_cancel()
             _note_stage("cart_after_remove")
@@ -1215,8 +1246,9 @@ def run_saucedemo_stress_replay(
             _check_cancel()
             alive = _attempt(
                 STEP_CLICK, "sauce-checkout",
-                lambda: page.locator(adapter.SEL_CHECKOUT).click(
-                    timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(adapter.SEL_CHECKOUT),
+                    "click", timeout_ms=step_timeout_ms))
         for field, selector in (
                 ("firstName", adapter.SEL_FIRST),
                 ("lastName", adapter.SEL_LAST),
@@ -1226,15 +1258,18 @@ def run_saucedemo_stress_replay(
             _check_cancel()
             alive = _attempt(
                 STEP_FILL, f"sauce-{field}",
-                lambda field=field, selector=selector: page.locator(
-                    selector).fill(str(info.get(field, "")),
-                                   timeout=step_timeout_ms))
+                lambda field=field, selector=selector:
+                targets_module.act(
+                    page, page.locator(selector), "fill",
+                    value=str(info.get(field, "")),
+                    timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             alive = _attempt(
                 STEP_CLICK, "sauce-continue",
-                lambda: page.locator(adapter.SEL_CONTINUE).click(
-                    timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(adapter.SEL_CONTINUE),
+                    "click", timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             adapter.wait_for_any(
@@ -1253,8 +1288,9 @@ def run_saucedemo_stress_replay(
             _note_stage("overview")
             alive = _attempt(
                 STEP_CLICK, "sauce-finish",
-                lambda: page.locator(adapter.SEL_FINISH).click(
-                    timeout=step_timeout_ms))
+                lambda: targets_module.act(
+                    page, page.locator(adapter.SEL_FINISH),
+                    "click", timeout_ms=step_timeout_ms))
         if alive:
             _check_cancel()
             adapter.wait_for_any(

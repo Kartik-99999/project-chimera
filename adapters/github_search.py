@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any, Dict, List
+from benchmarks import contracts as contracts_module
 from urllib.parse import quote_plus, urlsplit, parse_qsl
 
 APPROVED_ORIGIN = "https://github.com"
@@ -125,29 +126,14 @@ def write_stages(trace_dir: Path, run_id: str,
     return str(path)
 
 
-def read_stages_file(path: str | None) -> List[Dict[str, Any]]:
-    if not path:
-        return []
-    try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    stages = doc.get("stages")
-    return stages if isinstance(stages, list) else []
+def read_stages_file(path):
+    """Load a stages file's stage list (delegates to contracts)."""
+    return contracts_module.read_stages_file(path)
 
 
-def stages_path_for_trace(trace_path: str | None) -> str | None:
+def stages_path_for_trace(trace_path):
     """Stages-file path next to a trace/report artifact, if derivable."""
-    if not trace_path:
-        return None
-    stem = str(trace_path)
-    if stem.endswith(".replay.json"):
-        stem = stem[: -len(".replay.json")]
-    elif stem.endswith(".json"):
-        stem = stem[: -len(".json")]
-    else:
-        return None
-    return stem + STAGES_SUFFIX
+    return contracts_module.stages_path_for_trace(trace_path)
 
 
 def stages_for_trace(trace_path: str | None) -> List[Dict[str, Any]]:
@@ -155,17 +141,10 @@ def stages_for_trace(trace_path: str | None) -> List[Dict[str, Any]]:
     return read_stages_file(stages_path_for_trace(trace_path))
 
 
-def stage_states(stages: List[Dict[str, Any]]) -> Dict[str, Dict]:
-    """Latest captured state per stage name."""
-    states: Dict[str, Dict] = {}
-    for entry in stages:
-        if isinstance(entry, dict) and isinstance(
-                entry.get("state"), dict):
-            states[entry.get("stage", "?")] = entry["state"]
-    return states
+def stage_states(stages):
+    """Latest captured state per stage name (delegates to contracts)."""
+    return contracts_module.stage_states(stages)
 
-
-# -- independent verification --------------------------------------------
 
 def verify_github_search(snapshot: Dict[str, Any] | None,
                          stages: List[Dict[str, Any]],
@@ -181,9 +160,40 @@ def verify_github_search(snapshot: Dict[str, Any] | None,
         return {"status": "unavailable", "checks": []}
     checks: List[Dict[str, Any]] = []
 
-    found = states.get("search", {})
-    count = int(found.get("count") or 0)
-    served = bool(found.get("served")) and count >= 1
+    found = states.get("search")
+    if found is None:
+        return {"status": "verified", "checks": [
+            {"check_id": "GS1", "satisfied": None,
+             "detail": "search stage not captured"},
+            {"check_id": "GS2", "satisfied": None,
+             "detail": "search stage not captured"},
+        ]}
+    count = contracts_module.ev_int(found, "count") or 0
+    url = found.get("url")
+    if not isinstance(url, str) or not url.strip():
+        return {"status": "unavailable", "checks": []}
+    want_query = contracts_module.expect_str(
+        expected, "query", contract="gsearch")
+    try:
+        parsed_url = urlsplit(url)
+        valid_target = bool(
+            parsed_url
+            and parsed_url.scheme == "https"
+            and parsed_url.netloc == urlsplit(APPROVED_ORIGIN).netloc
+            and parsed_url.path == SEARCH_PATH)
+        query_values = ([value for key, value in parse_qsl(
+            parsed_url.query, keep_blank_values=True) if key == "q"]
+            if valid_target and parsed_url else [])
+    except ValueError:
+        valid_target = False
+        query_values = []
+    query_matches = (
+        valid_target and isinstance(want_query, str)
+        and bool(want_query.strip())
+        and len(query_values) == 1
+        and " ".join(query_values[0].split())
+        == " ".join(want_query.split()))
+    served = found.get("served") is True and count >= 1 and query_matches
     checks.append({
         "check_id": "GS1",
         "satisfied": bool(served),

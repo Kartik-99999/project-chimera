@@ -80,6 +80,14 @@ class _Row:
             raise RuntimeError(self._fail)
         self.clicked += 1
 
+    def count(self):
+        return 1
+
+    def element_handle(self, **kwargs):
+        from tests.stub_handles import StubHandle
+        return StubHandle(self, None, tag=self._tag,
+                          input_type=self._input_type)
+
 
 class _Rows:
     def __init__(self, rows):
@@ -137,9 +145,14 @@ class _Page:
 class _Ctx:
     def __init__(self):
         self.closed = False
+        self.routes = []
+        self.service_workers = []
 
     def close(self):
         self.closed = True
+
+    def route(self, pattern, handler):
+        self.routes.append((pattern, handler))
 
 
 class _Browser:
@@ -324,6 +337,38 @@ def test_revalidate_target_rejects_shifted_dom():
 
 
 # -- the loop ---------------------------------------------------------------
+
+
+def test_model_arm_capability_acts_are_recorded(tmp_path):
+    """G06/m2: enumerated locators stay recording through `.all()`.
+
+    `snapshot_elements` resolves via `.all()`; if that returned raw
+    locators, capability acts would execute unrecorded and the
+    action log would silently miss model effects.
+    """
+    from benchmarks.observer import ActionLog, RecordingPage
+
+    log = ActionLog(run_id="model-log")
+    holder = {}
+
+    def make(pw):
+        page = RecordingPage(_Page(_rows()), log)
+        holder["page"] = page
+        holder["ctx"] = _Ctx()
+        holder["browser"] = _Browser()
+        return holder["browser"], holder["ctx"], page
+
+    client = _client(
+        {"action": "click", "index": 1, "reason": "create it"},
+        {"action": "done", "claim": "success", "reason": "listed"},
+    )
+    outcome = run_model(project_name="Acme", url=URL,
+                        trace_dir=tmp_path, browser_factory=make,
+                        client=client)
+    assert outcome.terminal_status == "succeeded"
+    kinds = [r.action_type for r in log.records]
+    assert "click" in kinds
+    assert log.records[0].target_summary != ""
 
 
 def test_run_model_happy_path_writes_trace_and_sidecar(tmp_path):
@@ -619,6 +664,35 @@ def test_boundary_violations_capped_but_popups_still_close(tmp_path):
         encoding="utf-8"))
     assert len(sidecar["boundary_violations"]) == \
         baseline_b.MAX_BOUNDARY_VIOLATIONS
+
+
+def test_run_model_installs_network_policy(tmp_path):
+    """Episodes route all context traffic through the task policy."""
+    holder = {}
+
+    def make(pw):
+        ctx = _Ctx()
+        holder["ctx"] = ctx
+        return _Browser(), ctx, _Page(_rows())
+
+    client = _client({"action": "done", "claim": "failure",
+                      "reason": "nothing to do"})
+    outcome = run_model(project_name="Acme", url=URL,
+                        trace_dir=tmp_path, browser_factory=make,
+                        client=client)
+    assert outcome.terminal_status == "failed"
+    assert [pattern for pattern, _ in holder["ctx"].routes] == ["**/*"]
+
+
+def test_run_model_refuses_ungovernable_episode_url(tmp_path):
+    client = _client({"action": "done", "claim": "success"})
+    outcome = run_model(project_name="Acme", url="notaurl",
+                        trace_dir=tmp_path,
+                        browser_factory=_factory(_rows()),
+                        client=client)
+    assert outcome.terminal_status == "failed"
+    assert "refusing to run unguarded" in (outcome.error or "")
+    assert outcome.model_calls == 0
 
 
 def test_run_model_recovers_from_non_json(tmp_path):

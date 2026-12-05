@@ -23,6 +23,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
+from benchmarks import contracts as contracts_module
 from urllib.parse import quote_plus
 
 APPROVED_ORIGIN = "https://en.wikipedia.org"
@@ -207,29 +208,14 @@ def write_stages(trace_dir: Path, run_id: str,
     return str(path)
 
 
-def read_stages_file(path: str | None) -> List[Dict[str, Any]]:
-    if not path:
-        return []
-    try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    stages = doc.get("stages")
-    return stages if isinstance(stages, list) else []
+def read_stages_file(path):
+    """Load a stages file's stage list (delegates to contracts)."""
+    return contracts_module.read_stages_file(path)
 
 
-def stages_path_for_trace(trace_path: str | None) -> str | None:
+def stages_path_for_trace(trace_path):
     """Stages-file path next to a trace/report artifact, if derivable."""
-    if not trace_path:
-        return None
-    stem = str(trace_path)
-    if stem.endswith(".replay.json"):
-        stem = stem[: -len(".replay.json")]
-    elif stem.endswith(".json"):
-        stem = stem[: -len(".json")]
-    else:
-        return None
-    return stem + STAGES_SUFFIX
+    return contracts_module.stages_path_for_trace(trace_path)
 
 
 def stages_for_trace(trace_path: str | None) -> List[Dict[str, Any]]:
@@ -237,17 +223,10 @@ def stages_for_trace(trace_path: str | None) -> List[Dict[str, Any]]:
     return read_stages_file(stages_path_for_trace(trace_path))
 
 
-def stage_states(stages: List[Dict[str, Any]]) -> Dict[str, Dict]:
-    """Latest captured state per stage name."""
-    states: Dict[str, Dict] = {}
-    for entry in stages:
-        if isinstance(entry, dict) and isinstance(
-                entry.get("state"), dict):
-            states[entry.get("stage", "?")] = entry["state"]
-    return states
+def stage_states(stages):
+    """Latest captured state per stage name (delegates to contracts)."""
+    return contracts_module.stage_states(stages)
 
-
-# -- independent verification --------------------------------------------
 
 def verify_wikipedia_lookup(snapshot: Dict[str, Any] | None,
                             stages: List[Dict[str, Any]],
@@ -263,26 +242,45 @@ def verify_wikipedia_lookup(snapshot: Dict[str, Any] | None,
     if not states and not isinstance(snapshot, dict):
         return {"status": "unavailable", "checks": []}
     checks: List[Dict[str, Any]] = []
-    pick = max(1, int(expected.get("pick", 1)))
+    pick = contracts_module.expect_int(
+        expected, "pick", contract="wiki", minimum=1, default=1)
 
-    search = states.get("search", {})
-    results = search.get("results") or []
-    redirected = search.get("redirected") is True
-    picked = results[pick - 1] if len(results) >= pick else {}
-    useful = bool(redirected or picked)
-    checks.append({
-        "check_id": "WI1",
-        "satisfied": bool(useful),
-        "detail": ("search redirected straight to the article"
-                   if redirected else
-                   f"search returned {len(results)} results; "
-                   f"picked #{pick}: "
-                   f"{(picked.get('title') or '')[:80]}" if picked else
-                   f"search has {len(results)} results, "
-                   f"cannot pick #{pick}"),
-    })
+    search = states.get("search")
+    if search is None:
+        checks.append({
+            "check_id": "WI1",
+            "satisfied": None,
+            "detail": "search stage not captured",
+        })
+        redirected = False
+        picked: Dict[str, Any] = {}
+    else:
+        results = contracts_module.ev_list(search, "results")
+        redirected = search.get("redirected") is True
+        maybe = results[pick - 1] if len(results) >= pick else {}
+        picked = maybe if isinstance(maybe, dict) else {}
+        useful = bool(redirected or picked)
+        checks.append({
+            "check_id": "WI1",
+            "satisfied": bool(useful),
+            "detail": ("search redirected straight to the article"
+                       if redirected else
+                       f"search returned {len(results)} results; "
+                       f"picked #{pick}: "
+                       f"{(picked.get('title') or '')[:80]}"
+                       if picked else
+                       f"search has {len(results)} results, "
+                       f"cannot pick #{pick}"),
+        })
 
-    article = states.get("article", {})
+    article = states.get("article")
+    if article is None:
+        checks.append({
+            "check_id": "WI2",
+            "satisfied": None,
+            "detail": "article stage not captured",
+        })
+        return {"status": "verified", "checks": checks}
     heading = str(article.get("heading") or "")
     summary = str(article.get("summary") or "")
     if redirected:

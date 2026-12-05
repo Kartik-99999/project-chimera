@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -53,6 +54,11 @@ CREATE TABLE IF NOT EXISTS executions (
     screenshot_path TEXT,
     actions_path TEXT,
     seal_path TEXT,                 -- tamper-evident seal sidecar (nullable)
+    artifact_bytes INTEGER,         -- sealed artifact total (nullable)
+    verifier_error TEXT,            -- judge failure (verdict abstains)
+    bundle_path TEXT,               -- offline evidence bundle (nullable)
+    receipt_path TEXT,              -- portable receipt (nullable)
+    submit_params_json TEXT,        -- validated submit input (nullable)
     progress_json TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_exec_source ON executions(source);
@@ -116,6 +122,26 @@ CREATE TABLE IF NOT EXISTS verification (
     detail TEXT,
     PRIMARY KEY (exec_id, check_id)
 );
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    exec_id TEXT NOT NULL REFERENCES executions(id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,            -- per-exec monotonic order
+    ts_wall TEXT NOT NULL,           -- ISO wall clock
+    ts_mono REAL NOT NULL,           -- monotonic seconds (ordering)
+    kind TEXT NOT NULL,              -- goal|policy|execution|observation|
+                                     -- condition|verdict|receipt|lifecycle
+    source TEXT NOT NULL,            -- executor|worker|monitor|judge|
+                                     -- operator|system
+    correlation_id TEXT,             -- causal group within the run
+    parent_id INTEGER,               -- causal parent event id (nullable)
+    summary TEXT NOT NULL,           -- short, secret-free by contract
+    ref_kind TEXT,                   -- linked record kind or null
+    ref_id TEXT,                     -- linked record id or null
+    redacted INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(exec_id, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_events_exec ON events(exec_id);
+CREATE INDEX IF NOT EXISTS idx_events_kind ON events(exec_id, kind);
 
 CREATE TABLE IF NOT EXISTS studio_workflows (
     id TEXT PRIMARY KEY,
@@ -133,6 +159,51 @@ CREATE TABLE IF NOT EXISTS studio_versions (
     definition_json TEXT NOT NULL,   -- validated step/variable definition
     created_at TEXT NOT NULL,
     PRIMARY KEY (workflow_id, version)
+);
+CREATE TABLE IF NOT EXISTS recovery_keys (
+    key TEXT PRIMARY KEY,            -- idempotency key (unique)
+    exec_id TEXT NOT NULL,           -- run that owns the effect
+    effect TEXT NOT NULL,            -- stable effect fingerprint
+    status TEXT NOT NULL,            -- reserved|applied|skipped
+    result_json TEXT,                -- outcome of the first applier
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS recovery_attempts (
+    id TEXT PRIMARY KEY,
+    exec_id TEXT NOT NULL,           -- the failed run (never edited)
+    strategy TEXT NOT NULL,          -- retry|compensate|manual
+    new_exec_id TEXT,                -- recovery run, if any
+    status TEXT NOT NULL,            -- proposed|running|done|refused|error
+    detail TEXT NOT NULL DEFAULT '',
+    checkpoint_json TEXT,            -- frozen completed-prefix audit
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    kind TEXT NOT NULL,              -- denial|error|busy|schedule|policy
+    severity TEXT NOT NULL,          -- info|warn|critical
+    summary TEXT NOT NULL,           -- redacted, <= 280 chars
+    ref_kind TEXT,                   -- run|schedule|none
+    ref_id TEXT
+);
+CREATE TABLE IF NOT EXISTS studio_schedules (
+    id TEXT PRIMARY KEY,
+    workflow_id TEXT NOT NULL REFERENCES studio_workflows(id),
+    version INTEGER NOT NULL,        -- pinned definition version
+    variables_json TEXT NOT NULL DEFAULT '{}',
+    driver TEXT NOT NULL DEFAULT 'chimera',
+    status TEXT NOT NULL,            -- active|done|expired|stopped|error
+    max_runs INTEGER NOT NULL,
+    runs_fired INTEGER NOT NULL DEFAULT 0,
+    interval_s REAL,                 -- NULL = one-shot
+    next_run_at TEXT NOT NULL,       -- ISO UTC
+    expires_at TEXT NOT NULL,        -- ISO UTC, required bound
+    last_error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
 );
 """
 
@@ -152,6 +223,13 @@ FILTER_COLUMNS = {
 
 def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+#: Closed chronicle vocabularies (typos fail loudly at record time).
+EVENT_KINDS = frozenset({"goal", "policy", "execution", "observation",
+                         "condition", "verdict", "receipt", "lifecycle"})
+EVENT_SOURCES = frozenset({"executor", "worker", "monitor", "judge",
+                           "operator", "system"})
 
 
 def _locked(method):
@@ -223,6 +301,42 @@ class Store:
                 self._conn.execute(
                     "ALTER TABLE executions ADD COLUMN seal_path TEXT")
                 columns.append("seal_path")
+            # Idempotent migration: per-run artifact accounting.
+            # Nullable: history predating accounting stays NULL
+            # (unknown), never zero.
+            if "artifact_bytes" not in columns:
+                self._conn.execute(
+                    "ALTER TABLE executions ADD COLUMN "
+                    "artifact_bytes INTEGER")
+                columns.append("artifact_bytes")
+            # Idempotent migration: verifier-failure marker. A judge
+            # crash is distinct from a run failure; pre-existing rows
+            # predate the distinction and stay NULL.
+            if "verifier_error" not in columns:
+                self._conn.execute(
+                    "ALTER TABLE executions ADD COLUMN "
+                    "verifier_error TEXT")
+                columns.append("verifier_error")
+            # Idempotent migration: offline evidence bundle pointer.
+            if "bundle_path" not in columns:
+                self._conn.execute(
+                    "ALTER TABLE executions ADD COLUMN "
+                    "bundle_path TEXT")
+                columns.append("bundle_path")
+            # Idempotent migration: portable receipt pointer.
+            if "receipt_path" not in columns:
+                self._conn.execute(
+                    "ALTER TABLE executions ADD COLUMN "
+                    "receipt_path TEXT")
+                columns.append("receipt_path")
+            # Idempotent migration: original submit params (G20).
+            # Retries replay the exact validated input; rows that
+            # predate it cannot retry (NULL, never guessed).
+            if "submit_params_json" not in columns:
+                self._conn.execute(
+                    "ALTER TABLE executions ADD COLUMN "
+                    "submit_params_json TEXT")
+                columns.append("submit_params_json")
             self._conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_exec_campaign "
                 "ON executions(campaign_id)")
@@ -234,6 +348,24 @@ class Store:
     def close(self) -> None:
         with self._lock:
             self._conn.close()
+
+    def backup_to(self, dest: Any) -> Path:
+        """WAL-safe snapshot of the database (online backup API).
+
+        Takes the store lock, so the snapshot is transactionally
+        consistent even with live workers. Restoring = opening the
+        snapshot with Store (plus copying the artifact tree beside
+        it). Returns the destination path.
+        """
+        target = Path(dest)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with self._lock:
+            fresh = sqlite3.connect(str(target))
+            try:
+                self._conn.backup(fresh)
+            finally:
+                fresh.close()
+        return target
 
     # -- writes --------------------------------------------------------
 
@@ -271,6 +403,7 @@ class Store:
             "snapshot_path": record.get("snapshot_path"),
             "screenshot_path": record.get("screenshot_path"),
             "actions_path": record.get("actions_path"),
+            "submit_params_json": record.get("submit_params_json"),
             "progress_json": record.get("progress_json"),
         }
         cols = ", ".join(row)
@@ -282,17 +415,22 @@ class Store:
         self._conn.commit()
         return exec_id
 
+    # Writable execution columns, shared by update_execution and
+    # complete_execution_if_open (single source; do not fork).
+    _EXECUTION_COLUMNS = frozenset({
+        "completed_at", "status", "verdict", "duration_ms", "error",
+        "error_type", "failure_category", "retries", "actions_count",
+        "trace_path", "snapshot_path", "screenshot_path",
+        "actions_path", "seal_path", "progress_json", "project_name",
+        "stage_timings_json", "artifact_bytes", "verifier_error",
+        "bundle_path", "receipt_path",
+    })
+
     @_locked
     def update_execution(self, exec_id: str,
                          fields: Mapping[str, Any]) -> None:
-        allowed = {
-            "completed_at", "status", "verdict", "duration_ms", "error",
-            "error_type", "failure_category", "retries", "actions_count",
-            "trace_path", "snapshot_path", "screenshot_path",
-            "actions_path", "seal_path", "progress_json", "project_name",
-            "stage_timings_json",
-        }
-        updates = {k: v for k, v in fields.items() if k in allowed}
+        updates = {k: v for k, v in fields.items()
+                   if k in self._EXECUTION_COLUMNS}
         if not updates:
             return
         self._conn.execute(
@@ -301,6 +439,54 @@ class Store:
             [*updates.values(), exec_id],
         )
         self._conn.commit()
+
+    @_locked
+    def count_open_executions(self) -> int:
+        """Queued + running executions (admission control input)."""
+        row = self._conn.execute(
+            "SELECT COUNT(*) FROM executions "
+            "WHERE status IN ('queued', 'running', 'paused')"
+            ).fetchone()
+        return int(row[0])
+
+    @_locked
+    def complete_execution_if_open(self, exec_id: str,
+                                   fields: Mapping[str, Any]) -> bool:
+        """Settle a run exactly once; False when already terminal.
+
+        The worker, the timeout monitor, and the error path race to
+        finish a run. A read-then-write here loses (a success can
+        overwrite a timeout or vice versa), so the state transition
+        is one conditional UPDATE: only ``queued``/``running`` rows
+        move, and the winner is whoever commits first.
+        """
+        updates = {k: v for k, v in fields.items()
+                   if k in self._EXECUTION_COLUMNS}
+        if not updates:
+            return False
+        cursor = self._conn.execute(
+            f"UPDATE executions SET {', '.join(f'{k}=?' for k in updates)} "
+            f"WHERE id=? AND status IN ('queued', 'running', "
+            f"'paused')",
+            [*updates.values(), exec_id],
+        )
+        self._conn.commit()
+        settled = cursor.rowcount > 0
+        if settled:
+            for hook in list(getattr(self, "_terminal_hooks", [])):
+                try:
+                    hook(exec_id, updates)
+                except Exception:  # noqa: BLE001 — hooks never block
+                    pass
+        return settled
+
+    def on_terminal(self, hook: Any) -> None:
+        """Register a settle callback (telemetry, tests)."""
+        with self._lock:
+            hooks = getattr(self, "_terminal_hooks", None)
+            if hooks is None:
+                hooks = self._terminal_hooks = []
+            hooks.append(hook)
 
     @_locked
     def replace_actions(self, exec_id: str,
@@ -341,8 +527,90 @@ class Store:
         self._conn.execute("DELETE FROM actions WHERE exec_id=?", (exec_id,))
         self._conn.execute(
             "DELETE FROM verification WHERE exec_id=?", (exec_id,))
+        self._conn.execute("DELETE FROM events WHERE exec_id=?",
+                           (exec_id,))
         self._conn.commit()
         return cur.rowcount > 0
+
+    # -- chronicle events ------------------------------------------------
+
+    @_locked
+    def record_event(self, exec_id: str, kind: str, source: str,
+                     summary: str, *,
+                     correlation_id: Optional[str] = None,
+                     parent_id: Optional[int] = None,
+                     ref_kind: Optional[str] = None,
+                     ref_id: Optional[str] = None,
+                     redacted: bool = False) -> int:
+        """Append one chronicle event; returns its row id.
+
+        Kind/source are closed vocabularies (typos fail loudly);
+        summaries are capped at 280 chars and MUST be secret-free
+        (callers pass types/counts/ids, never values).
+        """
+        if kind not in EVENT_KINDS:
+            raise ValueError(f"unknown event kind {kind!r}")
+        if source not in EVENT_SOURCES:
+            raise ValueError(f"unknown event source {source!r}")
+        if not isinstance(summary, str) or not summary:
+            raise ValueError("event summary must be non-empty")
+        row = self._conn.execute(
+            "SELECT COALESCE(MAX(seq), 0) FROM events WHERE exec_id=?",
+            (exec_id,)).fetchone()
+        if parent_id is None:
+            # Causal chain by default: each event's parent is the
+            # previous one (serialized by the store lock, so the
+            # chain reflects true append order across threads).
+            prev = self._conn.execute(
+                "SELECT id FROM events WHERE exec_id=? "
+                "ORDER BY seq DESC LIMIT 1", (exec_id,)).fetchone()
+            parent_id = prev[0] if prev else None
+        cur = self._conn.execute(
+            "INSERT INTO events (exec_id, seq, ts_wall, ts_mono, kind, "
+            "source, correlation_id, parent_id, summary, ref_kind, "
+            "ref_id, redacted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+            "?, ?)",
+            (exec_id, int(row[0]) + 1, utcnow(), time.monotonic(),
+             kind, source, correlation_id, parent_id,
+             summary[:280],
+             ref_kind if ref_kind is None or isinstance(ref_kind, str)
+             else str(ref_kind),
+             ref_id if ref_id is None or isinstance(ref_id, str)
+             else str(ref_id),
+             1 if redacted else 0))
+        self._conn.commit()
+        return int(cur.lastrowid)
+
+    @_locked
+    def list_events(self, exec_id: str, *,
+                    kinds: Optional[List[str]] = None,
+                    sources: Optional[List[str]] = None,
+                    page: int = 1, page_size: int = 100
+                    ) -> Dict[str, Any]:
+        """Paginated, filterable event log for one execution."""
+        clauses = ["exec_id=?"]
+        args: List[Any] = [exec_id]
+        if kinds:
+            clauses.append("kind IN (%s)" % ",".join("?" * len(kinds)))
+            args.extend(kinds)
+        if sources:
+            clauses.append(
+                "source IN (%s)" % ",".join("?" * len(sources)))
+            args.extend(sources)
+        where = " AND ".join(clauses)
+        total = self._conn.execute(
+            f"SELECT COUNT(*) FROM events WHERE {where}",
+            tuple(args)).fetchone()[0]
+        page = max(1, int(page))
+        page_size = min(500, max(1, int(page_size)))
+        rows = self._conn.execute(
+            f"SELECT id, exec_id, seq, ts_wall, ts_mono, kind, source,"
+            f" correlation_id, parent_id, summary, ref_kind, ref_id,"
+            f" redacted FROM events WHERE {where} ORDER BY seq "
+            f"LIMIT ? OFFSET ?",
+            tuple(args) + (page_size, (page - 1) * page_size))
+        return {"rows": [dict(r) for r in rows], "page": page,
+                "page_size": page_size, "total": total}
 
     # -- studio workflows ----------------------------------------------
 
@@ -437,6 +705,239 @@ class Store:
         if source.get("definition") is not None:
             self.save_studio_version(new_id, source["definition"])
         return new_id
+
+    # -- recovery ------------------------------------------------------
+
+    @_locked
+    def reserve_recovery_key(self, key: str, exec_id: str,
+                             effect: str) -> Dict[str, Any]:
+        """Reserve an idempotency key, or return the existing row.
+
+        First caller wins (UNIQUE key): repeats get
+        ``duplicate: True`` with the first applier's result and
+        must NOT re-execute. Returns the row plus ``duplicate``.
+        """
+        row = self._conn.execute(
+            "SELECT * FROM recovery_keys WHERE key=?",
+            (key,)).fetchone()
+        if row is not None:
+            found = dict(row)
+            found["duplicate"] = True
+            return found
+        now = utcnow()
+        try:
+            self._conn.execute(
+                "INSERT INTO recovery_keys (key, exec_id, effect, "
+                "status, created_at, updated_at) VALUES (?, ?, ?, "
+                "'reserved', ?, ?)",
+                (key, exec_id, effect, now, now))
+            self._conn.commit()
+        except Exception:
+            row = self._conn.execute(
+                "SELECT * FROM recovery_keys WHERE key=?",
+                (key,)).fetchone()
+            if row is None:
+                raise
+            found = dict(row)
+            found["duplicate"] = True
+            return found
+        return {"key": key, "exec_id": exec_id, "effect": effect,
+                "status": "reserved", "result_json": None,
+                "created_at": now, "updated_at": now,
+                "duplicate": False}
+
+    @_locked
+    def complete_recovery_key(self, key: str, status: str,
+                              result: Any = None) -> None:
+        if status not in ("applied", "skipped"):
+            raise ValueError(f"bad key status {status!r}")
+        self._conn.execute(
+            "UPDATE recovery_keys SET status=?, result_json=?, "
+            "updated_at=? WHERE key=?",
+            (status,
+             json.dumps(result) if result is not None else None,
+             utcnow(), key))
+        self._conn.commit()
+
+    @_locked
+    def release_recovery_key(self, key: str) -> None:
+        """Drop a key so a refused/errored plan may be retried.
+
+        Refusals and errors are recorded on the attempt row (kept
+        as audit); the key itself must not tombstone the plan, or
+        an approved resubmission could never execute.
+        """
+        self._conn.execute(
+            "DELETE FROM recovery_keys WHERE key=?", (key,))
+        self._conn.commit()
+
+    @_locked
+    def create_recovery_attempt(
+            self, record: Mapping[str, Any]) -> str:
+        attempt_id = str(record.get("id") or uuid.uuid4())
+        row = {
+            "id": attempt_id,
+            "exec_id": record["exec_id"],
+            "strategy": record["strategy"],
+            "new_exec_id": record.get("new_exec_id"),
+            "status": record.get("status", "proposed"),
+            "detail": record.get("detail", ""),
+            "checkpoint_json": record.get("checkpoint_json"),
+            "created_at": record.get("created_at") or utcnow(),
+            "updated_at": record.get("updated_at") or utcnow(),
+        }
+        cols = ", ".join(row)
+        self._conn.execute(
+            f"INSERT INTO recovery_attempts ({cols}) "
+            f"VALUES ({', '.join('?' for _ in row)})",
+            list(row.values()))
+        self._conn.commit()
+        return attempt_id
+
+    @_locked
+    def update_recovery_attempt(self, attempt_id: str,
+                                fields: Mapping[str, Any]) -> None:
+        allowed = {"status", "new_exec_id", "detail",
+                   "checkpoint_json"}
+        updates = {k: v for k, v in fields.items() if k in allowed}
+        if not updates:
+            return
+        updates["updated_at"] = utcnow()
+        self._conn.execute(
+            f"UPDATE recovery_attempts SET "
+            f"{', '.join(f'{k}=?' for k in updates)} WHERE id=?",
+            [*updates.values(), attempt_id])
+        self._conn.commit()
+
+    @_locked
+    def list_recovery_attempts(
+            self, exec_id: str) -> List[Dict[str, Any]]:
+        return [dict(r) for r in self._conn.execute(
+            "SELECT * FROM recovery_attempts WHERE exec_id=? "
+            "ORDER BY created_at", (exec_id,)).fetchall()]
+
+    @_locked
+    def count_recovery_retries(self, exec_id: str) -> int:
+        row = self._conn.execute(
+            "SELECT COUNT(*) FROM recovery_attempts WHERE "
+            "exec_id=? AND strategy='retry' AND status IN "
+            "('running', 'done')", (exec_id,)).fetchone()
+        return int(row[0])
+
+    # -- alerts ----------------------------------------------------------
+
+    @_locked
+    def record_alert(self, kind: str, severity: str, summary: str, *,
+                     ref_kind: Optional[str] = None,
+                     ref_id: Optional[str] = None) -> int:
+        """Append one redacted alert; returns its row id.
+
+        Summaries are capped at 280 chars. Callers pass
+        types/counts/ids, never values (same rule as events).
+        Oldest rows past 1000 are pruned on write.
+        """
+        if kind not in ("denial", "error", "busy", "schedule",
+                        "policy"):
+            raise ValueError(f"unknown alert kind {kind!r}")
+        if severity not in ("info", "warn", "critical"):
+            raise ValueError(f"bad severity {severity!r}")
+        if not isinstance(summary, str) or not summary:
+            raise ValueError("alert summary must be non-empty")
+        cursor = self._conn.execute(
+            "INSERT INTO alerts (created_at, kind, severity, summary,"
+            " ref_kind, ref_id) VALUES (?, ?, ?, ?, ?, ?)",
+            (utcnow(), kind, severity, summary[:280], ref_kind,
+             ref_id))
+        self._conn.execute(
+            "DELETE FROM alerts WHERE id NOT IN (SELECT id FROM "
+            "alerts ORDER BY id DESC LIMIT 1000)")
+        self._conn.commit()
+        return int(cursor.lastrowid or 0)
+
+    @_locked
+    def list_recent_events(self, limit: int = 200
+                           ) -> List[Dict[str, Any]]:
+        """Newest events across all runs (bounded, for streaming)."""
+        limit = min(500, max(1, int(limit)))
+        return [dict(r) for r in self._conn.execute(
+            "SELECT id, exec_id, seq, kind, source, summary FROM "
+            "events ORDER BY id DESC LIMIT ?",
+            (limit,)).fetchall()]
+
+    @_locked
+    def list_alerts(self, *, page: int = 1,
+                    page_size: int = 50) -> Dict[str, Any]:
+        page = max(1, int(page))
+        page_size = min(200, max(1, int(page_size)))
+        total = self._conn.execute(
+            "SELECT COUNT(*) FROM alerts").fetchone()[0]
+        rows = self._conn.execute(
+            "SELECT id, created_at, kind, severity, summary, "
+            "ref_kind, ref_id FROM alerts ORDER BY id DESC "
+            "LIMIT ? OFFSET ?",
+            (page_size, (page - 1) * page_size)).fetchall()
+        return {"rows": [dict(r) for r in rows], "page": page,
+                "page_size": page_size, "total": total}
+
+    # -- studio schedules ------------------------------------------------
+
+    @_locked
+    def create_studio_schedule(
+            self, record: Mapping[str, Any]) -> str:
+        schedule_id = str(record.get("id") or uuid.uuid4())
+        row = {
+            "id": schedule_id,
+            "workflow_id": record["workflow_id"],
+            "version": record["version"],
+            "variables_json": record.get("variables_json", "{}"),
+            "driver": record.get("driver", "chimera"),
+            "status": record.get("status", "active"),
+            "max_runs": record["max_runs"],
+            "runs_fired": record.get("runs_fired", 0),
+            "interval_s": record.get("interval_s"),
+            "next_run_at": record["next_run_at"],
+            "expires_at": record["expires_at"],
+            "last_error": record.get("last_error"),
+            "created_at": record.get("created_at") or utcnow(),
+            "updated_at": record.get("updated_at") or utcnow(),
+        }
+        cols = ", ".join(row)
+        self._conn.execute(
+            f"INSERT INTO studio_schedules ({cols}) "
+            f"VALUES ({', '.join('?' for _ in row)})",
+            list(row.values()),
+        )
+        self._conn.commit()
+        return schedule_id
+
+    @_locked
+    def get_studio_schedule(
+            self, schedule_id: str) -> Optional[Dict[str, Any]]:
+        row = self._conn.execute(
+            "SELECT * FROM studio_schedules WHERE id=?",
+            (schedule_id,)).fetchone()
+        return dict(row) if row is not None else None
+
+    @_locked
+    def list_studio_schedules(self) -> List[Dict[str, Any]]:
+        return [dict(r) for r in self._conn.execute(
+            "SELECT * FROM studio_schedules "
+            "ORDER BY updated_at DESC").fetchall()]
+
+    @_locked
+    def update_studio_schedule(self, schedule_id: str,
+                               fields: Mapping[str, Any]) -> None:
+        allowed = {"status", "runs_fired", "interval_s",
+                   "next_run_at", "expires_at", "last_error"}
+        updates = {k: v for k, v in fields.items() if k in allowed}
+        if not updates:
+            return
+        updates["updated_at"] = utcnow()
+        self._conn.execute(
+            f"UPDATE studio_schedules SET "
+            f"{', '.join(f'{k}=?' for k in updates)} WHERE id=?",
+            [*updates.values(), schedule_id])
+        self._conn.commit()
 
     # -- campaigns -----------------------------------------------------
 

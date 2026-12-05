@@ -1,0 +1,14 @@
+{
+  "actions": 4,
+  "denials": 0,
+  "duration_ms": 166,
+  "fault": "stale",
+  "reported": {
+    "heading": "red widget",
+    "value": "A widget painted red, model RW-1."
+  },
+  "run_id": "search-retrieve-stale-t2",
+  "task": "search-retrieve",
+  "terminal_status": "succeeded",
+  "trial": 2
+}

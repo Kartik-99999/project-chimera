@@ -7,6 +7,7 @@ import { viewHistory } from './views/history.js';
 import { viewAnalytics } from './views/analytics.js';
 import { viewLab } from './views/lab.js';
 import { viewStudio } from './views/studio.js';
+import { viewOps } from './views/ops.js';
 
 const ROUTES = [
   { id: 'workspace', num: '01', title: 'Workspace', icon: 'nav-workspace', sec: 'Run & inspect', render: viewWorkspace },
@@ -14,6 +15,7 @@ const ROUTES = [
   { id: 'analytics', num: '03', title: 'Analytics', icon: 'nav-analytics', render: viewAnalytics },
   { id: 'lab', num: '04', title: 'Campaign Lab', icon: 'nav-lab', sec: 'Build', render: viewLab },
   { id: 'studio', num: '05', title: 'Workflow Studio', icon: 'nav-studio', render: viewStudio },
+  { id: 'ops', num: '06', title: 'Operations', icon: 'nav-ops', sec: 'Operate', render: viewOps },
 ];
 
 const main = document.getElementById('main');
@@ -39,6 +41,11 @@ const MENUS = [
   ], card: { href: '#/workspace', art: 'Run in a real browser', kicker: 'Workspace · Live runs',
     title: 'Pick a workflow, watch it run', link: 'Open the Workspace →',
     svg: '<g fill="none" stroke="#ffffff" stroke-width="1.6" opacity=".5"><rect x="34" y="42" width="220" height="106" rx="10"/><path d="M34 72h220"/><path d="M70 105l16 12-16 12M120 132h44" stroke-linecap="round"/></g>' } },
+  { sec: 'Operate', icon: 'nav-ops', items: [
+    { id: 'ops', tag: 'Health, alerts, approvals', color: '#b91c1c' },
+  ], card: { href: '#/ops', art: 'Operations', kicker: 'Ops · Live state',
+    title: 'Workers, alerts, approvals', link: 'Open Operations →',
+    svg: '<g fill="none" stroke="#ffffff" stroke-width="1.6" opacity=".5"><circle cx="144" cy="95" r="62"/><circle cx="144" cy="95" r="40"/><path d="M144 33v124M82 95h124"/></g>' } },
   { sec: 'Evidence', icon: 'nav-research', items: [
     { href: '/research/', title: 'Research Console', icon: 'nav-research', tag: 'Evidence explorer', color: '#0e7490' },
     { href: '/research/#/command', title: 'Command Center', icon: 'nav-analytics', tag: 'Chimera vs replay, at a glance', color: '#1d4ed8' },

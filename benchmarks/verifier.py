@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Tuple
 
@@ -201,6 +202,16 @@ def capture_page_state(page: Any,
 # ---------------------------------------------------------------------------
 
 
+def _parse_ts(value: Any) -> Optional[float]:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return datetime.fromisoformat(
+            value.strip().replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
 def verify_postconditions(
     *,
     snapshot: Optional[Mapping[str, Any]],
@@ -208,6 +219,7 @@ def verify_postconditions(
     snapshot_ref: str,
     run_id: str,
     observation_error: Optional[str] = None,
+    run_started: Optional[str] = None,
 ) -> VerificationEvidence:
     """Evaluate P1–P3 from an independent snapshot (design §2, §5).
 
@@ -215,12 +227,19 @@ def verify_postconditions(
     snapshot was captured); ``expected_stored_name`` is the manifest's
     declared stored name for the episode's input; ``snapshot_ref`` names
     the evidence artifact for the references; ``run_id`` is the
-    episode's run, which the snapshot must belong to.
+    episode's run, which the snapshot must belong to; ``run_started``
+    (ISO, when the caller knows it) rejects stale snapshots captured
+    before the run began.
 
-    Any missing, malformed, or mismatched evidence yields
+    Any missing, malformed, mismatched, or stale evidence yields
     ``unavailable`` evidence with an explicit reason — never a
     classification.
     """
+    if not isinstance(expected_stored_name, str):
+        return VerificationEvidence.not_yet_verified(
+            f"expected stored name malformed for run {run_id!r}: "
+            f"not a string"
+        )
     if snapshot is None:
         reason = (
             f"state snapshot missing for run {run_id!r}"
@@ -239,6 +258,16 @@ def verify_postconditions(
             f"state snapshot mismatch for run {run_id!r}: artifact belongs "
             f"to run {parsed.run_id!r}"
         )
+    if run_started is not None:
+        captured = _parse_ts(parsed.captured_at)
+        started = _parse_ts(run_started)
+        if (captured is not None and started is not None
+                and captured < started - 5):
+            return VerificationEvidence.not_yet_verified(
+                f"state snapshot stale for run {run_id!r}: captured at "
+                f"{parsed.captured_at!r}, before run start "
+                f"{run_started!r}"
+            )
     p1 = parsed.confirmation_visible
     matching = sum(1 for item in parsed.items if item == expected_stored_name)
     p2 = matching == 1

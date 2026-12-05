@@ -654,6 +654,13 @@ class FactorySeamTests(unittest.TestCase):
                      timeout: Optional[int] = None) -> None:
             self.calls.append(("wait_for", state))
 
+        def count(self) -> int:
+            return 1
+
+        def element_handle(self, **kwargs: Any) -> Any:
+            from tests.stub_handles import StubHandle
+            return StubHandle(self, None)
+
     class _Page:
         def __init__(self) -> None:
             self.input = FactorySeamTests._Locator()

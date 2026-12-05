@@ -1,0 +1,253 @@
+{
+  "baseline": "frozen cb13dba run artifacts",
+  "experiments": [
+    {
+      "changed_condition_count": 0,
+      "changed_conditions": [],
+      "frozen_conditions": 14,
+      "frozen_run": "experiments/contracts-accuracy-v1/runs/20261204T160143Z/run.json",
+      "rerun_conditions": 14,
+      "rerun_file": "review/evidence/contracts-rerun-after-hardening-20261204T184214Z/v1/runs/20261204T184237Z/run.json",
+      "version": 1
+    },
+    {
+      "changed_condition_count": 0,
+      "changed_conditions": [],
+      "frozen_conditions": 9,
+      "frozen_run": "experiments/contracts-accuracy-v2/runs/20261204T164410Z/run.json",
+      "rerun_conditions": 9,
+      "rerun_file": "review/evidence/contracts-rerun-after-hardening-20261204T184214Z/v2/runs/20261204T184237Z/run.json",
+      "version": 2
+    },
+    {
+      "changed_condition_count": 0,
+      "changed_conditions": [],
+      "frozen_conditions": 9,
+      "frozen_run": "experiments/contracts-accuracy-v3/runs/20261204T170956Z/run.json",
+      "rerun_conditions": 9,
+      "rerun_file": "review/evidence/contracts-rerun-after-hardening-20261204T184214Z/v3/runs/20261204T184237Z/run.json",
+      "version": 3
+    },
+    {
+      "changed_condition_count": 6,
+      "changed_conditions": [
+        {
+          "after": {
+            "all_satisfied": null,
+            "checks": [],
+            "flagged": null,
+            "status": "unavailable"
+          },
+          "before": {
+            "all_satisfied": true,
+            "checks": [
+              {
+                "check_id": "GS1",
+                "detail": "results served: 2 repositories",
+                "evidence_reference": "",
+                "satisfied": true
+              },
+              {
+                "check_id": "GS2",
+                "detail": "2 repo names recorded, first: microsoft/playwright",
+                "evidence_reference": "",
+                "satisfied": true
+              }
+            ],
+            "flagged": false,
+            "status": "verified"
+          },
+          "changed_fields": [
+            "status",
+            "all_satisfied",
+            "checks"
+          ],
+          "condition_id": "Q1",
+          "label": "no-flag"
+        },
+        {
+          "after": {
+            "all_satisfied": null,
+            "checks": [],
+            "flagged": null,
+            "status": "unavailable"
+          },
+          "before": {
+            "all_satisfied": false,
+            "checks": [
+              {
+                "check_id": "GS1",
+                "detail": "no repositories returned",
+                "evidence_reference": "",
+                "satisfied": false
+              },
+              {
+                "check_id": "GS2",
+                "detail": "no repo names recorded",
+                "evidence_reference": "",
+                "satisfied": false
+              }
+            ],
+            "flagged": true,
+            "status": "verified"
+          },
+          "changed_fields": [
+            "status",
+            "all_satisfied",
+            "checks"
+          ],
+          "condition_id": "Q2",
+          "label": "flag"
+        },
+        {
+          "after": {
+            "all_satisfied": null,
+            "checks": [],
+            "flagged": null,
+            "status": "unavailable"
+          },
+          "before": {
+            "all_satisfied": false,
+            "checks": [
+              {
+                "check_id": "GS1",
+                "detail": "results served: 3 repositories",
+                "evidence_reference": "",
+                "satisfied": true
+              },
+              {
+                "check_id": "GS2",
+                "detail": "no repo names recorded",
+                "evidence_reference": "",
+                "satisfied": false
+              }
+            ],
+            "flagged": true,
+            "status": "verified"
+          },
+          "changed_fields": [
+            "status",
+            "all_satisfied",
+            "checks"
+          ],
+          "condition_id": "Q3",
+          "label": "flag"
+        },
+        {
+          "after": {
+            "all_satisfied": null,
+            "checks": [],
+            "flagged": null,
+            "status": "unavailable"
+          },
+          "before": {
+            "all_satisfied": true,
+            "checks": [
+              {
+                "check_id": "GS1",
+                "detail": "results served: 2 repositories",
+                "evidence_reference": "",
+                "satisfied": true
+              },
+              {
+                "check_id": "GS2",
+                "detail": "1 repo names recorded, first: microsoft/playwright",
+                "evidence_reference": "",
+                "satisfied": true
+              }
+            ],
+            "flagged": false,
+            "status": "verified"
+          },
+          "changed_fields": [
+            "status",
+            "all_satisfied",
+            "checks"
+          ],
+          "condition_id": "Q5",
+          "label": "no-flag"
+        },
+        {
+          "after": {
+            "all_satisfied": null,
+            "checks": [],
+            "flagged": null,
+            "status": "unavailable"
+          },
+          "before": {
+            "all_satisfied": true,
+            "checks": [
+              {
+                "check_id": "SO1",
+                "detail": "results served: 2 questions",
+                "evidence_reference": "",
+                "satisfied": true
+              },
+              {
+                "check_id": "SO2",
+                "detail": "2 question titles recorded, first: How to set timeout?",
+                "evidence_reference": "",
+                "satisfied": true
+              }
+            ],
+            "flagged": false,
+            "status": "verified"
+          },
+          "changed_fields": [
+            "status",
+            "all_satisfied",
+            "checks"
+          ],
+          "condition_id": "O1",
+          "label": "no-flag"
+        },
+        {
+          "after": {
+            "all_satisfied": null,
+            "checks": [],
+            "flagged": null,
+            "status": "unavailable"
+          },
+          "before": {
+            "all_satisfied": false,
+            "checks": [
+              {
+                "check_id": "SO1",
+                "detail": "no questions returned",
+                "evidence_reference": "",
+                "satisfied": false
+              },
+              {
+                "check_id": "SO2",
+                "detail": "no question titles recorded",
+                "evidence_reference": "",
+                "satisfied": false
+              }
+            ],
+            "flagged": true,
+            "status": "verified"
+          },
+          "changed_fields": [
+            "status",
+            "all_satisfied",
+            "checks"
+          ],
+          "condition_id": "O3",
+          "label": "flag"
+        }
+      ],
+      "frozen_conditions": 9,
+      "frozen_run": "experiments/contracts-accuracy-v4/runs/20261204T174012Z/run.json",
+      "rerun_conditions": 9,
+      "rerun_file": "review/evidence/contracts-rerun-after-hardening-20261204T184214Z/v4/runs/20261204T184237Z/run.json",
+      "version": 4
+    }
+  ],
+  "field_scope": [
+    "status",
+    "all_satisfied",
+    "checks",
+    "flagged"
+  ],
+  "rerun": "review/evidence/contracts-rerun-after-hardening-20261204T184214Z"
+}

@@ -158,6 +158,35 @@ def test_arxiv_verify_failures():
         None, [], {"query": "x"})["status"] == "unavailable"
 
 
+def test_arxiv_verify_rejects_results_for_another_query():
+    report = arxiv.verify_arxiv_search(
+        None, _arxiv_stages(search={
+            "url": "https://arxiv.org/search/?query=unrelated",
+            "summary": "Showing results", "count": 2,
+            "titles": ["Unrelated paper"]}),
+        {"query": "requested topic"})
+    assert [c["satisfied"] for c in report["checks"]] == [False, False]
+
+
+def test_arxiv_verify_rejects_matching_query_on_unapproved_url():
+    report = arxiv.verify_arxiv_search(
+        None, _arxiv_stages(search={
+            "url": "https://attacker.example/search/?query=requested+topic",
+            "summary": "Showing results", "count": 2,
+            "titles": ["Unrelated paper"]}),
+        {"query": "requested topic"})
+    assert [c["satisfied"] for c in report["checks"]] == [False, False]
+
+
+def test_arxiv_verify_marks_missing_search_url_unavailable():
+    report = arxiv.verify_arxiv_search(
+        None, _arxiv_stages(search={
+            "summary": "Showing results", "count": 2,
+            "titles": ["Paper"]}),
+        {"query": "requested topic"})
+    assert report == {"status": "unavailable", "checks": []}
+
+
 def test_arxiv_end_to_end_success(tmp_path):
     store = Store(tmp_path / "w.db")
     try:

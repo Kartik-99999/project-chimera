@@ -1,7 +1,23 @@
 /* Execution detail: what was expected, what happened, the proof. */
 import { api } from '../api.js';
-import { esc, fmtMs, fmtWhen, fmtInt, verdictPill, statusPill, driverLabel, scenarioLabel, sourcePill, originPill, workflowLabel, sessionLabel, banner, emptyState, hero, heroField, navySection, sealBadge } from '../format.js';
-import { mountConvergence } from '/research/js/viz/convergence.js';
+import { esc, fmtMs, fmtWhen, fmtInt, verdictPill, statusPill, driverLabel, scenarioLabel, sourcePill, originPill, workflowLabel, sessionLabel, banner, emptyState, hero, heroField, navySection, sealBadge, failurePanel, chronicleTimeline, graphList, compareInner, replayBadge } from '../format.js';
+
+// Convergence diagram: /research/js ships only in a source checkout,
+// so the import is dynamic with an honest fallback (an installed
+// wheel serves the UI without it). A re-render mid-import orphans
+// the canvas: the handle is dropped instead of mounted.
+async function mountConvergenceAsync(canvas, opts) {
+  let mod;
+  try {
+    mod = await import('/research/js/viz/convergence.js');
+  } catch {
+    canvas.outerHTML = '<p class="dim">Convergence diagram unavailable '
+      + '(this install serves the workbench UI without research extras).</p>';
+    return null;
+  }
+  if (!canvas.isConnected) return null;
+  return mod.mountConvergence(canvas, opts);
+}
 
 const STAGES = ['Action', 'Execution', 'Observation', 'Verification', 'Evidence'];
 
@@ -67,6 +83,18 @@ export async function viewRun(el, id, badges) {
   let timer = null;
   let failCount = 0;
   let conv = null;
+  // Chronicle UI state survives the 1s live re-renders so filtering
+  // and the compare box do not reset while the run is still going.
+  let chronKind = 'all';
+  let compareBase = '';
+  let compareOut = '';
+  // Recovery closure state: the bound token, the plan it was bound
+  // to, and the last result. Any plan edit invalidates the token.
+  let recToken = null;
+  let recBoundPlan = '';
+  let recOut = '';
+  let recStrategy = 'retry';
+  let recReason = '';
 
   async function load() {
     let record;
@@ -85,9 +113,14 @@ export async function viewRun(el, id, badges) {
       return 'retry';
     }
     const r = record;
-    const live = r.status === 'queued' || r.status === 'running';
+    const live = r.status === 'queued' || r.status === 'running' || r.status === 'paused';
     const prog = r.progress || {};
     badges.innerHTML = statusPill(r.status) + ' ' + verdictPill(r.verdict);
+
+    const rc = (r.receipt && typeof r.receipt === 'object') ? r.receipt : null;
+    const rcLine = rc ? ((rc.signer && rc.signer.kid ? `signed by ${rc.signer.kid}` : 'unsigned')
+      + (rc.evidence && rc.evidence.manifest_root ? ` · evidence ${String(rc.evidence.manifest_root).slice(0, 12)}…` : '')
+      + (rc.redacted ? ' · redacted (outcomes only)' : '')) : '';
 
     const checks = (r.checks || []).map((c) => {
       const mark = c.satisfied === 1 || c.satisfied === true ? ['t', '✓']
@@ -226,6 +259,11 @@ export async function viewRun(el, id, badges) {
         ? `Search Amazon for <strong>${esc(q)}</strong> and open result <strong>#${esc(String(pick))}</strong>, `
         : `Search Amazon and open one product, `)
         + `then confirm the product name and displayed price: each reached stage is judged from recorded page states (AM1–AM2).`;
+    } else if (r.workflow_id === 'code-claim') {
+      const c = (submitted && submitted.claim) || {};
+      expected = `Verify the coding-agent claim on commit <code>${esc((c.sha || '?').slice(0, 12))}</code>`
+        + `${c.test_file ? ` by running <code>${esc(c.test_file)}</code>` : ''}: `
+        + `the commit must exist, cover the expected paths, and pass its regression test in isolation.`;
     } else if (r.project_name) {
       expected = `Create a project named <strong>${esc(r.project_name)}</strong>: confirmation visible, exactly that name in the list, nothing else.`;
     } else {
@@ -262,16 +300,29 @@ export async function viewRun(el, id, badges) {
         field: heroField('rn', ['#fecdd3', '.48', '.22'], ['#c7d2fe', '.45', '.18'], [600, 320, 170, 182]),
       })
       + `<nav class="wb-chips" aria-label="Jump to run sections">`
-      + `<a href="#run-journey">Journey</a><a href="#run-result">Result</a><a href="#run-checks">Checks</a>`
-      + `<a href="#run-timeline">Timeline</a><a href="#run-final">Final</a><a href="#run-evidence">Evidence</a></nav>`
+      + `<a href="#run-journey">Journey</a><a href="#run-result">Result</a>`
+      + (r.failure ? `<a href="#run-failure">Failure</a>` : '')
+      + (!live ? `<a href="#run-recovery">Recovery</a>` : '')
+      + `<a href="#run-checks">Checks</a>`
+      + `<a href="#run-timeline">Timeline</a><a href="#run-final">Final</a><a href="#run-evidence">Evidence</a>`
+      + `<a href="#run-chronicle">Chronicle</a><a href="#run-graph">Graph</a><a href="#run-compare">Compare</a></nav>`
       + journeyPanel(r, live)
       + (live ? `<div class="panel"><h2>Running now</h2>`
         + `<div style="display:flex;gap:10px;align-items:center"><span class="pulse live" aria-hidden="true"></span>`
         + `<strong>Phase: ${esc(prog.phase || r.status)}</strong>`
         + `<span class="dim">actions observed: ${prog.actions_seen ?? 0}</span>`
-        + `<span style="flex:1"></span><button class="btn danger" id="run-cancel">Cancel run</button></div>`
+        + `<span style="flex:1"></span>`
+        + (String(r.workflow_id || '').startsWith('studio:')
+          ? (r.status === 'paused'
+            ? `<button class="btn" id="run-resume">Resume</button>`
+            : `<button class="btn" id="run-pause">Pause 60s</button>`)
+          : '')
+        + `<button class="btn danger" id="run-cancel">Cancel run</button></div>`
         + `<div class="progress"><div class="bar"><div class="fill" style="--fill:0.45"></div></div></div>`
-        + `<p class="caption">Live state, refreshing every second. Actions appear below as the observer records them.</p></div>` : '')
+        + (r.status === 'paused'
+          ? `<p class="caption">Paused at a step boundary: the worker holds its slot and resumes on Resume or expiry.</p>`
+          : `<p class="caption">Live state, refreshing every second. Actions appear below as the observer records them.</p>`)
+        + `</div>` : '')
       + `<div class="panel wb-anchor" id="run-result"><h2>Result</h2>`
       + `<div class="kv">`
       + `<div class="cell"><div class="k">Verdict</div><div class="v">${verdictPill(r.verdict)}${sealBadge(r.seal, live)}</div></div>`
@@ -287,6 +338,7 @@ export async function viewRun(el, id, badges) {
       + `<h3>What actually happened</h3><p style="margin-top:0">${actual}</p>`
       + (r.error ? banner('bad', `<strong>${esc(r.error_type || 'Error')}:</strong> ${esc(r.error)}`) : '')
       + `</div>`
+      + failurePanel(r.failure)
       + `<div class="panel wb-anchor" id="run-checks"><h2>Verification checks</h2><ul class="checks">${checks}</ul>`
       + (isStudio
         ? `<p class="caption">One check per step (<strong>NN-type</strong> in execution order): satisfied only when the step's `
@@ -355,14 +407,20 @@ export async function viewRun(el, id, badges) {
       + `</div>`
       + `<div class="panel wb-anchor" id="run-evidence"><h2>Evidence files</h2>`
       + `<ul class="checks">`
-      + (r.trace_path ? `<li><span><strong>Trace</strong> — <a href="${api.artifact(r.id, 'trace')}">step-by-step event log</a></span></li>` : '')
-      + (r.snapshot_path ? `<li><span><strong>Snapshot</strong> — <a href="${api.artifact(r.id, 'snapshot')}">independent page state</a></span></li>` : '')
-      + (r.actions_path ? `<li><span><strong>Action log</strong> — <a href="${api.artifact(r.id, 'actions')}">observed actions</a></span></li>` : '')
+      + (r.trace_path ? `<li><span><strong>Trace</strong> — <a href="${api.artifact(r.id, 'trace')}" download>step-by-step event log</a></span></li>` : '')
+      + (r.snapshot_path ? `<li><span><strong>Snapshot</strong> — <a href="${api.artifact(r.id, 'snapshot')}" download>independent page state</a></span></li>` : '')
+      + (r.actions_path ? `<li><span><strong>Action log</strong> — <a href="${api.artifact(r.id, 'actions')}" download>observed actions</a></span></li>` : '')
+      + (rc ? `<li><span><strong>Receipt</strong> — <a id="run-receipt-dl" href="${api.artifact(r.id, 'receipt')}" download>portable proof</a> (${esc(rcLine)})</span></li>` : '')
       + (r.stages_available ? `<li><span><strong>Stage states</strong> — <a href="${api.artifact(r.id, 'stages')}">per-page evidence for ${r.workflow_id === 'saucedemo-stress' ? 'T1–T6' : 'S1–S5'}</a></span></li>` : '')
       + (r.steps_available ? `<li><span><strong>Step records</strong> — <a href="${api.artifact(r.id, 'steps')}">per-attempt evidence for every step</a></span></li>` : '')
       + `</ul>`
       + `<p class="caption">Started ${esc(fmtWhen(r.created_at))}${r.completed_at ? ` · finished ${esc(fmtWhen(r.completed_at))}` : ''}.</p>`
-      + `</div></div>`;
+      + `</div></div>`
+      + `<div id="run-chronicle-slot"><div class="panel"><p class="dim" style="margin:0">Loading chronicle…</p></div></div>`
+      + `<div id="run-graph-slot"></div>`
+      + `<div id="run-replay-slot"></div>`
+      + `<div id="run-compare-slot"></div>`
+      + (!live ? `<div id="run-recovery-slot"></div>` : '');
 
     // Jump chips must not drive the hash router: scroll in place.
     el.querySelectorAll('.wb-chips a').forEach((a) => {
@@ -372,9 +430,12 @@ export async function viewRun(el, id, badges) {
         if (target) target.scrollIntoView({ block: 'start' });
       });
     });
+    paintCompare(r);
+    paintRecovery(r, live);
+    loadChronicle(r);
     if (conv) { conv.destroy(); conv = null; }
     const convEl = el.querySelector('#run-conv');
-    if (convEl) conv = mountConvergence(convEl, {
+    if (convEl) conv = await mountConvergenceAsync(convEl, {
       stage: journeyStage(r, live),
       outcome: r.verdict === 'verified-success' ? 'success' : r.verdict === 'verified-failure' ? 'failure' : null,
     });
@@ -382,19 +443,229 @@ export async function viewRun(el, id, badges) {
     if (cancel) cancel.addEventListener('click', async () => {
       cancel.disabled = true;
       await api.cancel(r.id);
-      load();
+      // A request is not a termination: keep polling the row's
+      // real state until it actually settles.
+      const state = await load();
+      if (state === 'live') armPolling();
+    });
+    const pause = el.querySelector('#run-pause');
+    if (pause) pause.addEventListener('click', async () => {
+      pause.disabled = true;
+      await api.pause(r.id, 60);
+      const state = await load();
+      if (state === 'live') armPolling();
+    });
+    const resume = el.querySelector('#run-resume');
+    if (resume) resume.addEventListener('click', async () => {
+      resume.disabled = true;
+      await api.resume(r.id);
+      const state = await load();
+      if (state === 'live') armPolling();
     });
     return live ? 'live' : 'done';
   }
 
-  el.innerHTML = `<div class="panel"><p class="dim" style="margin:0">Loading execution…</p></div>`;
-  const first = await load();
-  if (first === 'live' || first === 'retry') {
+  function armPolling() {
+    if (timer) return;
     timer = setInterval(async () => {
       const state = await load();
-      if (state === 'done' || state === null) clearInterval(timer);
+      if (state === 'done' || state === null) {
+        clearInterval(timer);
+        timer = null;
+      }
     }, 1000);
   }
+
+  // Before/after shell: sync (survives live reloads via closure state).
+  function paintCompare(r) {
+    const slot = el.querySelector('#run-compare-slot');
+    if (!slot) return;
+    slot.innerHTML = `<div class="panel wb-anchor" id="run-compare"><h2>Before / after</h2>`
+      + `<p class="dim" style="margin-top:0">Compare this run against a base run of the same workflow, check by check.</p>`
+      + `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">`
+      + `<input type="text" id="cmp-base" size="40" spellcheck="false" placeholder="base execution id" value="${esc(compareBase)}">`
+      + `<button class="btn" id="cmp-go">Compare</button></div>`
+      + `<div id="cmp-out">${compareOut}</div></div>`;
+    const go = slot.querySelector('#cmp-go');
+    const input = slot.querySelector('#cmp-base');
+    go.addEventListener('click', async () => {
+      compareBase = input.value.trim();
+      const out = slot.querySelector('#cmp-out');
+      if (!compareBase) {
+        out.innerHTML = `<p class="dim">Enter a base execution id first.</p>`;
+        compareOut = out.innerHTML;
+        return;
+      }
+      out.innerHTML = `<p class="dim">Comparing…</p>`;
+      try {
+        const cmp = await api.compare(r.id, compareBase);
+        out.innerHTML = compareInner(cmp);
+      } catch (err) {
+        out.innerHTML = `<p class="dim">Compare failed: ${esc(err.message || err)}.</p>`;
+      }
+      compareOut = out.innerHTML;
+    });
+  }
+
+  // Recovery: classification, attempts, and one authorized plan.
+  // Terminal runs only — a live run has nothing to recover yet.
+  // The approval token binds the exact plan; editing the plan
+  // drops the token so a stale approval can never run.
+  async function paintRecovery(r, live) {
+    const slot = el.querySelector('#run-recovery-slot');
+    if (!slot || live) return;
+    slot.innerHTML = `<div class="panel"><p class="dim" style="margin:0">Loading recovery…</p></div>`;
+    let rec;
+    try {
+      rec = await api.recoveries(r.id);
+    } catch (err) {
+      if (!slot.isConnected) return;
+      slot.innerHTML = `<div class="panel wb-anchor" id="run-recovery"><h2>Recovery</h2>`
+        + `<p class="dim">Recovery state unavailable: ${esc(err.message || err)}.</p></div>`;
+      return;
+    }
+    if (!slot.isConnected) return;
+    const cls = (rec && rec.classification) || {};
+    const attempts = (rec && rec.attempts) || [];
+    const rows = attempts.length
+      ? `<div class="table-wrap"><table class="data"><thead><tr><th>Strategy</th><th>Status</th><th>Detail</th><th>New run</th></tr></thead><tbody>`
+        + attempts.map((a) => `<tr><td><code>${esc(a.strategy || '?')}</code></td>`
+          + `<td>${esc(a.status || '?')}</td>`
+          + `<td>${esc(a.detail || '')}</td>`
+          + `<td>${a.new_exec_id ? `<a href="#/run/${encodeURIComponent(a.new_exec_id)}">${esc(a.new_exec_id.slice(0, 8))}</a>` : '<span class="dim">—</span>'}</td></tr>`).join('')
+        + `</tbody></table></div>`
+      : `<p class="dim">No recovery attempts recorded for this run.</p>`;
+    const planKey = `${recStrategy}¦${recReason}`;
+    const bound = recToken && recBoundPlan === planKey;
+    slot.innerHTML = `<div class="panel wb-anchor" id="run-recovery"><h2>Recovery</h2>`
+      + `<p style="margin-top:0"><strong>Failure class:</strong> <code>${esc(cls.class || 'unknown')}</code>`
+      + ` — ${esc(cls.reason || 'no classification recorded')}`
+      + ` · <strong>Retryable:</strong> ${rec.retryable ? 'yes' : 'no'}`
+      + ` · <strong>Retries:</strong> ${esc(String(rec.retries_used ?? 0))}/${esc(String(rec.retry_budget ?? 3))}</p>`
+      + rows
+      + `<h3>Propose a recovery plan</h3>`
+      + `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">`
+      + `<select id="rec-strategy" aria-label="Recovery strategy">`
+      + ['retry', 'compensate', 'rollback', 'manual'].map((s) => `<option value="${s}"${s === recStrategy ? ' selected' : ''}>${s}</option>`).join('')
+      + `</select>`
+      + `<input type="text" id="rec-reason" size="48" spellcheck="false" placeholder="reason (operator intent, required)" value="${esc(recReason)}">`
+      + `</div>`
+      + `<div class="btn-row" style="margin-top:8px"><button class="btn" id="rec-bind">Request + approve</button>`
+      + `<span data-rec-state>${bound ? '<span class="pill ok">token bound</span>' : '<span class="dim">not approved yet</span>'}</span>`
+      + `<button class="btn primary" id="rec-run"${bound ? '' : ' disabled'}>Run recovery</button></div>`
+      + `<p class="caption">Retry replays the stored submit params as a new run (transient faults, budget 3/run). `
+      + `Compensate runs the reviewed reversal for reversible workflows. Rollback restores a disposable environment to its checkpoint. `
+      + `Manual records intent and alerts — it executes nothing. `
+      + `Bind an approval first: each run needs a fresh token, and the original run keeps its verdict either way.</p>`
+      + `<div id="rec-out">${recOut}</div></div>`;
+    const strat = slot.querySelector('#rec-strategy');
+    const reason = slot.querySelector('#rec-reason');
+    const state = slot.querySelector('[data-rec-state]');
+    const out = slot.querySelector('#rec-out');
+    const runBtn = () => slot.querySelector('#rec-run');
+    const dropToken = () => {
+      recStrategy = strat.value;
+      recReason = reason.value;
+      if (recToken && recBoundPlan !== `${recStrategy}¦${recReason}`) {
+        recToken = null;
+        recBoundPlan = '';
+        state.innerHTML = '<span class="dim">plan edited — token dropped</span>';
+        const rb = runBtn();
+        if (rb) rb.disabled = true;
+      }
+    };
+    strat.addEventListener('change', dropToken);
+    reason.addEventListener('input', dropToken);
+    slot.querySelector('#rec-bind').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      recStrategy = strat.value;
+      recReason = reason.value.trim();
+      try {
+        const plan = { strategy: recStrategy, reason: recReason };
+        const binding = await api.recoveryBinding(r.id, plan);
+        const req = await api.approvalRequest({
+          action: binding.action, scope: binding.scope, params: binding.params,
+        });
+        const { token } = await api.approvalApprove(req.id);
+        recToken = token;
+        recBoundPlan = `${recStrategy}¦${recReason}`;
+        state.innerHTML = '<span class="pill ok">token bound</span>';
+        const rb = runBtn();
+        if (rb) rb.disabled = false;
+      } catch (err) {
+        state.innerHTML = `<span class="pill bad">${esc(err.message || err)}</span>`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    slot.querySelector('#rec-run').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      recStrategy = strat.value;
+      recReason = reason.value.trim();
+      out.innerHTML = `<p class="dim">Running recovery…</p>`;
+      try {
+        const result = await api.recover(r.id, {
+          plan: { strategy: recStrategy, reason: recReason, approvals: {} },
+          approval: recToken,
+        });
+        recToken = null;
+        recBoundPlan = '';
+        const link = result.new_exec_id
+          ? ` <a href="#/run/${encodeURIComponent(result.new_exec_id)}">open ${esc(String(result.new_exec_id).slice(0, 8))}</a>` : '';
+        out.innerHTML = `<p>${result.duplicate ? '<strong>Duplicate:</strong> this exact plan already ran — returning the first attempt.' : ''} `
+          + `<strong>${esc(result.status || 'done')}</strong> — ${esc(result.detail || '')}${link}</p>`;
+      } catch (err) {
+        out.innerHTML = `<p class="dim">Recovery failed: ${esc(err.message || err)}.</p>`;
+      }
+      recOut = out.innerHTML;
+      btn.disabled = false;
+      paintRecovery(r, live);
+    });
+  }
+
+  // Chronicle timeline + evidence graph: async, painted when ready.
+  // Each load() re-paints from a fresh fetch so live runs grow the
+  // timeline; the kind filter is kept in closure state.
+  async function loadChronicle(r) {
+    const tSlot = el.querySelector('#run-chronicle-slot');
+    const gSlot = el.querySelector('#run-graph-slot');
+    const pSlot = el.querySelector('#run-replay-slot');
+    if (!tSlot || !gSlot || !pSlot) return;
+    try {
+      const [tl, g] = await Promise.all([
+        api.events(r.id, '?page_size=500'),
+        api.graph(r.id),
+      ]);
+      // A newer load() re-rendered while we awaited: our slots are gone.
+      if (!tSlot.isConnected) return;
+      const rows = (tl && Array.isArray(tl.rows)) ? tl.rows : [];
+      const paint = () => {
+        tSlot.innerHTML = chronicleTimeline(rows, chronKind);
+        tSlot.querySelectorAll('.chronicle-filter button').forEach((b) => {
+          b.addEventListener('click', () => { chronKind = b.dataset.kind; paint(); });
+        });
+      };
+      paint();
+      gSlot.innerHTML = graphList(g);
+      const replay = g && typeof g === 'object' ? g.replay : null;
+      pSlot.innerHTML = replay
+        ? `<div class="panel wb-anchor" id="run-replay"><h2>Offline replay</h2>`
+          + `<p>${replayBadge(replay)} <span class="dim">The saved evidence bundle was re-verified `
+          + `in a fresh process with no live dependencies and ${replay.agree === true ? 'agrees' : 'does not agree'} `
+          + `with the checks above.</span></p></div>`
+        : '';
+    } catch (err) {
+      if (!tSlot.isConnected) return;
+      const msg = `<div class="panel"><p class="dim" style="margin:0">Chronicle unavailable: ${esc(err.message || err)}.</p></div>`;
+      tSlot.innerHTML = msg;
+    }
+  }
+
+  el.innerHTML = `<div class="panel"><p class="dim" style="margin:0">Loading execution…</p></div>`;
+  const first = await load();
+  if (first === 'live' || first === 'retry') armPolling();
   return () => { if (timer) clearInterval(timer); if (conv) conv.destroy(); };
 }
 

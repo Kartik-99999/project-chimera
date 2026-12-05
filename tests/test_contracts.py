@@ -154,6 +154,36 @@ def test_result_round_trips_and_rejects_versions():
         VerificationResult.from_dict({"contract": "t"})
 
 
+@pytest.mark.parametrize("mutate", [
+    lambda raw: raw.update(contract_version=True),
+    lambda raw: raw.update(all_satisfied=False),
+])
+def test_result_rejects_bool_version_and_inconsistent_aggregate(mutate):
+    result = VerificationResult(
+        contract="t", contract_version=CONTRACT_VERSION,
+        status="verified", all_satisfied=True,
+        checks=(CheckResult(check_id="K1", satisfied=True),))
+    raw = result.to_dict()
+    mutate(raw)
+    with pytest.raises(ContractError):
+        VerificationResult.from_dict(raw)
+
+
+def test_result_rejects_aggregate_that_ignores_a_failed_check():
+    with pytest.raises(ContractError):
+        VerificationResult.from_dict({
+            "contract": "t", "contract_version": CONTRACT_VERSION,
+            "status": "verified", "all_satisfied": True,
+            "checks": [{"check_id": "K1", "satisfied": False}],
+        })
+    with pytest.raises(ContractError):
+        VerificationResult.from_dict({
+            "contract": "t", "contract_version": CONTRACT_VERSION,
+            "status": "unavailable", "all_satisfied": True,
+            "checks": [],
+        })
+
+
 def test_replay_from_disk_unavailable_paths(tmp_path, registry):
     register_contract("t", _judge_ok, _stages)
     missing = replay_from_disk("t", tmp_path / "nope.json", [], {})
@@ -165,6 +195,22 @@ def test_replay_from_disk_unavailable_paths(tmp_path, registry):
     arr = tmp_path / "arr.json"
     arr.write_text("[1, 2]", encoding="utf-8")
     assert replay_from_disk("t", arr, [], {}).status == "unavailable"
+
+
+def test_replay_bombs_are_unavailable_not_crashes(tmp_path, registry):
+    """G06/M2: oversized and depth-bomb snapshots abstain (replay
+    never raises, never OOMs: RecursionError is not a ValueError)."""
+    register_contract("t", _judge_ok, _stages)
+    big = tmp_path / "big.snapshot.json"
+    big.write_text(json.dumps({"run_id": "r", "pad": "x" * (9 * 1024 * 1024)}))
+    over = replay_from_disk("t", big, [], {})
+    assert over.status == "unavailable"
+    assert "exceeds" in over.unavailable_reason
+    bomb = tmp_path / "deep.snapshot.json"
+    bomb.write_text('{"run_id": "r", "nest": '
+                    + '{"nest": ' * 2000 + '[]' + '}' * 2000 + '}')
+    result = replay_from_disk("t", bomb, [], {})
+    assert result.status == "unavailable"
 
 
 def test_replay_never_raises(tmp_path, registry):
@@ -213,14 +259,28 @@ def test_studio_partial_run_is_inconclusive_not_failure(registry):
     verified-failure; the contract aggregate says insufficient
     evidence instead — explicitly, here."""
     default_registry()
+    steps = {"steps": [{"order": 1, "type": "click", "label": "a"},
+                       {"order": 2, "type": "fill", "label": "b"}]}
     result = judge_contract(
         "studio", {"run_id": "r"},
-        [{"order": 1, "satisfied": True, "detail": "ok"}],
-        {"steps": [{"order": 1, "type": "click", "label": "a"},
-                   {"order": 2, "type": "fill", "label": "b"}]},
+        [{"order": 1, "type": "click", "status": "passed",
+          "satisfied": True, "detail": "ok",
+          "evidence": [
+              {"kind": "action", "action": "click",
+               "selector": "#go", "completed": True,
+               "attempt": 1}]}],
+        steps,
         run_id="r")
     assert result.status == "verified"
     assert [c.satisfied for c in result.checks] == [True, None]
+    # A legacy record (flag, no structured evidence) abstains rather
+    # than deciding: the judge never trusts the driver's verdict.
+    legacy = judge_contract(
+        "studio", {"run_id": "r"},
+        [{"order": 1, "satisfied": True, "detail": "ok"}],
+        steps,
+        run_id="r")
+    assert [c.satisfied for c in legacy.checks] == [None, None]
     assert result.all_satisfied is None
 
 

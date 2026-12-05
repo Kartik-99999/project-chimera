@@ -627,12 +627,26 @@ class ObserveSeamTests(unittest.TestCase):
         def fill(self, value: str, timeout: Optional[int] = None) -> None:
             self.filled.append((value, timeout))
 
+        def count(self) -> int:
+            return 1
+
+        def element_handle(self, **kwargs: Any) -> Any:
+            from tests.stub_handles import StubHandle
+            return StubHandle(self, None)
+
     class _Button:
         def __init__(self) -> None:
             self.clicked = 0
 
         def click(self, timeout: Optional[int] = None) -> None:
             self.clicked += 1
+
+        def count(self) -> int:
+            return 1
+
+        def element_handle(self, **kwargs: Any) -> Any:
+            from tests.stub_handles import StubHandle
+            return StubHandle(self, None)
 
     class _Page:
         def __init__(self) -> None:

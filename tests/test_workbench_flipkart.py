@@ -396,10 +396,12 @@ def test_flipkart_failures_are_verified_not_missing(tmp_path, mode):
         assert record["status"] == "failed"
         assert record["verdict"] == "verified-failure"
         by_id = {c["check_id"]: c["satisfied"] for c in record["checks"]}
+        # G06: unreached stages abstain (None); every mode still
+        # carries decisive failure evidence, hence verified-failure.
         if mode == "no_results":
-            assert by_id == {"F1": 0, "F2": 0, "F3": 0}
+            assert by_id == {"F1": 0, "F2": None, "F3": None}
         elif mode == "add_fails":
-            assert by_id == {"F1": 1, "F2": 0, "F3": 0}
+            assert by_id == {"F1": 1, "F2": 0, "F3": None}
         else:
             assert by_id == {"F1": 1, "F2": 1, "F3": 0}
     finally:

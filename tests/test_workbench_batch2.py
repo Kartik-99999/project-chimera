@@ -167,6 +167,16 @@ def test_bbc_verify_failures():
         None, [], {"section": "news"})["status"] == "unavailable"
 
 
+def test_bbc_verify_rejects_foreign_origin_and_non_section_path():
+    report = bbc.verify_bbc_headlines(
+        None, _bbc_stages(section={
+            "url": "https://attacker.example/not-news/news",
+            "heading": "News", "count": 1,
+            "headlines": ["A headline"]}),
+        {"section": "news"})
+    assert [c["satisfied"] for c in report["checks"]] == [False, False]
+
+
 def test_bbc_end_to_end_success(tmp_path):
     store = Store(tmp_path / "w.db")
     try:

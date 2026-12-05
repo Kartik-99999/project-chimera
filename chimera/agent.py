@@ -17,6 +17,11 @@ from chimera.tracing import (
     TraceWriteError,
     capture_failure_screenshot,
 )
+# Shipped-asset resolution lives in chimera.assets (stdlib-only) so
+# harness code can share it without importing the agent; this alias
+# keeps every existing import working.
+from chimera.assets import demo_asset_path as demo_asset_path
+from guard import targets as targets_module
 from adapters import saucedemo as sauce_adapter
 from adapters import flipkart as flipkart_adapter
 from adapters import wikipedia as wiki_adapter
@@ -39,64 +44,6 @@ PROJECT_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 DEFAULT_TRACE_DIR = PROJECT_DATA_DIR / "traces"
 DEFAULT_SCREENSHOT_DIR = PROJECT_DATA_DIR / "screenshots"
 
-
-def _repo_root() -> Path:
-    """Repository root when running from source (indirect for tests)."""
-    return Path(__file__).resolve().parent.parent
-
-
-_DEMO_ASSET_NAMES = ("index.html", "contact.html")
-
-
-def demo_asset_path(name: str) -> Path:
-    """Resolve a ``demo_app`` page to a loadable file.
-
-    Prefers the source-tree copy (stable ``file://`` URLs for every
-    existing trace and test); falls back to the copy shipped inside
-    the installed ``chimera`` package (unpacked to a content-hashed
-    cache dir) when running without the source tree. The two copies
-    are pinned byte-identical by ``test_demo_assets_match_repo``.
-    """
-    if name not in _DEMO_ASSET_NAMES:
-        raise ValueError(f"unknown demo asset {name!r}")
-    repo = _repo_root() / "demo_app" / name
-    if repo.is_file():
-        return repo
-    import hashlib
-    import os
-    import tempfile
-
-    from importlib import resources as _resources
-
-    data = (_resources.files("chimera") / "data" / "demo" / name
-            ).read_bytes()
-    digest = hashlib.sha256(data).hexdigest()[:16]
-    uid = os.getuid() if hasattr(os, "getuid") else 0
-    # Per-UID, owner-only cache dir: /tmp is world-writable and the
-    # digest is public, so a shared predictable path would let any
-    # local user plant the HTML another user then loads. If the cache
-    # dir is missing, foreign-owned, or uncooperative, fall back to a
-    # fresh private directory instead of trusting it.
-    cache_dir = None
-    try:
-        uid_dir = Path(tempfile.gettempdir()) / f"chimera-demo-{uid}"
-        uid_dir.mkdir(parents=True, exist_ok=True)
-        os.chmod(uid_dir, 0o700)
-        if uid_dir.stat().st_uid == uid:
-            cache_dir = uid_dir / digest
-            cache_dir.mkdir(parents=True, exist_ok=True)
-    except OSError:  # noqa: BLE001 — fall through to private dir
-        cache_dir = None
-    if cache_dir is None:
-        cache_dir = Path(tempfile.mkdtemp(prefix="chimera-demo-"))
-    cached = cache_dir / name
-    if cached.is_file():
-        if hashlib.sha256(cached.read_bytes()).hexdigest()[:16] \
-                != digest:
-            raise ValueError(f"demo asset cache poisoned: {cached}")
-        return cached
-    cached.write_bytes(data)
-    return cached
 
 # Conservative policy for a local demo app. Real runs will tighten this.
 DEFAULT_POLICY = RetryPolicy(
@@ -387,8 +334,10 @@ def create_project(
             try:
                 execute_with_retry(
                     ActionType.FILL.value,
-                    lambda: name_input.fill(
-                        project_name, timeout=ACTION_TIMEOUT_MS
+                    lambda: targets_module.act(
+                        page, name_input, "fill",
+                        value=project_name,
+                        timeout_ms=ACTION_TIMEOUT_MS
                     ),
                     policy=DEFAULT_POLICY,
                     cancellation_token=cancel,
@@ -408,7 +357,9 @@ def create_project(
             try:
                 execute_with_retry(
                     ActionType.CLICK.value,
-                    lambda: create_button.click(timeout=ACTION_TIMEOUT_MS),
+                    lambda: targets_module.act(
+                        page, create_button, "click",
+                        timeout_ms=ACTION_TIMEOUT_MS),
                     policy=DEFAULT_POLICY,
                     is_effect_achieved=lambda: page.locator(
                         "#confirmation"
@@ -712,8 +663,10 @@ def submit_contact_form(
                 field = page.get_by_label(label)
                 _bounded(
                     ActionType.FILL.value,
-                    lambda field=field, value=value: field.fill(
-                        value, timeout=ACTION_TIMEOUT_MS
+                    lambda field=field, value=value:
+                    targets_module.act(
+                        page, field, "fill", value=value,
+                        timeout_ms=ACTION_TIMEOUT_MS
                     ),
                     page,
                 )
@@ -724,7 +677,9 @@ def submit_contact_form(
             try:
                 execute_with_retry(
                     ActionType.CLICK.value,
-                    lambda: send_button.click(timeout=ACTION_TIMEOUT_MS),
+                    lambda: targets_module.act(
+                        page, send_button, "click",
+                        timeout_ms=ACTION_TIMEOUT_MS),
                     policy=DEFAULT_POLICY,
                     is_effect_achieved=lambda: page.locator(
                         "#confirmation"
@@ -1006,8 +961,9 @@ def run_saucedemo_order(
         _check_cancel()
         recorder.action_attempted("select")
         try:
-            page.locator(selector).select_option(
-                value, timeout=ACTION_TIMEOUT_MS)
+            targets_module.act(
+                page, page.locator(selector), "select",
+                value=value, timeout_ms=ACTION_TIMEOUT_MS)
             recorder.action_succeeded("select")
         except RunCancelledError:
             raise
@@ -1044,14 +1000,18 @@ def run_saucedemo_order(
 
             _bounded(
                 ActionType.FILL.value,
-                lambda: page.locator(sauce_adapter.SEL_USERNAME).fill(
-                    username, timeout=ACTION_TIMEOUT_MS),
+                lambda: targets_module.act(
+                    page, page.locator(sauce_adapter.SEL_USERNAME),
+                    "fill", value=username,
+                    timeout_ms=ACTION_TIMEOUT_MS),
                 page,
             )
             _bounded(
                 ActionType.FILL.value,
-                lambda: page.locator(sauce_adapter.SEL_PASSWORD).fill(
-                    password, timeout=ACTION_TIMEOUT_MS),
+                lambda: targets_module.act(
+                    page, page.locator(sauce_adapter.SEL_PASSWORD),
+                    "fill", value=password,
+                    timeout_ms=ACTION_TIMEOUT_MS),
                 page,
             )
             _check_cancel()
@@ -1060,9 +1020,10 @@ def run_saucedemo_order(
             try:
                 execute_with_retry(
                     ActionType.CLICK.value,
-                    lambda: page.locator(
-                        sauce_adapter.SEL_LOGIN_BUTTON).click(
-                            timeout=ACTION_TIMEOUT_MS),
+                    lambda: targets_module.act(
+                        page, page.locator(
+                            sauce_adapter.SEL_LOGIN_BUTTON),
+                        "click", timeout_ms=ACTION_TIMEOUT_MS),
                     policy=DEFAULT_POLICY,
                     is_effect_achieved=lambda: page.locator(
                         sauce_adapter.SEL_INVENTORY_LIST).is_visible(),
@@ -1102,15 +1063,17 @@ def run_saucedemo_order(
             for slug in item_slugs:
                 _bounded(
                     ActionType.CLICK.value,
-                    lambda slug=slug: page.locator(
-                        sauce_adapter.add_to_cart_selector(slug)).click(
-                            timeout=ACTION_TIMEOUT_MS),
+                    lambda slug=slug: targets_module.act(
+                        page, page.locator(
+                            sauce_adapter.add_to_cart_selector(slug)),
+                        "click", timeout_ms=ACTION_TIMEOUT_MS),
                     page,
                 )
             _bounded(
                 ActionType.CLICK.value,
-                lambda: page.locator(sauce_adapter.SEL_CART_LINK).click(
-                    timeout=ACTION_TIMEOUT_MS),
+                lambda: targets_module.act(
+                    page, page.locator(sauce_adapter.SEL_CART_LINK),
+                    "click", timeout_ms=ACTION_TIMEOUT_MS),
                 page,
             )
             _verify_visible(page, sauce_adapter.SEL_CART_LIST,
@@ -1122,10 +1085,11 @@ def run_saucedemo_order(
             if remove_slug is not None and remove_slug in item_slugs:
                 _bounded(
                     ActionType.CLICK.value,
-                    lambda: page.locator(
-                        sauce_adapter.remove_from_cart_selector(
-                            remove_slug)).click(
-                                timeout=ACTION_TIMEOUT_MS),
+                    lambda: targets_module.act(
+                        page, page.locator(
+                            sauce_adapter.remove_from_cart_selector(
+                                remove_slug)),
+                        "click", timeout_ms=ACTION_TIMEOUT_MS),
                     page,
                 )
                 _note_stage(page, "cart_after_remove")
@@ -1137,32 +1101,40 @@ def run_saucedemo_order(
 
             _bounded(
                 ActionType.CLICK.value,
-                lambda: page.locator(sauce_adapter.SEL_CHECKOUT).click(
-                    timeout=ACTION_TIMEOUT_MS),
+                lambda: targets_module.act(
+                    page, page.locator(sauce_adapter.SEL_CHECKOUT),
+                    "click", timeout_ms=ACTION_TIMEOUT_MS),
                 page,
             )
             _bounded(
                 ActionType.FILL.value,
-                lambda: page.locator(sauce_adapter.SEL_FIRST).fill(
-                    first_name, timeout=ACTION_TIMEOUT_MS),
+                lambda: targets_module.act(
+                    page, page.locator(sauce_adapter.SEL_FIRST),
+                    "fill", value=first_name,
+                    timeout_ms=ACTION_TIMEOUT_MS),
                 page,
             )
             _bounded(
                 ActionType.FILL.value,
-                lambda: page.locator(sauce_adapter.SEL_LAST).fill(
-                    last_name, timeout=ACTION_TIMEOUT_MS),
+                lambda: targets_module.act(
+                    page, page.locator(sauce_adapter.SEL_LAST),
+                    "fill", value=last_name,
+                    timeout_ms=ACTION_TIMEOUT_MS),
                 page,
             )
             _bounded(
                 ActionType.FILL.value,
-                lambda: page.locator(sauce_adapter.SEL_POSTAL).fill(
-                    postal_code, timeout=ACTION_TIMEOUT_MS),
+                lambda: targets_module.act(
+                    page, page.locator(sauce_adapter.SEL_POSTAL),
+                    "fill", value=postal_code,
+                    timeout_ms=ACTION_TIMEOUT_MS),
                 page,
             )
             _bounded(
                 ActionType.CLICK.value,
-                lambda: page.locator(sauce_adapter.SEL_CONTINUE).click(
-                    timeout=ACTION_TIMEOUT_MS),
+                lambda: targets_module.act(
+                    page, page.locator(sauce_adapter.SEL_CONTINUE),
+                    "click", timeout_ms=ACTION_TIMEOUT_MS),
                 page,
             )
             sauce_adapter.wait_for_any(
@@ -1180,9 +1152,10 @@ def run_saucedemo_order(
             try:
                 execute_with_retry(
                     ActionType.CLICK.value,
-                    lambda: page.locator(
-                        sauce_adapter.SEL_FINISH).click(
-                            timeout=ACTION_TIMEOUT_MS),
+                    lambda: targets_module.act(
+                        page, page.locator(
+                            sauce_adapter.SEL_FINISH),
+                        "click", timeout_ms=ACTION_TIMEOUT_MS),
                     policy=DEFAULT_POLICY,
                     is_effect_achieved=lambda: page.locator(
                         sauce_adapter.SEL_COMPLETE_HEADER).is_visible(),
@@ -1428,17 +1401,20 @@ def run_flipkart_add_to_cart(
                 if shown:
                     _bounded(
                         ActionType.CLICK.value,
-                        lambda: page.locator(
-                            flipkart_adapter.SEL_MODAL_CANCEL).click(
-                                timeout=ACTION_TIMEOUT_MS),
+                        lambda: targets_module.act(
+                            page, page.locator(
+                                flipkart_adapter.SEL_MODAL_CANCEL),
+                            "click", timeout_ms=ACTION_TIMEOUT_MS),
                         page,
                     )
 
             _bounded(
                 ActionType.FILL.value,
-                lambda: page.locator(
-                    flipkart_adapter.SEL_SEARCH_INPUT).fill(
-                        query, timeout=ACTION_TIMEOUT_MS),
+                lambda: targets_module.act(
+                    page, page.locator(
+                        flipkart_adapter.SEL_SEARCH_INPUT),
+                    "fill", value=query,
+                    timeout_ms=ACTION_TIMEOUT_MS),
                 page,
             )
             search_target = flipkart_adapter.search_url(query)
@@ -1448,12 +1424,21 @@ def run_flipkart_add_to_cart(
                 lambda: page.goto(search_target),
                 page,
             )
-            flipkart_adapter.wait_for_any(
-                page, [flipkart_adapter.SEL_RESULT_LINK],
-                ACTION_TIMEOUT_MS)
-            _verify_visible(page, flipkart_adapter.SEL_RESULT_LINK,
-                            "search_results_visible")
-            _note_stage(page, "search")
+            try:
+                flipkart_adapter.wait_for_any(
+                    page, [flipkart_adapter.SEL_RESULT_LINK],
+                    ACTION_TIMEOUT_MS)
+                _verify_visible(page, flipkart_adapter.SEL_RESULT_LINK,
+                                "search_results_visible")
+            finally:
+                # Capture even when the wait fails: an empty search
+                # is decisive failure evidence (F1 False), while no
+                # capture at all would abstain. Capture errors stay
+                # silent so the original failure propagates.
+                try:
+                    _note_stage(page, "search")
+                except Exception:  # noqa: BLE001 — best effort
+                    pass
             found = flipkart_adapter.stage_states(stages).get("search", {})
             results = found.get("results") or []
             if len(results) < pick:
@@ -1500,9 +1485,10 @@ def run_flipkart_add_to_cart(
                 try:
                     execute_with_retry(
                         ActionType.CLICK.value,
-                        lambda: page.locator(
-                            flipkart_adapter.SEL_ADD_TO_CART).click(
-                                timeout=ACTION_TIMEOUT_MS),
+                        lambda: targets_module.act(
+                            page, page.locator(
+                                flipkart_adapter.SEL_ADD_TO_CART),
+                            "click", timeout_ms=ACTION_TIMEOUT_MS),
                         policy=DEFAULT_POLICY,
                         cancellation_token=cancel,
                     )
@@ -1747,9 +1733,11 @@ def run_wikipedia_lookup(
             )
             _bounded(
                 ActionType.FILL.value,
-                lambda: page.locator(
-                    wiki_adapter.SEL_SEARCH_INPUT).fill(
-                        query, timeout=ACTION_TIMEOUT_MS),
+                lambda: targets_module.act(
+                    page, page.locator(
+                        wiki_adapter.SEL_SEARCH_INPUT),
+                    "fill", value=query,
+                    timeout_ms=ACTION_TIMEOUT_MS),
                 page,
             )
             search_target = wiki_adapter.search_url(query)

@@ -54,6 +54,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 # classes; attribute resolution keeps ``except`` clauses matching no
 # matter the import/test order.
 from chimera import llm
+from guard import targets as targets_module
 
 #: Baseline id used by the runner, manifests, and reports.
 MODEL_BASELINE_ID = "baseline-b"
@@ -271,10 +272,12 @@ def revalidate_target(index: int, before: List[Dict[str, Any]],
 
     Residuals, accepted: identity is the truncated ``(tag, name)``
     pair, so two identical controls swapping positions pass (this
-    fixed page has one of each control); and Playwright locators
-    re-resolve lazily, so a DOM mutation in the milliseconds between
-    this check and the click/fill call itself is not covered — the
-    check shrinks the race from seconds to milliseconds.
+    fixed page has one of each control). The remaining race this
+    check cannot see — a DOM mutation between this revalidation and
+    the action — is closed one layer down: the action executes
+    through a handle-bound target capability (see
+    :mod:`guard.targets`), which refuses replaced or detached
+    nodes instead of re-resolving onto them.
     """
     if not 0 <= index < len(before):
         return f"stale target: index {index} was never observed"
@@ -392,6 +395,38 @@ def _off_task(violations: List[str]) -> bool:
     """Whether a main-frame departure was recorded (fail-fast trip)."""
     return any(v.startswith("unexpected navigation")
                for v in violations)
+
+
+def _policy_for_episode(url: str):  # -> benchmarks.netguard.NetworkPolicy
+    """Build the network policy for an episode URL (fail closed).
+
+    Raises ``ValueError`` for URLs no policy can govern — the caller
+    refuses to run rather than starting unguarded.
+    """
+    from urllib.parse import urlsplit
+
+    from benchmarks import netguard
+
+    try:
+        scheme = urlsplit(url).scheme.lower()
+    except ValueError as exc:
+        raise ValueError(f"episode URL unparseable: {exc}") from exc
+    if scheme == "file":
+        from urllib.parse import unquote
+        from urllib.request import url2pathname
+
+        try:
+            task_dir = str(Path(url2pathname(unquote(
+                urlsplit(url).path))).parent.resolve())
+        except (OSError, ValueError) as exc:
+            raise ValueError(
+                f"episode file URL unresolvable: {exc}") from exc
+        return netguard.episode_file_policy(task_dir)
+    policy = netguard.episode_origin_policy(url)
+    if policy is None:
+        raise ValueError(
+            f"episode URL has no governable origin: {url!r}")
+    return policy
 
 
 def _attach_boundary_guards(page: Any, episode_url: str,
@@ -558,6 +593,22 @@ def run_model(
         _check_cancel()
         _attach_boundary_guards(page, url, recorder,
                                 boundary_violations)
+        from benchmarks import netguard
+
+        def _net_violation(message: str) -> None:
+            boundary_violations.append(message)
+            recorder.record("boundary_violation",
+                            evidence=[message])
+
+        try:
+            policy = _policy_for_episode(url)
+        except ValueError as exc:
+            _finish("failed", f"refusing to run unguarded: {exc}")
+            return outcome
+        # Real contexts always route; test doubles without routing
+        # simply issue no network requests, so there is nothing to
+        # mediate for them.
+        netguard.install(context, policy, _net_violation)
         recorder.action_attempted("navigate")
         try:
             page.goto(url, timeout=MODEL_ACTION_TIMEOUT_MS)
@@ -579,6 +630,12 @@ def run_model(
                 _finish("failed", "page left the task page; "
                         "episode abandoned")
                 return outcome
+            worker_issue = netguard.service_worker_violation(context)
+            if worker_issue is not None and not any(
+                    "service worker" in v for v in boundary_violations):
+                boundary_violations.append(worker_issue)
+                recorder.record("boundary_violation",
+                                evidence=[worker_issue])
             steps = step
             elements, locators = snapshot_elements(page)
             prompt = _step_prompt(
@@ -644,8 +701,9 @@ def run_model(
                 continue
             if kind in ("click", "fill"):
                 # The model answered seconds after enumeration: confirm
-                # the target is still the same element, and act through
-                # the fresh locator, never the pre-response handle.
+                # the target is still the same element. The act itself
+                # binds a fresh handle capability, so even a swap in
+                # the milliseconds after this check is refused.
                 fresh_elements, fresh_locators = snapshot_elements(page)
                 stale = revalidate_target(params["index"], elements,
                                           fresh_elements)
@@ -676,14 +734,14 @@ def run_model(
             recorder.action_attempted(kind)
             try:
                 if kind == "click":
-                    locators[params["index"]].click(
-                        timeout=MODEL_ACTION_TIMEOUT_MS)
-                    observed = "clicked"
+                    observed = targets_module.act(
+                        page, locators[params["index"]], "click",
+                        timeout_ms=MODEL_ACTION_TIMEOUT_MS)
                 elif kind == "fill":
-                    locators[params["index"]].fill(
-                        params["value"],
-                        timeout=MODEL_ACTION_TIMEOUT_MS)
-                    observed = "filled"
+                    observed = targets_module.act(
+                        page, locators[params["index"]], "fill",
+                        value=params["value"],
+                        timeout_ms=MODEL_ACTION_TIMEOUT_MS)
                 elif kind == "wait":
                     page.wait_for_timeout(params["ms"])
                     observed = f"waited {params['ms']} ms"

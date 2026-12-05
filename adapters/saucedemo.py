@@ -29,6 +29,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
+from benchmarks import contracts as contracts_module
 
 APPROVED_ORIGIN = "https://www.saucedemo.com"
 
@@ -325,29 +326,14 @@ def write_stages(trace_dir: Path, run_id: str,
     return str(path)
 
 
-def read_stages_file(path: Optional[str]) -> List[Dict[str, Any]]:
-    if not path:
-        return []
-    try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    stages = doc.get("stages")
-    return stages if isinstance(stages, list) else []
+def read_stages_file(path):
+    """Load a stages file's stage list (delegates to contracts)."""
+    return contracts_module.read_stages_file(path)
 
 
-def stages_path_for_trace(trace_path: Optional[str]) -> Optional[str]:
+def stages_path_for_trace(trace_path):
     """Stages-file path next to a trace/report artifact, if derivable."""
-    if not trace_path:
-        return None
-    stem = str(trace_path)
-    if stem.endswith(".replay.json"):
-        stem = stem[: -len(".replay.json")]
-    elif stem.endswith(".json"):
-        stem = stem[: -len(".json")]
-    else:
-        return None
-    return stem + STAGES_SUFFIX
+    return contracts_module.stages_path_for_trace(trace_path)
 
 
 def stages_for_trace(trace_path: Optional[str]) -> List[Dict[str, Any]]:
@@ -355,17 +341,10 @@ def stages_for_trace(trace_path: Optional[str]) -> List[Dict[str, Any]]:
     return read_stages_file(stages_path_for_trace(trace_path))
 
 
-def stage_states(stages: List[Dict[str, Any]]) -> Dict[str, Dict]:
-    """Latest captured state per stage name."""
-    states: Dict[str, Dict] = {}
-    for entry in stages:
-        if isinstance(entry, dict) and isinstance(
-                entry.get("state"), dict):
-            states[entry.get("stage", "?")] = entry["state"]
-    return states
+def stage_states(stages):
+    """Latest captured state per stage name (delegates to contracts)."""
+    return contracts_module.stage_states(stages)
 
-
-# -- checkout gate ------------------------------------------------------
 
 def cart_gate(cart_state: Mapping[str, Any],
               slugs: List[str]) -> Optional[Dict[str, str]]:
@@ -381,8 +360,17 @@ def cart_gate(cart_state: Mapping[str, Any],
     if unknown:
         return {"kind": "unknown-slugs",
                 "message": f"unknown catalog slugs: {unknown}"}
-    lines = cart_state.get("items") or []
-    observed = [i.get("name") for i in lines]
+    lines = cart_state.get("items")
+    if lines is None:
+        lines = []
+    if not isinstance(lines, list):
+        return {"kind": "mismatch",
+                "message": "cart lines malformed: refusing checkout"}
+    observed = [i.get("name") if isinstance(i, dict) else None
+                for i in lines]
+    if any(not isinstance(n, str) for n in observed):
+        return {"kind": "mismatch",
+                "message": "cart lines malformed: refusing checkout"}
     if not observed:
         return {"kind": "empty",
                 "message": "empty cart: refusing checkout with no items"}
@@ -397,13 +385,20 @@ def cart_gate(cart_state: Mapping[str, Any],
 
 # -- independent verification --------------------------------------------
 
-def _check_sort(inventory: Mapping[str, Any], sort_mode: str,
+def _check_sort(inventory: Optional[Mapping[str, Any]], sort_mode: str,
                 check_id: str) -> Dict[str, Any]:
     """Catalog order check shared by the order and stress flows."""
+    if inventory is None:
+        return {"check_id": check_id, "satisfied": None,
+                "detail": "inventory stage not captured"}
     items = inventory.get("items")
     if not isinstance(items, list) or not items:
         return {"check_id": check_id, "satisfied": False,
                 "detail": "inventory not captured"}
+    if not all(isinstance(i, dict) and isinstance(i.get("name"), str)
+               for i in items):
+        return {"check_id": check_id, "satisfied": False,
+                "detail": "inventory lines malformed"}
     want = _expected_order(items, sort_mode)
     got = [i["name"] for i in items]
     if want is None:
@@ -417,7 +412,7 @@ def _check_sort(inventory: Mapping[str, Any], sort_mode: str,
     }
 
 
-def _check_images(inventory: Mapping[str, Any],
+def _check_images(inventory: Optional[Mapping[str, Any]],
                   check_id: str) -> Dict[str, Any]:
     """Product image consistency: every product shows its own image.
 
@@ -426,6 +421,9 @@ def _check_images(inventory: Mapping[str, Any],
     (e.g. the problem account's site-wide 404 image) fails with
     the observed sources quoted.
     """
+    if inventory is None:
+        return {"check_id": check_id, "satisfied": None,
+                "detail": "inventory stage not captured"}
     images = inventory.get("images")
     if not isinstance(images, list) or not images:
         return {"check_id": check_id, "satisfied": False,
@@ -447,15 +445,22 @@ def _check_images(inventory: Mapping[str, Any],
             "detail": f"{len(images)} distinct product images"}
 
 
-def _check_cart_contents(cart: Mapping[str, Any],
+def _check_cart_contents(cart: Optional[Mapping[str, Any]],
                          want_items: List[str],
                          check_id: str) -> Dict[str, Any]:
     """Cart-lines check shared by the order and stress flows."""
+    if cart is None:
+        return {"check_id": check_id, "satisfied": None,
+                "detail": "cart stage not captured"}
     if cart.get("reached") is not True:
         return {"check_id": check_id, "satisfied": False,
                 "detail": "cart page not reached"}
     lines = cart.get("items") if isinstance(
         cart.get("items"), list) else []
+    if not all(isinstance(i, dict) and isinstance(i.get("name"), str)
+               for i in lines):
+        return {"check_id": check_id, "satisfied": False,
+                "detail": "cart lines malformed"}
     got_items = [i["name"] for i in lines]
     quantities_ok = all(i.get("qty") == "1" for i in lines)
     match = sorted(got_items) == sorted(want_items) and quantities_ok
@@ -504,43 +509,68 @@ def verify_sauce_order(snapshot: Optional[Dict[str, Any]],
         return {"status": "unavailable", "checks": []}
     checks: List[Dict[str, Any]] = []
 
-    login = states.get("login", {})
-    logged_in = login.get("logged_in") is True
-    checks.append({
-        "check_id": "S1",
-        "satisfied": logged_in,
-        "detail": ("inventory reached as "
-                   f"{expected.get('username', '?')}" if logged_in else
-                   f"login failed: {login.get('error') or 'no inventory'}"),
-    })
+    login = states.get("login")
+    if login is None:
+        checks.append({
+            "check_id": "S1",
+            "satisfied": None,
+            "detail": "login stage not captured",
+        })
+    else:
+        logged_in = login.get("logged_in") is True
+        checks.append({
+            "check_id": "S1",
+            "satisfied": logged_in,
+            "detail": ("inventory reached as "
+                       f"{expected.get('username', '?')}"
+                       if logged_in else
+                       f"login failed: "
+                       f"{login.get('error') or 'no inventory'}"),
+        })
 
-    inventory = states.get("inventory", {})
-    sort_mode = expected.get("sort", "none")
+    inventory = states.get("inventory")
+    sort_mode = contracts_module.expect_enum(
+        expected, "sort", ("none", "az", "za", "lohi", "hilo"),
+        contract="sauce", default="none")
     if sort_mode != "none":
         checks.append(_check_sort(inventory, sort_mode, "S2"))
 
-    cart = states.get("cart", {})
-    want_items = list(expected.get("items", []))
+    cart = states.get("cart")
+    want_items = contracts_module.expect_list_str(
+        expected, "items", contract="sauce")
     checks.append(_check_cart_contents(cart, want_items, "S3"))
 
-    info = states.get("info", {})
-    accepted = info.get("accepted") is True
-    checks.append({
-        "check_id": "S4", "satisfied": accepted,
-        "detail": ("checkout information accepted"
-                   if accepted else
-                   f"checkout blocked: {info.get('error') or 'no overview'}"),
-    })
+    info = states.get("info")
+    if info is None:
+        checks.append({
+            "check_id": "S4", "satisfied": None,
+            "detail": "info stage not captured",
+        })
+    else:
+        accepted = info.get("accepted") is True
+        checks.append({
+            "check_id": "S4", "satisfied": accepted,
+            "detail": ("checkout information accepted"
+                       if accepted else
+                       f"checkout blocked: "
+                       f"{info.get('error') or 'no overview'}"),
+        })
 
-    complete = states.get("complete", {})
-    header = complete.get("confirmation_text")
-    done = complete.get("confirmation_visible") is True \
-        and header == COMPLETE_HEADER
-    checks.append({
-        "check_id": "S5", "satisfied": done,
-        "detail": (f"order confirmed: {header!r}" if done else
-                   "no order confirmation"),
-    })
+    complete = states.get("complete")
+    if complete is None:
+        checks.append({
+            "check_id": "S5", "satisfied": None,
+            "detail": "complete stage not captured",
+        })
+    else:
+        header = complete.get("confirmation_text")
+        done = complete.get("confirmation_visible") is True \
+            and header == COMPLETE_HEADER
+        checks.append({
+            "check_id": "S5", "satisfied": done,
+            "detail": (f"order confirmed: {header!r}" if done else
+                       "no order confirmation"),
+        })
     return {"status": "verified", "checks": checks}
 
 
@@ -563,42 +593,74 @@ def verify_stress_order(snapshot: Optional[Dict[str, Any]],
         return {"status": "unavailable", "checks": []}
     checks: List[Dict[str, Any]] = []
 
-    login = states.get("login", {})
-    logged_in = login.get("logged_in") is True
-    login_ms = login.get("login_ms")
-    if logged_in:
-        detail = (f"inventory in {login_ms}ms"
-                  if isinstance(login_ms, int) and not isinstance(
-                      login_ms, bool)
-                  else "inventory reached (latency unmeasured)")
+    login = states.get("login")
+    if login is None:
+        checks.append({
+            "check_id": "T1", "satisfied": None,
+            "detail": "login stage not captured",
+        })
     else:
-        detail = f"login failed: {login.get('error') or 'no inventory'}"
-    checks.append({"check_id": "T1", "satisfied": logged_in,
-                   "detail": detail})
+        logged_in = login.get("logged_in") is True
+        login_ms = login.get("login_ms")
+        if logged_in:
+            detail = (f"inventory in {login_ms}ms"
+                      if isinstance(login_ms, int)
+                      and not isinstance(login_ms, bool)
+                      else "inventory reached (latency unmeasured)")
+        else:
+            detail = (f"login failed: "
+                      f"{login.get('error') or 'no inventory'}")
+        checks.append({"check_id": "T1", "satisfied": logged_in,
+                       "detail": detail})
 
-    inventory = states.get("inventory", {})
+    inventory = states.get("inventory")
     checks.append(_check_images(inventory, "T2"))
 
-    sort_mode = expected.get("sort", "none")
+    sort_mode = contracts_module.expect_enum(
+        expected, "sort", ("none", "az", "za", "lohi", "hilo"),
+        contract="sauce-stress", default="none")
     if sort_mode != "none":
         checks.append(_check_sort(inventory, sort_mode, "T3"))
 
     checks.append(_check_cart_contents(
-        states.get("cart", {}), list(expected.get("added", [])), "T4"))
+        states.get("cart"),
+        contracts_module.expect_list_str(
+            expected, "added", contract="sauce-stress"), "T4"))
 
     remaining = expected.get("remaining")
     if remaining is not None:
+        if not isinstance(remaining, list) or not all(
+                isinstance(v, str) for v in remaining):
+            raise contracts_module.ContractError(
+                "contract 'sauce-stress': expected['remaining'] must "
+                f"be a list of strings or null, got {remaining!r}")
         checks.append(_check_cart_contents(
-            states.get("cart_after_remove", {}), list(remaining), "T5"))
+            states.get("cart_after_remove"), list(remaining),
+            "T5"))
 
-    complete = states.get("complete", {})
-    done = complete.get("confirmation_visible") is True
-    header = complete.get("confirmation_text")
-    if done:
-        detail = f"order confirmed: {header!r}"
+    complete = states.get("complete")
+    if complete is None:
+        info = states.get("info")
+        info_error = info.get("error") if isinstance(
+            info, dict) else None
+        checks.append({
+            "check_id": "T6", "satisfied": None,
+            "detail": ("complete stage not captured" + (
+                f" (checkout rejected by site: {info_error})"
+                if info_error else "")),
+        })
     else:
-        info_error = states.get("info", {}).get("error")
-        detail = (f"checkout rejected by site: {info_error}"
-                  if info_error else "no order confirmation")
-    checks.append({"check_id": "T6", "satisfied": done, "detail": detail})
+        header = complete.get("confirmation_text")
+        done = (complete.get("confirmation_visible") is True
+                and header == COMPLETE_HEADER)
+        if done:
+            detail = f"order confirmed: {header!r}"
+        else:
+            info = states.get("info")
+            info_error = info.get("error") if isinstance(
+                info, dict) else None
+            detail = (f"checkout rejected by site: {info_error}"
+                      if info_error else "no order confirmation")
+        checks.append({"check_id": "T6", "satisfied": done,
+                       "detail": detail})
     return {"status": "verified", "checks": checks}

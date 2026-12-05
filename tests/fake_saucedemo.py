@@ -61,6 +61,10 @@ class FakeSauceLocator:
     def select_option(self, value: Any, **kwargs: Any) -> None:
         self._page._select(self._selector, value)
 
+    def element_handle(self, **kwargs: Any) -> Any:
+        from tests.stub_handles import StubHandle
+        return StubHandle(self, self._page)
+
     def nth(self, index: int) -> "_FakeSauceIndexedLocator":
         return _FakeSauceIndexedLocator(self._page, self._selector, index)
 
@@ -156,6 +160,9 @@ class FakeSaucePage:
                 return [A.CATALOG[s]["price"] for s in self.cart]
             if selector == A.SEL_CART_BADGE and self.cart:
                 return [str(len(self.cart))]
+            if selector.startswith('[data-test="remove-'):
+                slug = selector[len('[data-test="remove-'):-2]
+                return [""] if slug in self.cart else []
             if selector == A.SEL_CHECKOUT:
                 return [""]
             return []

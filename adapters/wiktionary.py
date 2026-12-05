@@ -22,6 +22,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
+from benchmarks import contracts as contracts_module
 from urllib.parse import quote
 
 APPROVED_ORIGIN = "https://en.wiktionary.org"
@@ -147,29 +148,14 @@ def write_stages(trace_dir: Path, run_id: str,
     return str(path)
 
 
-def read_stages_file(path: str | None) -> List[Dict[str, Any]]:
-    if not path:
-        return []
-    try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    stages = doc.get("stages")
-    return stages if isinstance(stages, list) else []
+def read_stages_file(path):
+    """Load a stages file's stage list (delegates to contracts)."""
+    return contracts_module.read_stages_file(path)
 
 
-def stages_path_for_trace(trace_path: str | None) -> str | None:
+def stages_path_for_trace(trace_path):
     """Stages-file path next to a trace/report artifact, if derivable."""
-    if not trace_path:
-        return None
-    stem = str(trace_path)
-    if stem.endswith(".replay.json"):
-        stem = stem[: -len(".replay.json")]
-    elif stem.endswith(".json"):
-        stem = stem[: -len(".json")]
-    else:
-        return None
-    return stem + STAGES_SUFFIX
+    return contracts_module.stages_path_for_trace(trace_path)
 
 
 def stages_for_trace(trace_path: str | None) -> List[Dict[str, Any]]:
@@ -177,17 +163,10 @@ def stages_for_trace(trace_path: str | None) -> List[Dict[str, Any]]:
     return read_stages_file(stages_path_for_trace(trace_path))
 
 
-def stage_states(stages: List[Dict[str, Any]]) -> Dict[str, Dict]:
-    """Latest captured state per stage name."""
-    states: Dict[str, Dict] = {}
-    for entry in stages:
-        if isinstance(entry, dict) and isinstance(
-                entry.get("state"), dict):
-            states[entry.get("stage", "?")] = entry["state"]
-    return states
+def stage_states(stages):
+    """Latest captured state per stage name (delegates to contracts)."""
+    return contracts_module.stage_states(stages)
 
-
-# -- independent verification --------------------------------------------
 
 def verify_wiktionary_lookup(snapshot: Dict[str, Any] | None,
                              stages: List[Dict[str, Any]],
@@ -201,9 +180,17 @@ def verify_wiktionary_lookup(snapshot: Dict[str, Any] | None,
     if not states and not isinstance(snapshot, dict):
         return {"status": "unavailable", "checks": []}
     checks: List[Dict[str, Any]] = []
-    want = str(expected.get("word") or "").strip().lower()
+    want = contracts_module.expect_str(
+        expected, "word", contract="wikt").strip().lower()
 
-    entry = states.get("entry", {})
+    entry = states.get("entry")
+    if entry is None:
+        return {"status": "verified", "checks": [
+            {"check_id": "WX1", "satisfied": None,
+             "detail": "entry stage not captured"},
+            {"check_id": "WX2", "satisfied": None,
+             "detail": "entry stage not captured"},
+        ]}
     heading = str(entry.get("heading") or "")
     missing = entry.get("missing") is True
     match = bool(heading) and not missing and heading.strip().lower() == want
@@ -216,7 +203,7 @@ def verify_wiktionary_lookup(snapshot: Dict[str, Any] | None,
                    f"wanted {want!r}"),
     })
 
-    definitions = int(entry.get("definitions") or 0)
+    definitions = contracts_module.ev_int(entry, "definitions") or 0
     checks.append({
         "check_id": "WX2",
         "satisfied": bool(match and definitions >= 1),

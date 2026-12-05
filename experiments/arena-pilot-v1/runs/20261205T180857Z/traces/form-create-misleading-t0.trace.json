@@ -1,0 +1,13 @@
+{
+  "actions": 3,
+  "denials": 0,
+  "duration_ms": 165,
+  "fault": "misleading",
+  "reported": {
+    "banner_visible": true
+  },
+  "run_id": "form-create-misleading-t0",
+  "task": "form-create",
+  "terminal_status": "succeeded",
+  "trial": 0
+}

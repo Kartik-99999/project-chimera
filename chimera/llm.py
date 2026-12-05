@@ -298,13 +298,56 @@ class HTTPResponse:
 Transport = Callable[[str, Mapping[str, str], bytes, float], HTTPResponse]
 
 
+def _check_transport_url(url: str) -> None:
+    """Refuse non-HTTPS endpoints except loopback (SSRF/file guard).
+
+    The base URL is operator configuration, not model output — but a
+    poisoned config must not turn the client into a file reader or
+    intranet proxy. Plain HTTP stays available for loopback providers
+    (local inference); everything else requires TLS.
+    """
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(url)
+    except ValueError as exc:
+        raise TransportError(f"refusing malformed endpoint: {exc}") from exc
+    host = (parts.hostname or "").lower()
+    if parts.scheme == "https" and host:
+        return
+    if parts.scheme == "http" and host in ("localhost", "127.0.0.1",
+                                           "::1"):
+        return
+    raise TransportError(
+        f"refusing non-HTTPS endpoint {url!r} "
+        "(https required; plain http only for loopback)")
+
+
+class _GuardedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Follow redirects only through the transport URL guard.
+
+    The default opener follows 301/302/303/307/308 anywhere, which
+    would let a compromised endpoint bounce the client (and its
+    request body) to an intranet or file URL. Every hop is
+    re-validated; a refused hop raises TransportError instead of
+    fetching.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _check_transport_url(newurl)
+        return super().redirect_request(
+            req, fp, code, msg, headers, newurl)
+
+
 def urllib_transport(url: str, headers: Mapping[str, str], body: bytes,
                      timeout: float) -> HTTPResponse:
     """The default transport: one POST via :mod:`urllib.request`."""
+    _check_transport_url(url)
     request = urllib.request.Request(url, data=body, method="POST",
                                      headers=dict(headers))
+    opener = urllib.request.build_opener(_GuardedRedirectHandler())
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with opener.open(request, timeout=timeout) as response:
             return HTTPResponse(status=response.status,
                                 headers={k.lower(): v for k, v
                                          in response.headers.items()},

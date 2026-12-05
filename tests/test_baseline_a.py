@@ -155,6 +155,13 @@ class ReplayDriverTests(unittest.TestCase):
         def all_text_contents(self, **kwargs: Any) -> List[str]:
             return ["Benchmark Project"]
 
+        def count(self, **kwargs: Any) -> int:
+            return 1
+
+        def element_handle(self, **kwargs: Any) -> Any:
+            from tests.stub_handles import StubHandle
+            return StubHandle(self, None)
+
     class _Page:
         def __init__(self, input_fail: Optional[Exception] = None,
                      button_fail: Optional[Exception] = None) -> None:
