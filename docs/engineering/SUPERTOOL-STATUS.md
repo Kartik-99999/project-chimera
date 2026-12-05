@@ -51,7 +51,7 @@ revision. No invented percentages.
 
 | Goal | Status | Notes |
 |------|--------|-------|
-| G21 fresh reruns | NOT_STARTED | Review sandbox blocked; this sandbox runs Chromium — actionable. |
+| G21 fresh reruns | VERIFIED | Fresh verifier-accuracy-v1 run `20261205T175926Z` (13/13 labels, H1/H2/H3 PASS, analyze.py exit 0) and fresh pilot repro `20261205T175956Z` (compare.py 10/10, REPRODUCED incl. margin-thin replay-2500), both in real Chromium 148 via committed scripts at revision 38b5952 (descendant of both originals; same py3.9.6/Playwright 1.60.0/macOS). Each run dir carries run files, traces, stdout, analyzer output, pip freeze, and a PROVENANCE.md (command, exit codes, tree state, browser path, seeds); originals untouched; dated REPORT-20261205.md files added; no erratum (nothing contradicted). Neither in-scope report makes timing claims (counts/episode-matching only — noted in both reports). Pinning tests (manifest binding, frozen reports, audit packet, main site, import) green with new runs present: 51 passed; ruff clean. |
 | G22 Arena pilot | NOT_STARTED | No BrowserGym/WebArena; contracts legs are not Arena-shaped. |
 | G23 live models | BLOCKED | No API credentials or budget. |
 | G24 claim ledger | NOT_STARTED | Recompute tests exist; no ledger/explorer. |
