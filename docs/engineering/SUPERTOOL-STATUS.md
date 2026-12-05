@@ -16,7 +16,7 @@ revision. No invented percentages.
 
 | Goal | Status | Notes |
 |------|--------|-------|
-| G01 browser network auth | NOT_STARTED | Popup-close + departure detection exist; no request routing. Known issue 1. |
+| G01 browser network auth | VERIFIED | `benchmarks/netguard.py`: per-task policy (file roots / exact origins / methods), context route aborting pre-flight, WS/Worker/WebTransport/RTCPeerConnection constructors removed, SW presence monitored, departures fail fast. Gate tests: negative control leaks 4/4 unguarded; guarded episode 0 forbidden bytes with denials recorded; redirect chains can't start under file policy; legit loads pass. Residual (documented): origin-policy redirect-hop smuggling unseen by routing in this stack; no current episodes use origin policies. |
 | G02 resource bounds/recovery | NOT_STARTED | Timeouts exist; no bounded admission, no process isolation. Known issue 2. |
 | G03 stable DOM identity | NOT_STARTED | (tag,name) auth exists; needs handle-bound capabilities. Known issue 3. |
 | G04 correct contracts | PARTIAL | Registry + tri-state + strict validation + review fixes exist. Missing: coverage matrix, Studio independent predicates, irrelevant-evidence abstention, per-contract adversarial suites. |

@@ -137,9 +137,14 @@ class _Page:
 class _Ctx:
     def __init__(self):
         self.closed = False
+        self.routes = []
+        self.service_workers = []
 
     def close(self):
         self.closed = True
+
+    def route(self, pattern, handler):
+        self.routes.append((pattern, handler))
 
 
 class _Browser:
@@ -619,6 +624,35 @@ def test_boundary_violations_capped_but_popups_still_close(tmp_path):
         encoding="utf-8"))
     assert len(sidecar["boundary_violations"]) == \
         baseline_b.MAX_BOUNDARY_VIOLATIONS
+
+
+def test_run_model_installs_network_policy(tmp_path):
+    """Episodes route all context traffic through the task policy."""
+    holder = {}
+
+    def make(pw):
+        ctx = _Ctx()
+        holder["ctx"] = ctx
+        return _Browser(), ctx, _Page(_rows())
+
+    client = _client({"action": "done", "claim": "failure",
+                      "reason": "nothing to do"})
+    outcome = run_model(project_name="Acme", url=URL,
+                        trace_dir=tmp_path, browser_factory=make,
+                        client=client)
+    assert outcome.terminal_status == "failed"
+    assert [pattern for pattern, _ in holder["ctx"].routes] == ["**/*"]
+
+
+def test_run_model_refuses_ungovernable_episode_url(tmp_path):
+    client = _client({"action": "done", "claim": "success"})
+    outcome = run_model(project_name="Acme", url="notaurl",
+                        trace_dir=tmp_path,
+                        browser_factory=_factory(_rows()),
+                        client=client)
+    assert outcome.terminal_status == "failed"
+    assert "refusing to run unguarded" in (outcome.error or "")
+    assert outcome.model_calls == 0
 
 
 def test_run_model_recovers_from_non_json(tmp_path):
