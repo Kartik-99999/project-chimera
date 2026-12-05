@@ -40,6 +40,15 @@ jobs:
             -r requirements-dev.txt
       - name: Install Chromium
         run: python -m playwright install --with-deps chromium
+      - name: Enable unprivileged user namespaces (sandbox)
+        run: |
+          # Ubuntu 24.04 runners restrict unprivileged userns creation,
+          # which `unshare -n -r` needs. Allow it, then PROVE the sandbox
+          # primitive works — the suite's negative-control tests refuse
+          # to pass on an unverified sandbox. Never silently uncontained.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 2>/dev/null || true
+          sudo sysctl -w kernel.unprivileged_userns_clone=1 2>/dev/null || true
+          unshare -n -r true && echo "userns OK" || (echo "::error::unshare -n -r blocked; sandbox tests cannot pass" && exit 1)
       - name: Run pytest (includes real-Chromium integration tests)
         run: python -m pytest -q
 

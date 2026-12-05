@@ -250,21 +250,94 @@ def test_unapproved_command_never_runs(tmp_path):
             "bash", "tests/test_calc.py", str(tmp_path))
 
 
-@needs_harness
-def test_option_boundary_parses_dash_arg_as_path(demo, tmp_path):
-    """Even past validation, `--` stops option injection (B2)."""
-    tree = codecheck_module.Worktree(
-        demo["repo"], demo["fix"], tmp_path)
-    entered = tree.__enter__()
-    try:
-        record = codecheck_module.run_approved(
-            "pytest-file", "--version", entered, timeout=120)
-    finally:
-        tree.__exit__()
-    # Parsed as a PATH (missing file -> usage error), never as the
-    # --version flag (which would print the banner and exit 0).
-    assert record.get("exit_code") == 4
-    assert "not found: --version" in record.get("log_tail", "")
+@pytest.mark.parametrize("hostile",
+                         ["--version", "-pevilplug", "--ignore=.",
+                          "-q"])
+def test_option_boundary_refuses_dash_arg_before_execution(
+        tmp_path, hostile):
+    """Hostile test_file never reaches argv (B2, pytest-9-proof).
+
+    pytest honors `-p<mod>` (both versions) and `--version` (v9)
+    even past `--`, so separator-only defense is insufficient:
+    run_approved re-validates and refuses leading-dash values
+    before any subprocess exists. Needs no harness: refusal
+    precedes worktree use.
+    """
+    with pytest.raises(codecheck_module.ClaimError,
+                       match="must not start with"):
+        codecheck_module.run_approved(
+            "pytest-file", hostile, str(tmp_path))
+
+
+def test_option_boundary_keeps_separator_before_path(
+        tmp_path, monkeypatch):
+    """Belt-and-braces `--` still precedes the path in argv."""
+    seen = {}
+
+    def fake_run_isolated(argv, workdir, timeout):
+        seen["argv"] = list(argv)
+        return {"exit_code": 0, "timed_out": False,
+                "elapsed_s": 0.0, "sandbox": "none(test)",
+                "truncated": False, "log_sha256": "x",
+                "log_tail": ""}
+
+    monkeypatch.setattr(sandbox_module, "run_isolated",
+                        fake_run_isolated)
+    codecheck_module.run_approved(
+        "pytest-file", "tests/test_calc.py", str(tmp_path))
+    argv = seen["argv"]
+    assert argv[-2:] == ["--", "tests/test_calc.py"]
+
+
+@pytest.mark.parametrize("flag", ["--rootdir=/", "--co", "-q",
+                                  "--ignore=."])
+def test_dangerous_flags_past_separator_never_execute(
+        tmp_path, flag):
+    """Installed pytest parses hostile flags as paths (exit 4).
+
+    Version-agnostic: holds on pytest 8 and pytest 9 (verified
+    8.4.2 and 9.2.0 for this set).
+    """
+    import subprocess
+    import sys
+
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", "--", flag],
+        capture_output=True, text=True, timeout=120,
+        cwd=str(tmp_path))
+    assert done.returncode == 4, (flag, done.stdout, done.stderr)
+    assert f"not found: {flag}" in done.stdout + done.stderr
+
+
+def test_plugin_flag_past_separator_executes_upstream(tmp_path):
+    """Documents WHY the execution boundary refuses dash args.
+
+    Proven on pytest 8.4.2 and 9.2.0: `-p<mod>` past `--` IMPORTS
+    the module (plugin pre-scan ignores the separator) even though
+    the run then exits 4 on the path error. The `--` separator
+    therefore cannot carry the injection guarantee alone — which
+    is why run_approved refuses leading-dash values outright.
+    """
+    import subprocess
+    import sys
+
+    plugdir = tmp_path / "pluglib"
+    (plugdir / "evilplug").mkdir(parents=True)
+    (plugdir / "evilplug" / "__init__.py").write_text(
+        "from pathlib import Path\n"
+        f"Path({str(tmp_path / 'UPSTREAM_PWNED')!r}).touch()\n")
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    env = dict(subprocess.os.environ)
+    env["PYTHONPATH"] = str(plugdir) + (
+        ":" + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", "--", "-pevilplug"],
+        capture_output=True, text=True, timeout=120,
+        cwd=str(workdir), env=env)
+    # Exit 4 on the path error AND the import executed: both true.
+    assert done.returncode == 4, (done.stdout, done.stderr)
+    assert (tmp_path / "UPSTREAM_PWNED").exists()
 
 
 @needs_harness

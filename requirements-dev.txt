@@ -1,4 +1,8 @@
 playwright>=1.40,<2.0
+# PyYAML parses the CI workflow in tests/test_g28_supply.py.
+# 6.0.2 is the newest line supporting Python 3.9 (6.0.4+ needs
+# >=3.10); MIT licensed.
+pyyaml>=6.0.2,<7
 # pytest>=9.0.3 fixes PYSEC-2026-1845 (predictable /tmp/pytest-of-{user}
 # directories; local UNIX users only). pytest 9 needs Python>=3.10, so
 # Python 3.9 stays on the 8.x line: acceptable for single-user dev/CI

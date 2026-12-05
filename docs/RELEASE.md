@@ -46,8 +46,16 @@ Threat model: `docs/threat_model.md` (§10 covers G20–G28).
 
 ## Release checklist
 
-- [x] Full suite green on the delivered SHA (see ledger for counts)
-- [x] `ruff check` clean; node tests green
+- [x] Full suite green LOCALLY on the delivered SHA (1407 passed +
+      26 skipped, macOS py3.9; see ledger for counts)
+- [ ] Full CI matrix green on the delivered SHA (REMOTE, REQUIRED:
+      py3.9/3.11/3.12 + js + lint + packaging + pip-audit +
+      gitleaks + research-smoke). At 8ea619f the python-tests legs
+      failed (runs 47558435361/47558461726): missing PyYAML,
+      restricted userns sandbox, pytest-9 `--version` boundary.
+      Fixes in flight; G12/G19/G28 reopened until a green matrix
+      lands. Local green MUST NOT be read as remote green.
+- [x] `ruff check` clean; node tests green (local + CI lint/js legs)
 - [x] Frozen evidence bytes unchanged (`verify-frozen.sh`)
 - [x] Wheel builds + installs + serves from a clean checkout
       (flagship demo below)

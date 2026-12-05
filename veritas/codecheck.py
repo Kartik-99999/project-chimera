@@ -287,11 +287,17 @@ def run_approved(command_id: str, test_file: str, workdir: str, *,
     template = APPROVED_COMMANDS.get(command_id)
     if template is None:
         raise ClaimError(f"unapproved command {command_id!r}")
+    # Re-validate at the execution boundary: pytest 9 honors
+    # `--version` even past `--`, so the separator alone cannot
+    # carry the guarantee. Hostile shapes are refused here and
+    # never reach argv in any form.
+    test_file = _repo_rel(test_file, "test_file")
     argv = [sys.executable if part == "python" else part
            for part in template]
     argv = [part.replace("{test_file}", test_file) for part in argv]
-    # `--` seals the option boundary: even a hostile test_file that
-    # slipped validation is parsed as a path, never an option.
+    # `--` seals the option boundary as belt-and-braces: validated
+    # values never start with `-`, and the separator stays so a
+    # future caller mistake still parses as a path.
     argv = argv[:-1] + ["--", argv[-1]]
     try:
         isolated = sandbox_module.run_isolated(

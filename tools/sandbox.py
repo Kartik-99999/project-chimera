@@ -56,12 +56,17 @@ def _probe_sandbox() -> Tuple[Optional[str], str]:
             ["sandbox-exec", "-p", _SANDBOX_NET_PROFILE]))
     if shutil.which("unshare") is not None:
         candidates.append(("unshare", ["unshare", "-n", "-r"]))
+    failures: List[str] = []
     for mechanism, prefix in candidates:
         alive = subprocess.run(
             prefix + (["/usr/bin/true"] if mechanism == "sandbox-exec"
                       else ["true"]),
             capture_output=True, timeout=30, check=False)
         if alive.returncode != 0:
+            failures.append(
+                f"{mechanism}: spawn failed "
+                f"(exit {alive.returncode}: "
+                f"{alive.stderr.decode('utf-8', 'replace').strip()[:160]})")
             continue
         # Negative control: a listener WE hold must be unreachable
         # from inside the sandbox.
@@ -75,7 +80,8 @@ def _probe_sandbox() -> Tuple[Optional[str], str]:
                           "import socket; socket.create_connection("
                           f"('127.0.0.1', {port}), timeout=5)"],
                 capture_output=True, timeout=30, check=False)
-        except OSError:
+        except OSError as exc:
+            failures.append(f"{mechanism}: probe setup failed ({exc})")
             continue
         finally:
             listener.close()
@@ -83,7 +89,11 @@ def _probe_sandbox() -> Tuple[Optional[str], str]:
             label = "sandbox-exec(net+fs)" if mechanism == \
                 "sandbox-exec" else "unshare(netns)"
             return mechanism, label
-    return None, "none(no OS network sandbox probed alive)"
+        failures.append(
+            f"{mechanism}: negative control FAILED (sandboxed "
+            f"child reached loopback listener)")
+    detail = "; ".join(failures) if failures else "no candidates"
+    return None, f"none(no OS network sandbox probed alive: {detail})"
 
 
 def sandbox_prefix(workdir: Optional[str] = None

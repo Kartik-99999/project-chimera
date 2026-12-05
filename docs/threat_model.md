@@ -549,7 +549,7 @@ isolation is G19 work).
 
 | ID | Fix | Proof |
 |----|-----|-------|
-| B2 pytest option injection | Leading-dash/colon/control paths refused in `_repo_rel`; `--` seals the pytest option boundary | `test_claim_validation_refuses_hostile_shapes`, `test_option_boundary_parses_dash_arg_as_path` (exit 4 + "not found", never the flag) |
+| B2 pytest option injection | Leading-dash/colon/control paths refused in `_repo_rel` at claim validation AND re-validated inside `run_approved` before any subprocess exists; `--` kept as belt-and-braces | `test_claim_validation_refuses_hostile_shapes`, `test_option_boundary_refuses_dash_arg_before_execution` (ClaimError, 4 hostile shapes), `test_dangerous_flags_past_separator_never_execute`, `test_plugin_flag_past_separator_executes_upstream` (documents that pytest honors `-p<mod>` on v8+v9 and `--version` on v9 even past `--`, which is why refusal precedes execution) |
 | B1 process containment | Per-run process group (`start_new_session`) + SIGKILL of the whole group after pass/fail/timeout; unpredictable `mkdtemp` worktrees; worktree HEAD re-asserted pre-run | `test_slice_concurrent_same_claims_do_not_corrupt`, timeout-abstention tests, no surviving sleepers after suites |
 | B1 write containment (macOS) | `sandbox-exec` profile denies all file writes except the resolved worktree | Empirically proven both directions (outside write → `EPERM`, inside write ok); label `sandbox-exec(net+fs)` on every run record |
 | M1 preflight cwd | Fresh owner-only cwd + `-I` isolated mode | `test_preflight_ignores_planted_tmp_modules` (planted `/tmp/pytest.py` ignored) |
