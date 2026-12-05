@@ -407,10 +407,10 @@ export async function viewRun(el, id, badges) {
       + `</div>`
       + `<div class="panel wb-anchor" id="run-evidence"><h2>Evidence files</h2>`
       + `<ul class="checks">`
-      + (r.trace_path ? `<li><span><strong>Trace</strong> — <a href="${api.artifact(r.id, 'trace')}">step-by-step event log</a></span></li>` : '')
-      + (r.snapshot_path ? `<li><span><strong>Snapshot</strong> — <a href="${api.artifact(r.id, 'snapshot')}">independent page state</a></span></li>` : '')
-      + (r.actions_path ? `<li><span><strong>Action log</strong> — <a href="${api.artifact(r.id, 'actions')}">observed actions</a></span></li>` : '')
-      + (rc ? `<li><span><strong>Receipt</strong> — <a href="${api.artifact(r.id, 'receipt')}">portable proof</a> (${esc(rcLine)})</span></li>` : '')
+      + (r.trace_path ? `<li><span><strong>Trace</strong> — <a href="${api.artifact(r.id, 'trace')}" download>step-by-step event log</a></span></li>` : '')
+      + (r.snapshot_path ? `<li><span><strong>Snapshot</strong> — <a href="${api.artifact(r.id, 'snapshot')}" download>independent page state</a></span></li>` : '')
+      + (r.actions_path ? `<li><span><strong>Action log</strong> — <a href="${api.artifact(r.id, 'actions')}" download>observed actions</a></span></li>` : '')
+      + (rc ? `<li><span><strong>Receipt</strong> — <a id="run-receipt-dl" href="${api.artifact(r.id, 'receipt')}" download>portable proof</a> (${esc(rcLine)})</span></li>` : '')
       + (r.stages_available ? `<li><span><strong>Stage states</strong> — <a href="${api.artifact(r.id, 'stages')}">per-page evidence for ${r.workflow_id === 'saucedemo-stress' ? 'T1–T6' : 'S1–S5'}</a></span></li>` : '')
       + (r.steps_available ? `<li><span><strong>Step records</strong> — <a href="${api.artifact(r.id, 'steps')}">per-attempt evidence for every step</a></span></li>` : '')
       + `</ul>`

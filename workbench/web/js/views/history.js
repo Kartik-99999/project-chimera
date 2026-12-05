@@ -172,7 +172,7 @@ export async function viewHistory(el, _badges, extra) {
           + `<td>${statusPill(r.status)}</td><td>${verdictPill(r.verdict)}</td>`
           + `<td class="mono">${esc(fmtMs(r.duration_ms))}</td>`
           + `<td>${r.source === 'workbench' ? `<button class="linklike" data-del="${encodeURIComponent(r.id)}" aria-label="Delete execution">Delete</button>` : ''}</td></tr>`).join('')
-        + `</tbody></table></div>`;
+        + `</tbody></table></div><p class="dim" id="h-del-msg" role="status"></p>`;
       pager.innerHTML = `<button class="btn" id="pg-prev"${page.page <= 1 ? ' disabled' : ''}>← Newer</button>`
         + `<button class="btn" id="pg-next"${page.page >= page.pages ? ' disabled' : ''}>Older →</button>`
         + `<span class="spacer"></span><span>${fmtInt(page.total)} total</span>`
@@ -201,7 +201,15 @@ export async function viewHistory(el, _badges, extra) {
       box.querySelectorAll('[data-del]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           if (!window.confirm('Delete this workbench execution and its index rows? Evidence files stay on disk.')) return;
-          await api.remove(decodeURIComponent(btn.dataset.del));
+          btn.disabled = true;
+          try {
+            await api.remove(decodeURIComponent(btn.dataset.del));
+          } catch (err) {
+            const msg = box.querySelector('#h-del-msg');
+            if (msg) msg.textContent = `Delete refused: ${err.message || err}`;
+            btn.disabled = false;
+            return;
+          }
           load();
         });
       });
