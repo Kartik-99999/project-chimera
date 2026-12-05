@@ -829,3 +829,68 @@ def test_chronicle_endpoints_404_unknown_run(server):
         status, _ = call(
             "GET", f"/api/workbench/executions/missing/{leaf}")
         assert status == 404, leaf
+
+
+# -- G11 external-agent example --------------------------------------------
+
+
+def test_external_agent_claim_end_to_end(server):
+    import subprocess
+    import sys
+
+    call, _ = server
+    root = Path(__file__).resolve().parent.parent
+    script = root / "examples" / "external_agent_claim.py"
+    text = script.read_text(encoding="utf-8")
+    for private in ("chimera", "workbench", "benchmarks", "veritas",
+                    "guard", "adapters"):
+        assert f"import {private}" not in text, private
+        assert f"from {private}" not in text, private
+    done = subprocess.run(
+        [sys.executable, str(script), "--server", call.base,
+         "--project-name", "ExampleWidget"],
+        capture_output=True, text=True, timeout=120, cwd=str(root))
+    assert done.returncode == 0, done.stderr
+    assert "independent verdict: verified-success" in done.stdout
+    assert "receipt claim:" in done.stdout
+
+
+# -- G11 public contract: served spec + SDK roundtrip ------------------------
+
+
+def test_openapi_served_matches_committed_file(server):
+    call, _ = server
+    status, body = call("GET", "/api/workbench/openapi.json")
+    assert status == 200
+    root = Path(__file__).resolve().parent.parent
+    committed = json.loads(
+        (root / "docs" / "openapi.json").read_text(encoding="utf-8"))
+    assert body == committed
+    assert "/executions/{id}/graph" in body["paths"]
+
+
+def test_sdk_client_roundtrip(server):
+    from chimera.sdk import Client, SubmitRequest
+
+    call, _ = server
+    client = Client(call.base)
+    assert client.health()["ok"] is True
+    exec_id = client.submit(SubmitRequest(
+        workflow_id="create-project", driver="chimera",
+        params={"project_name": "SdkWidget", "scenario": "normal"}))
+    record = client.wait(exec_id, timeout=60)
+    assert record.verdict == "verified-success"
+    assert [c.check_id for c in record.checks] == ["P1", "P2", "P3"]
+    events = client.events(exec_id)
+    assert [e.seq for e in events] == sorted(e.seq for e in events)
+    assert events[0].kind == "goal"
+    graph = client.graph(exec_id)
+    assert graph["counts"]["events"] == len(events)
+    export = client.export(exec_id)
+    assert export["format"] == "chimera-export/1"
+    other = client.submit(SubmitRequest(
+        workflow_id="create-project", driver="chimera",
+        params={"project_name": "SdkOther", "scenario": "normal"}))
+    client.wait(other, timeout=60)
+    cmp = client.compare(other, exec_id)
+    assert cmp["verdict_changed"] is False

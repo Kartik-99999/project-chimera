@@ -342,6 +342,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if parts == ["health"]:
             return self._send(200, {"ok": True,
                                     "executions": store.count()})
+        if parts == ["openapi.json"]:
+            from workbench import openapi as openapi_module
+
+            return self._send(200, openapi_module.spec())
         if parts == ["approvals"]:
             return self._send(200, {"approvals":
                                     self.state.executor.authz.

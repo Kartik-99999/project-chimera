@@ -264,8 +264,9 @@ def test_rendered_navigate_url_revalidated_at_runtime() -> None:
 def test_demo_url_authority_matches_agent_fallback(tmp_path, monkeypatch):
     """Studio allowlists track demo_asset_path with no repo (m3)."""
     import chimera.agent as agent_module
+    import chimera.assets as assets_module
 
-    monkeypatch.setattr(agent_module, "_repo_root",
+    monkeypatch.setattr(assets_module, "_repo_root",
                         lambda: tmp_path / "no-such-checkout")
     url = agent_module.get_demo_url()
     assert "chimera-demo-" in url

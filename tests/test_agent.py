@@ -1,6 +1,7 @@
 """Tests for the Chimera agent's browser automation."""
 
 import chimera.agent as agent_module
+import chimera.assets as assets_module
 from chimera.agent import (create_project, demo_asset_path,
                            run_github_profile, run_github_search)
 from workbench.executor import _ShotOnClose
@@ -25,7 +26,7 @@ def test_demo_asset_path_prefers_repo_and_falls_back(tmp_path,
 
     assert demo_asset_path("index.html").name == "index.html"
     assert "chimera-demo-" not in str(demo_asset_path("index.html"))
-    monkeypatch.setattr(agent_module, "_repo_root",
+    monkeypatch.setattr(assets_module, "_repo_root",
                         lambda: tmp_path / "no-such-checkout")
     cached = demo_asset_path("index.html")
     assert "chimera-demo-" in str(cached)
@@ -52,7 +53,7 @@ def test_demo_asset_cache_poisoning_detected(tmp_path, monkeypatch):
 
     import pytest
 
-    monkeypatch.setattr(agent_module, "_repo_root",
+    monkeypatch.setattr(assets_module, "_repo_root",
                         lambda: tmp_path / "no-such-checkout")
     shipped = (Path(agent_module.__file__).resolve().parent
                / "data" / "demo" / "index.html").read_bytes()

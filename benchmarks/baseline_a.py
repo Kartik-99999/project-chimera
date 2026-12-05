@@ -646,16 +646,19 @@ def run_contact_replay(
 def replay_url(fault: Any) -> str:
     """The demo-app URL for a fault config, built harness-side.
 
-    Deliberately not reused from ``chimera.agent``: Baseline A is a
-    harness artifact and must not import the agent. Parity with the
-    agent's URL builder is pinned by
+    Resolves the page through ``chimera.assets`` (stdlib-only path
+    resolution, not the agent): Baseline A is a harness artifact and
+    must not import the agent. Parity with the agent's URL builder
+    is pinned by
     ``tests/test_baseline_a.py::test_replay_url_matches_agent_url``,
     so any drift fails loudly instead of running replay against a
     different page than Chimera.
     """
     from urllib.parse import urlencode
 
-    demo_app = Path(__file__).resolve().parent.parent / "demo_app" / "index.html"
+    from chimera.assets import demo_asset_path
+
+    demo_app = demo_asset_path("index.html")
     params = fault.url_params()
     if not params:
         return f"file://{demo_app}"

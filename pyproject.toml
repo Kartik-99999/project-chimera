@@ -46,24 +46,33 @@ dev = [
     'pytest>=7.4,<9.0; python_version < "3.10"',
 ]
 
-# NOTE: no `[project.scripts]` entry point. `chimera/agent.py` has a
-# `__main__` block but no importable `main()` function; adding a console
-# script would require changing application code.
+[project.scripts]
+chimera = "chimera.cli:main"
 
 [tool.setuptools]
 # Explicit package list. The repository is a flat layout and also contains
 # `tests/` (which has an `__init__.py`), so setuptools' automatic
 # discovery would fail with "multiple top-level packages discovered".
-# NOTE: only `chimera` ships. Full runs (workbench, benchmarks,
-# adapters) execute from a source checkout by design — see
-# `demo_asset_path` for the one asset the installed core needs.
-packages = ["chimera"]
+# G11: the full platform ships — agent, harness, workbench, contracts,
+# guard — so a clean install can run, verify and inspect. All six are
+# stdlib-only at import time (Playwright imports lazily); pinned in
+# tests/test_g11_packaging.py, which installs the wheel into a venv.
+packages = ["chimera", "adapters", "benchmarks", "workbench",
+            "veritas", "guard"]
 
 [tool.setuptools.package-data]
 # Byte-identical copies of demo_app/index.html + contact.html (pinned
 # by test_demo_assets_match_repo) so get_demo_url()/get_contact_url()
 # resolve without the source tree.
 chimera = ["data/demo/*.html"]
+# Shipped benchmark manifests (runner defaults) and the worked
+# Veritas example used by the documented `chimera verify` demo.
+benchmarks = ["manifests/*.json"]
+veritas = ["examples/quiz-grade/*.json"]
+# Workbench UI: served from the install when no source checkout is
+# present (the run view degrades honestly without /research/js).
+workbench = ["web/index.html", "web/css/*.css", "web/js/*.js",
+             "web/js/views/*.js"]
 
 [tool.pytest.ini_options]
 # Rootdir is now the project root, because this file is the pytest

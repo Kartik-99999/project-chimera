@@ -1,7 +1,23 @@
 /* Execution detail: what was expected, what happened, the proof. */
 import { api } from '../api.js';
 import { esc, fmtMs, fmtWhen, fmtInt, verdictPill, statusPill, driverLabel, scenarioLabel, sourcePill, originPill, workflowLabel, sessionLabel, banner, emptyState, hero, heroField, navySection, sealBadge, failurePanel, chronicleTimeline, graphList, compareInner, replayBadge } from '../format.js';
-import { mountConvergence } from '/research/js/viz/convergence.js';
+
+// Convergence diagram: /research/js ships only in a source checkout,
+// so the import is dynamic with an honest fallback (an installed
+// wheel serves the UI without it). A re-render mid-import orphans
+// the canvas: the handle is dropped instead of mounted.
+async function mountConvergenceAsync(canvas, opts) {
+  let mod;
+  try {
+    mod = await import('/research/js/viz/convergence.js');
+  } catch {
+    canvas.outerHTML = '<p class="dim">Convergence diagram unavailable '
+      + '(this install serves the workbench UI without research extras).</p>';
+    return null;
+  }
+  if (!canvas.isConnected) return null;
+  return mod.mountConvergence(canvas, opts);
+}
 
 const STAGES = ['Action', 'Execution', 'Observation', 'Verification', 'Evidence'];
 
@@ -395,7 +411,7 @@ export async function viewRun(el, id, badges) {
     loadChronicle(r);
     if (conv) { conv.destroy(); conv = null; }
     const convEl = el.querySelector('#run-conv');
-    if (convEl) conv = mountConvergence(convEl, {
+    if (convEl) conv = await mountConvergenceAsync(convEl, {
       stage: journeyStage(r, live),
       outcome: r.verdict === 'verified-success' ? 'success' : r.verdict === 'verified-failure' ? 'failure' : null,
     });
