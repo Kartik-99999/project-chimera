@@ -107,6 +107,29 @@ Prints status/verdict, per-check outcomes, the failure location,
 the event count, and the offline-replay status. The JSON form
 carries the full event list and graph counts for scripting.
 
+## Coding-agent claims
+
+```sh
+chimera codecheck --demo
+chimera codecheck --repo ./myrepo --claim claim.json \
+  --approvals approvals.json --receipt-out receipt.json
+```
+
+Verifies a coding-agent claim (pinned commit SHA, expected paths,
+regression test, approved test command, optional CI/review) against
+a controlled repository: each condition is judged from independent
+observations, the tests execute in a disposable worktree under a
+scrubbed environment (plus an OS network sandbox where one probes
+alive), and every condition lands in the receipt with an evidence
+pointer. Requires `pytest` in the running interpreter
+(`pip install -e ".[dev]"`). Exit `0` verified-success, `1`
+verified-failure, `3` error.
+
+Remote hosting integration (GitHub API/CI reads) is **blocked**:
+without credentials codecheck reads local git plus explicitly
+provided files only, and claimant-pasted CI is judged as data
+(binding + staleness), never as behavioral proof.
+
 ## Benchmarks
 
 ```sh

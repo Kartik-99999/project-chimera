@@ -164,6 +164,12 @@ def cmd_receipt(_args: Any, rest: List[str]) -> int:
     return int(receipts_main(rest))
 
 
+def cmd_codecheck(rest: List[str]) -> int:
+    from veritas.codecheck import main as codecheck_main
+
+    return int(codecheck_main(rest))
+
+
 def cmd_policy(args: Any) -> int:
     from guard import authz as authz_module
 
@@ -320,6 +326,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="receipt show|sign|redact|verify "
                         "(see chimera receipt --help)")
 
+    sub.add_parser("codecheck",
+                   help="verify a coding-agent claim "
+                        "(see chimera codecheck --help)")
+
     p = sub.add_parser("policy", help="dry-run an authorization check")
     p.add_argument("policy_command", choices=["check"])
     p.add_argument("--action", required=True)
@@ -347,10 +357,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
-    # `receipt` owns its own subcommand help: split before parsing.
+    # `receipt`/`codecheck` own their own subcommand help: split early.
     raw = list(sys.argv[1:] if argv is None else argv)
     if raw[:1] == ["receipt"]:
         return cmd_receipt(None, raw[1:])
+    if raw[:1] == ["codecheck"]:
+        return cmd_codecheck(raw[1:])
     try:
         args = parser.parse_args(raw)
     except SystemExit as exc:

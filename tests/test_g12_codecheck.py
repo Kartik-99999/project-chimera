@@ -1,0 +1,326 @@
+"""G12: coding-agent claim verification — true/false/stale claims.
+
+A synthetic git repo (buggy base, fix, regression) backs every
+scenario: the true claim passes, missing commits, uncovered paths,
+failing behavior, stale CI, and missing reviews fail — each on the
+exact condition, with change-existence judged separately from
+behavior. Execution tests need a harness interpreter (pytest
+importable outside user-site); otherwise they skip loudly.
+"""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from veritas import codecheck as codecheck_module
+
+def _harness_ok():
+    try:
+        codecheck_module._preflight_pretest()
+    except Exception:
+        return False
+    return True
+
+
+needs_harness = pytest.mark.skipif(
+    not _harness_ok(),
+    reason="this interpreter cannot run the isolated test harness "
+           "(needs pytest outside user-site)")
+
+
+@pytest.fixture()
+def demo(tmp_path):
+    info = codecheck_module.build_demo_repo(tmp_path)
+    yield info
+    subprocess.run(["git", "-C", info["repo"], "worktree", "prune"],
+                   capture_output=True, timeout=60, check=False)
+
+
+def _status_of(checks, check_id):
+    for check in checks:
+        if check["check_id"] == check_id:
+            return check["satisfied"]
+    raise AssertionError(f"no check {check_id}")
+
+
+# -- true and false claims ----------------------------------------------
+
+
+@needs_harness
+def test_true_claim_passes_with_receipt(demo, tmp_path):
+    claim = codecheck_module.demo_claim(demo["fix"])
+    result = codecheck_module.verify_claim(
+        demo["repo"], claim, worktree_parent=tmp_path)
+    assert result["status"] == "verified-success"
+    assert result["all_satisfied"] is True
+    assert _status_of(result["checks"], "tests-pass") is True
+    assert result["test_record"]["exit_code"] == 0
+    assert result["test_record"]["sha"] == demo["fix"]
+    # Disposable means disposable: the worktree is gone.
+    assert result["worktree"] is not None
+    assert not os.path.exists(result["worktree"])
+    listed = subprocess.run(
+        ["git", "-C", demo["repo"], "worktree", "list"],
+        capture_output=True, text=True, timeout=60, check=False)
+    assert result["worktree"] not in listed.stdout
+    assert len(listed.stdout.splitlines()) == 1
+    receipt = codecheck_module.build_result_receipt(result)
+    assert receipt["verification"]["verdict"] == "verified-success"
+    assert len(receipt["verification"]["checks"]) == len(result["checks"])
+    for check in receipt["verification"]["checks"]:
+        assert check["satisfied"] is True
+        assert "[evidence:" in check["detail"]
+    assert demo["fix"][:12] in receipt["claim"]
+
+
+@needs_harness
+def test_missing_commit_fails_on_existence(demo, tmp_path):
+    claim = codecheck_module.demo_claim("0" * 40)
+    result = codecheck_module.verify_claim(
+        demo["repo"], claim, worktree_parent=tmp_path)
+    assert result["status"] == "verified-failure"
+    assert _status_of(result["checks"], "commit-exists") is False
+    assert result["test_record"]["sha"] is None
+
+
+@needs_harness
+def test_uncovered_path_fails_only_that_condition(demo, tmp_path):
+    claim = codecheck_module.demo_claim(
+        demo["fix"], expected_paths=["calc.py", "never-touched.py"])
+    result = codecheck_module.verify_claim(
+        demo["repo"], claim, worktree_parent=tmp_path)
+    assert result["status"] == "verified-failure"
+    assert _status_of(result["checks"], "path-changed-0") is True
+    assert _status_of(result["checks"], "path-changed-1") is False
+    assert _status_of(result["checks"], "tests-pass") is True
+
+
+@needs_harness
+def test_regression_separates_existence_from_behavior(demo, tmp_path):
+    """The change exists AND the behavior is wrong: judged apart."""
+    claim = codecheck_module.demo_claim(demo["regression"])
+    result = codecheck_module.verify_claim(
+        demo["repo"], claim, worktree_parent=tmp_path)
+    assert result["status"] == "verified-failure"
+    assert _status_of(result["checks"], "path-changed-0") is True
+    assert _status_of(result["checks"], "tests-pass") is False
+    assert result["test_record"]["exit_code"] != 0
+
+
+@needs_harness
+def test_missing_test_file_skips_execution_honestly(demo, tmp_path):
+    claim = codecheck_module.demo_claim(
+        demo["fix"], test_file="tests/test_nope.py")
+    result = codecheck_module.verify_claim(
+        demo["repo"], claim, worktree_parent=tmp_path)
+    assert result["status"] == "verified-failure"
+    assert _status_of(result["checks"], "test-file-present") is False
+    assert result["test_record"].get("skipped") == "commit missing" \
+        or result["test_record"]["exit_code"] is None
+    assert result["worktree"] is None
+
+
+# -- CI binding: staleness detector, never behavioral proof -------------
+
+
+@needs_harness
+def test_fresh_green_ci_passes(demo, tmp_path):
+    claim = codecheck_module.demo_claim(demo["fix"], ci={
+        "sha": demo["fix"], "conclusion": "success",
+        "url": "https://ci.example/jobs/9"})
+    result = codecheck_module.verify_claim(
+        demo["repo"], claim, worktree_parent=tmp_path)
+    assert result["status"] == "verified-success"
+    assert _status_of(result["checks"], "ci-green") is True
+
+
+@needs_harness
+def test_stale_ci_fails_on_binding(demo, tmp_path):
+    claim = codecheck_module.demo_claim(demo["fix"], ci={
+        "sha": demo["base"], "conclusion": "success",
+        "url": "https://ci.example/jobs/1"})
+    result = codecheck_module.verify_claim(
+        demo["repo"], claim, worktree_parent=tmp_path)
+    assert result["status"] == "verified-failure"
+    assert _status_of(result["checks"], "ci-bound-to-sha") is False
+
+
+@needs_harness
+def test_green_ci_never_saves_failing_tests(demo, tmp_path):
+    """Unrelated green CI plus red behavior: behavior decides."""
+    claim = codecheck_module.demo_claim(demo["regression"], ci={
+        "sha": demo["regression"], "conclusion": "success",
+        "url": "https://ci.example/jobs/2"})
+    result = codecheck_module.verify_claim(
+        demo["repo"], claim, worktree_parent=tmp_path)
+    assert result["status"] == "verified-failure"
+    assert _status_of(result["checks"], "ci-green") is True
+    assert _status_of(result["checks"], "tests-pass") is False
+
+
+# -- owner approvals -----------------------------------------------------
+
+
+@needs_harness
+def test_review_required_and_attested(demo, tmp_path):
+    claim = codecheck_module.demo_claim(
+        demo["fix"], require_review=True, reviewer="owner")
+    result = codecheck_module.verify_claim(
+        demo["repo"], claim, worktree_parent=tmp_path,
+        approvals={demo["fix"]: "owner"})
+    assert result["status"] == "verified-success"
+    assert _status_of(result["checks"], "review-approved") is True
+
+
+@needs_harness
+def test_review_required_but_missing(demo, tmp_path):
+    claim = codecheck_module.demo_claim(
+        demo["fix"], require_review=True, reviewer="owner")
+    result = codecheck_module.verify_claim(
+        demo["repo"], claim, worktree_parent=tmp_path,
+        approvals={demo["base"]: "owner"})
+    assert result["status"] == "verified-failure"
+    assert _status_of(result["checks"], "review-approved") is False
+
+
+# -- hostile claims never execute ----------------------------------------
+
+
+def test_claim_validation_refuses_hostile_shapes():
+    good = codecheck_module.demo_claim("a" * 40)
+    assert codecheck_module.validate_claim(dict(good))["sha"] == "a" * 40
+    bad_shapes = [
+        {**good, "sha": "abc123"},
+        {**good, "sha": "HEAD"},
+        {**good, "sha": "a" * 39 + "g"},
+        {**good, "expected_paths": []},
+        {**good, "expected_paths": ["../escape.py"]},
+        {**good, "expected_paths": ["/etc/passwd"]},
+        {**good, "test_file": "../run.sh"},
+        {**good, "test_file": "/tmp/x.py"},
+        {**good, "test_file": "tests/a.py; rm -rf /"},
+        {**good, "test_file": "tests/not-python.txt"},
+        {**good, "test_command": "pytest-file --evil"},
+        {**good, "test_command": "bash"},
+        {**good, "bogus": 1},
+        {**good, "ci": {"sha": "a" * 40}},
+        {**good, "ci": {"sha": "short", "conclusion": "success"}},
+        {**good, "require_review": True},
+        {**good, "reviewer": "x"},
+        "not-an-object",
+        None,
+    ]
+    for bad in bad_shapes:
+        with pytest.raises(codecheck_module.ClaimError):
+            codecheck_module.validate_claim(bad)
+
+
+def test_unapproved_command_never_runs(tmp_path):
+    with pytest.raises(codecheck_module.ClaimError):
+        codecheck_module.run_approved(
+            "bash", "tests/test_calc.py", str(tmp_path))
+
+
+# -- isolation -----------------------------------------------------------
+
+
+def test_clean_env_drops_credentials_and_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("SSH_AUTH_SOCK", "/tmp/ssh")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "s3cret")
+    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy:9")
+    monkeypatch.setenv("HOME", "/Users/someone")
+    env = codecheck_module.clean_env(str(tmp_path))
+    blob = json.dumps(env)
+    for secret in ("/tmp/ssh", "s3cret", "tok", "proxy",
+                   "/Users/someone"):
+        assert secret not in blob
+    assert env["HOME"].startswith(str(tmp_path))
+    assert env["TMPDIR"].startswith(str(tmp_path))
+    assert env["PYTHONNOUSERSITE"] == "1"
+
+
+def test_sandbox_label_is_honest():
+    import shutil
+
+    prefix, label = codecheck_module.sandbox_prefix()
+    if shutil.which("sandbox-exec") is not None:
+        assert label.startswith("sandbox-exec")
+        assert prefix[:1] == ["sandbox-exec"]
+    elif shutil.which("unshare") is not None:
+        assert "unshare" in label
+    else:
+        assert label.startswith("none(")
+        assert prefix == []
+
+
+@needs_harness
+def test_run_record_names_its_sandbox(demo, tmp_path):
+    claim = codecheck_module.demo_claim(demo["fix"])
+    result = codecheck_module.verify_claim(
+        demo["repo"], claim, worktree_parent=tmp_path)
+    sandbox = result["test_record"]["sandbox"]
+    assert sandbox == codecheck_module.sandbox_prefix()[1]
+    assert sandbox != "not-run"
+
+
+# -- CLI -----------------------------------------------------------------
+
+
+@needs_harness
+def test_cli_demo_runs_all_four_scenarios():
+    done = subprocess.run(
+        [sys.executable, "-m", "veritas.codecheck", "--demo"],
+        capture_output=True, text=True, timeout=300,
+        cwd=str(Path(__file__).resolve().parent.parent))
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.count("[ok]") == 4
+
+
+@needs_harness
+def test_cli_repo_claim_exits_and_writes_receipt(demo, tmp_path):
+    claim_path = tmp_path / "claim.json"
+    claim_path.write_text(
+        json.dumps(codecheck_module.demo_claim(demo["fix"])),
+        encoding="utf-8")
+    receipt_path = tmp_path / "r.receipt.json"
+    done = subprocess.run(
+        [sys.executable, "-m", "veritas.codecheck",
+         "--repo", demo["repo"], "--claim", str(claim_path),
+         "--receipt-out", str(receipt_path)],
+        capture_output=True, text=True, timeout=300,
+        cwd=str(Path(__file__).resolve().parent.parent))
+    assert done.returncode == 0, done.stderr
+    summary = json.loads(done.stdout)
+    assert summary["status"] == "verified-success"
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    assert receipt["verification"]["verdict"] == "verified-success"
+    bad_path = tmp_path / "bad.json"
+    bad_path.write_text(
+        json.dumps(codecheck_module.demo_claim("0" * 40)),
+        encoding="utf-8")
+    done = subprocess.run(
+        [sys.executable, "-m", "veritas.codecheck",
+         "--repo", demo["repo"], "--claim", str(bad_path)],
+        capture_output=True, text=True, timeout=300,
+        cwd=str(Path(__file__).resolve().parent.parent))
+    assert done.returncode == 1, done.stderr
+
+
+def test_cli_usage_and_broken_claim_exit_2_and_3(tmp_path):
+    root = str(Path(__file__).resolve().parent.parent)
+    done = subprocess.run(
+        [sys.executable, "-m", "veritas.codecheck"],
+        capture_output=True, text=True, timeout=60, cwd=root)
+    assert done.returncode == 2
+    bad = tmp_path / "bad.json"
+    bad.write_text("{}", encoding="utf-8")
+    done = subprocess.run(
+        [sys.executable, "-m", "veritas.codecheck",
+         "--repo", str(tmp_path), "--claim", str(bad)],
+        capture_output=True, text=True, timeout=60, cwd=root)
+    assert done.returncode == 3
