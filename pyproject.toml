@@ -54,12 +54,12 @@ chimera = "chimera.cli:main"
 # `tests/` (which has an `__init__.py`), so setuptools' automatic
 # discovery would fail with "multiple top-level packages discovered".
 # G11: the full platform ships — agent, harness, workbench, contracts,
-# guard, nexus — so a clean install can run, verify and inspect. All
-# seven are stdlib-only at import time (Playwright imports lazily);
+# guard, nexus, tools — so a clean install can run, verify and inspect. All
+# eight are stdlib-only at import time (Playwright imports lazily);
 # pinned in tests/test_g11_packaging.py, which installs the wheel
 # into a venv.
 packages = ["chimera", "adapters", "benchmarks", "workbench",
-            "veritas", "guard", "nexus"]
+            "veritas", "guard", "nexus", "tools"]
 
 [tool.setuptools.package-data]
 # Byte-identical copies of demo_app/index.html + contact.html (pinned

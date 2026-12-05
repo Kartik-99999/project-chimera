@@ -1,0 +1,111 @@
+"""Browser tools: act through a netguard-protected page.
+
+The page comes from the caller (the workbench executor installs
+G01 network policy on its contexts); these tools add a second
+layer: http(s) navigation only to explicitly approved origins
+(``file://`` demo pages always allowed), strict selectors/values,
+playwright-enforced timeouts, and an INDEPENDENT re-read after
+every act — the observation never trusts the action's return.
+"""
+
+from __future__ import annotations
+
+import urllib.parse
+from typing import Any, Dict
+
+from tools.tools import Tool, ToolContext, ToolDeniedError, ToolSpec, register
+
+_TIMEOUT_MS = 15000
+
+
+def _need_page(ctx: ToolContext) -> Any:
+    page = ctx.page
+    if page is None:
+        raise ToolDeniedError("browser tools need ctx.page")
+    return page
+
+
+def _origin_allowed(url: str, origins: tuple) -> bool:
+    parts = urllib.parse.urlparse(url)
+    if parts.scheme == "file":
+        return True
+    if parts.scheme not in ("http", "https"):
+        return False
+    origin = f"{parts.scheme}://{parts.hostname or ''}"
+    if parts.port:
+        origin += f":{parts.port}"
+    return origin in origins
+
+
+def _navigate(params: Dict[str, Any], ctx: ToolContext,
+              budget: float) -> tuple:
+    url = params["url"]
+    if not _origin_allowed(url, ctx.origins):
+        raise ToolDeniedError(f"origin not approved for {url!r}")
+    page = _need_page(ctx)
+    page.goto(url, timeout=min(budget, 60.0) * 1000)
+    # Independent re-read: fresh property reads after load.
+    observation = {"url": page.url, "title": page.title()}
+    return {"navigated": True}, observation
+
+
+def _snapshot(params: Dict[str, Any], ctx: ToolContext,
+              budget: float) -> tuple:
+    page = _need_page(ctx)
+    observation = {"url": page.url, "title": page.title()}
+    return dict(observation), observation
+
+
+def _fill(params: Dict[str, Any], ctx: ToolContext,
+          budget: float) -> tuple:
+    page = _need_page(ctx)
+    selector, value = params["selector"], params["value"]
+    page.fill(selector, value,
+              timeout=min(budget, 60.0) * 1000)
+    # Independent re-read through a fresh locator.
+    seen = page.input_value(selector)
+    observation = {"selector": selector, "value": seen,
+                   "matches": seen == value}
+    return {"filled": True}, observation
+
+
+def _click(params: Dict[str, Any], ctx: ToolContext,
+           budget: float) -> tuple:
+    page = _need_page(ctx)
+    selector = params["selector"]
+    page.click(selector, timeout=min(budget, 60.0) * 1000)
+    observation = {"selector": selector, "url": page.url,
+                   "title": page.title()}
+    return {"clicked": True}, observation
+
+
+def _read_text(params: Dict[str, Any], ctx: ToolContext,
+               budget: float) -> tuple:
+    page = _need_page(ctx)
+    text = page.inner_text(params["selector"])
+    observation = {"selector": params["selector"], "text": text}
+    return {"text": text}, observation
+
+
+def register_all() -> None:
+    register(Tool(ToolSpec(
+        name="browser_navigate", effects=("browser.act",),
+        params={"url": str}, timeout_s=60.0,
+        description="Navigate the page (approved origins + file)"),
+        _navigate))
+    register(Tool(ToolSpec(
+        name="browser_snapshot", effects=("browser.read",),
+        params={}, timeout_s=30.0,
+        description="Read back url + title"), _snapshot))
+    register(Tool(ToolSpec(
+        name="browser_fill", effects=("browser.act",),
+        params={"selector": str, "value": str}, timeout_s=30.0,
+        description="Fill a field, then re-read it"), _fill))
+    register(Tool(ToolSpec(
+        name="browser_click", effects=("browser.act",),
+        params={"selector": str}, timeout_s=30.0,
+        description="Click, then re-read page state"), _click))
+    register(Tool(ToolSpec(
+        name="browser_read_text", effects=("browser.read",),
+        params={"selector": str}, timeout_s=30.0,
+        description="Read an element's text"), _read_text))

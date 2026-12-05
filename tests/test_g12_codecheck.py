@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from tools import sandbox as sandbox_module
 from veritas import codecheck as codecheck_module
 
 def _harness_ok():
@@ -293,7 +294,7 @@ def test_clean_env_drops_credentials_and_home(tmp_path, monkeypatch):
     monkeypatch.setenv("GITHUB_TOKEN", "tok")
     monkeypatch.setenv("HTTPS_PROXY", "http://proxy:9")
     monkeypatch.setenv("HOME", "/Users/someone")
-    env = codecheck_module.clean_env(str(tmp_path))
+    env = sandbox_module.clean_env(str(tmp_path))
     blob = json.dumps(env)
     for secret in ("/tmp/ssh", "s3cret", "tok", "proxy",
                    "/Users/someone"):
@@ -308,11 +309,11 @@ def test_clean_env_drops_credentials_and_home(tmp_path, monkeypatch):
 def test_sandbox_label_is_honest():
     import shutil
 
-    prefix, label = codecheck_module.sandbox_prefix()
-    if codecheck_module._sandbox_labels()[0] == "sandbox-exec":
+    prefix, label = sandbox_module.sandbox_prefix()
+    if sandbox_module._sandbox_labels()[0] == "sandbox-exec":
         assert label == "sandbox-exec(net)"
         assert prefix[:1] == ["sandbox-exec"]
-    elif codecheck_module._sandbox_labels()[0] == "unshare":
+    elif sandbox_module._sandbox_labels()[0] == "unshare":
         assert label == "unshare(netns)"
     else:
         assert shutil.which("sandbox-exec") is None
@@ -327,7 +328,7 @@ def test_sandbox_prefix_is_verified_by_negative_control():
     if shutil.which("sandbox-exec") is None \
             and shutil.which("unshare") is None:
         pytest.skip("no OS sandbox to verify")
-    mechanism, label = codecheck_module._sandbox_labels()
+    mechanism, label = sandbox_module._sandbox_labels()
     assert mechanism in ("sandbox-exec", "unshare"), label
 
 
@@ -336,7 +337,7 @@ def test_run_record_names_its_mechanism(demo, tmp_path):
     claim = codecheck_module.demo_claim(demo["fix"])
     result = codecheck_module.verify_claim(
         demo["repo"], claim, worktree_parent=tmp_path)
-    mechanism, _ = codecheck_module._sandbox_labels()
+    mechanism, _ = sandbox_module._sandbox_labels()
     want = {"sandbox-exec": "sandbox-exec(net+fs)",
             "unshare": "unshare(netns)"}.get(mechanism)
     assert want is not None
@@ -346,7 +347,7 @@ def test_run_record_names_its_mechanism(demo, tmp_path):
 @needs_harness
 def test_require_sandbox_refuses_without_mechanism(
         demo, tmp_path, monkeypatch):
-    monkeypatch.setattr(codecheck_module, "_sandbox_cache",
+    monkeypatch.setattr(sandbox_module, "_sandbox_cache",
                         (None, "none(test)"))
     claim = codecheck_module.demo_claim(demo["fix"])
     with pytest.raises(codecheck_module.ClaimError,

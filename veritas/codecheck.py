@@ -27,7 +27,6 @@ files. See ``docs/CLI.md``.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -40,6 +39,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
+from tools import sandbox as sandbox_module
 from veritas import contracts as contracts_module
 
 PRODUCER = "veritas-codecheck/1"
@@ -56,94 +56,6 @@ APPROVED_COMMANDS: Dict[str, Tuple[str, ...]] = {
     "pytest-file": ("python", "-m", "pytest", "-q", "-p",
                     "no:cacheprovider", "{test_file}"),
 }
-
-_SANDBOX_NET_PROFILE = "(version 1) (allow default) (deny network*)"
-
-_sandbox_cache: Optional[Tuple[Optional[str], str]] = None
-
-
-def _sandbox_labels() -> Tuple[Optional[str], str]:
-    """Probe the OS network sandbox, positive AND negative control.
-
-    Returns (mechanism, label). The negative control binds a
-    loopback listener in THIS process and requires a sandboxed
-    child to FAIL to connect — a neutered sandbox reports as
-    absent, never as effective. Cached per process (~200 ms once).
-    """
-    global _sandbox_cache
-    if _sandbox_cache is not None:
-        return _sandbox_cache
-    _sandbox_cache = _probe_sandbox()
-    return _sandbox_cache
-
-
-def _probe_sandbox() -> Tuple[Optional[str], str]:
-    import socket
-
-    candidates: List[Tuple[str, List[str]]] = []
-    if shutil.which("sandbox-exec") is not None:
-        candidates.append((
-            "sandbox-exec",
-            ["sandbox-exec", "-p", _SANDBOX_NET_PROFILE]))
-    if shutil.which("unshare") is not None:
-        candidates.append(("unshare", ["unshare", "-n", "-r"]))
-    for mechanism, prefix in candidates:
-        alive = subprocess.run(
-            prefix + (["/usr/bin/true"] if mechanism == "sandbox-exec"
-                      else ["true"]),
-            capture_output=True, timeout=30, check=False)
-        if alive.returncode != 0:
-            continue
-        # Negative control: a listener WE hold must be unreachable
-        # from inside the sandbox.
-        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        try:
-            listener.bind(("127.0.0.1", 0))
-            listener.listen(1)
-            port = listener.getsockname()[1]
-            attempt = subprocess.run(
-                prefix + [sys.executable, "-I", "-c",
-                          "import socket; socket.create_connection("
-                          f"('127.0.0.1', {port}), timeout=5)"],
-                capture_output=True, timeout=30, check=False)
-        except OSError:
-            continue
-        finally:
-            listener.close()
-        if attempt.returncode != 0:
-            label = "sandbox-exec(net+fs)" if mechanism == \
-                "sandbox-exec" else "unshare(netns)"
-            return mechanism, label
-    return None, "none(no OS network sandbox probed alive)"
-
-
-def sandbox_prefix(workdir: Optional[str] = None
-                   ) -> Tuple[List[str], str]:
-    """Sandbox argv for a test run plus its honest label.
-
-    macOS wraps network denial with file-write containment to the
-    resolved worktree (reads stay allowed: the interpreter needs
-    the whole prefix). Linux namespaces cover the network only —
-    the label says exactly that. No mechanism yields ([], none..).
-    """
-    mechanism, label = _sandbox_labels()
-    if mechanism == "sandbox-exec" and workdir is not None:
-        resolved = str(Path(workdir).resolve())
-        if any(c in resolved for c in ("\"", "\\", "\n", "\x00")):
-            raise ClaimError(
-                f"workdir {resolved!r} cannot be sandboxed safely")
-        profile = ("(version 1) (allow default) (deny network*) "
-                   "(deny file-write*) "
-                   f"(allow file-write* (subpath \"{resolved}\")) "
-                   "(allow file-write* (literal \"/dev/null\"))")
-        return ["sandbox-exec", "-p", profile], label
-    if mechanism == "sandbox-exec":
-        return (["sandbox-exec", "-p", _SANDBOX_NET_PROFILE],
-                "sandbox-exec(net)")
-    if mechanism == "unshare":
-        return ["unshare", "-n", "-r"], label
-    return [], label
-
 
 class ClaimError(ValueError):
     """The claim or its environment is unusable (loud, never judged)."""
@@ -337,39 +249,6 @@ def load_approvals_file(path: Any) -> Dict[str, str]:
 # -- isolated execution --------------------------------------------------
 
 
-def clean_env(workdir: str) -> Dict[str, str]:
-    """Minimal child environment: nothing inherited is trusted.
-
-    Credentials, tokens, proxies, and home-directory config
-    (``.gitconfig``, ``.ssh``) never reach the test process; the
-    temp/home dirs point inside the disposable worktree.
-    """
-    tmp = str(Path(workdir) / "tmp")
-    env = {
-        "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
-        "HOME": tmp,
-        "TMPDIR": tmp,
-        "TEMP": tmp,
-        "TMP": tmp,
-        "LANG": "C",
-        "LC_ALL": "C",
-        "TZ": "UTC",
-        "PYTHONNOUSERSITE": "1",
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "PYTHONHASHSEED": "0",
-        # Third-party plugins autoload into every pytest run; the
-        # blessed corpus is plain asserts, so the extra TCB (and its
-        # writes outside the worktree) stays off.
-        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
-        "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_CONFIG_GLOBAL": os.devnull,
-    }
-    if os.name == "nt":
-        env["SYSTEMROOT"] = os.environ.get("SYSTEMROOT", r"C:\Windows")
-        env["PATH"] = os.environ.get("PATH", "")
-    return env
-
-
 def _preflight_pretest() -> None:
     """Prove the harness can run tests before judging any code.
 
@@ -378,13 +257,12 @@ def _preflight_pretest() -> None:
     Runs from a fresh owner-only directory (never world-writable
     /tmp: ``-c`` prepends cwd to sys.path) in isolated mode.
     """
-    private = tempfile.mkdtemp(prefix="codecheck-preflight-")
+    private = sandbox_module.mkdtemp_owned("codecheck-preflight-")
     try:
-        os.chmod(private, 0o700)
         completed = subprocess.run(
             [sys.executable, "-I", "-c", "import pytest"],
             capture_output=True, text=True, timeout=60, check=False,
-            cwd=private, env=clean_env(private))
+            cwd=private, env=sandbox_module.clean_env(private))
     except Exception as exc:
         raise ClaimError(
             f"test harness is broken: {exc}") from exc
@@ -395,23 +273,6 @@ def _preflight_pretest() -> None:
             "test harness is broken: this interpreter "
             f"({sys.executable}) cannot import pytest; "
             "install the dev dependencies first")
-
-
-def _kill_group(proc: Any) -> None:
-    """SIGKILL the run's whole process group (stragglers included)."""
-    import signal
-
-    try:
-        if os.name == "nt":
-            proc.kill()
-        else:
-            os.killpg(proc.pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError, OSError):
-        pass
-    try:
-        proc.kill()
-    except OSError:
-        pass
 
 
 def run_approved(command_id: str, test_file: str, workdir: str, *,
@@ -432,47 +293,17 @@ def run_approved(command_id: str, test_file: str, workdir: str, *,
     # `--` seals the option boundary: even a hostile test_file that
     # slipped validation is parsed as a path, never an option.
     argv = argv[:-1] + ["--", argv[-1]]
-    prefix, sandbox = sandbox_prefix(workdir)
-    tmp = Path(workdir) / "tmp"
-    tmp.mkdir(parents=True, exist_ok=True)
-    started = time.monotonic()
+    try:
+        isolated = sandbox_module.run_isolated(
+            argv, workdir, timeout=timeout)
+    except sandbox_module.SandboxError as exc:
+        raise ClaimError(str(exc)) from exc
     record: Dict[str, Any] = {
         "command_id": command_id,
         "argv0": Path(argv[0]).name,
         "test_file": test_file,
-        "timed_out": False,
-        "sandbox": sandbox,
     }
-    # Own process group (start_new_session): after the wait — pass,
-    # fail, or timeout — the WHOLE group is SIGKILLed, so daemonized
-    # grandchildren can neither wedge the log pipes nor survive to
-    # tamper with the verdict afterwards. (A payload that calls
-    # setsid() itself escapes the group; see the threat model.)
-    proc = subprocess.Popen(
-        prefix + argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        text=True, cwd=workdir, env=clean_env(workdir),
-        start_new_session=True)
-    try:
-        proc.wait(timeout=max(1.0, timeout))
-    except subprocess.TimeoutExpired:
-        record["timed_out"] = True
-    finally:
-        _kill_group(proc)
-    out, err = proc.communicate()
-    output = (out or "") + (err or "")
-    if not record["timed_out"]:
-        # A real exit code is decisive evidence (pass or fail).
-        record["exit_code"] = proc.returncode
-    # On timeout exit_code stays ABSENT: missing evidence abstains
-    # (None) instead of misjudging a wedged run as broken code.
-    log = output[:LOG_CAP]
-    record.update({
-        "elapsed_s": round(time.monotonic() - started, 3),
-        "truncated": len(output) > LOG_CAP,
-        "log_sha256": hashlib.sha256(
-            output.encode("utf-8")).hexdigest(),
-        "log_tail": log[-4000:],
-    })
+    record.update(isolated)
     return record
 
 
@@ -668,7 +499,7 @@ def verify_claim(repo: Any, claim: Mapping[str, Any], *,
     }
     if exists and test_present:
         _preflight_pretest()
-        _prefix, sandbox_label = sandbox_prefix()
+        _prefix, sandbox_label = sandbox_module.sandbox_prefix()
         if require_sandbox and not _prefix:
             raise ClaimError(
                 f"no OS network sandbox on this host "
