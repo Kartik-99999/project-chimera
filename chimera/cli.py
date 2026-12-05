@@ -47,7 +47,7 @@ def cmd_doctor(_args: Any) -> int:
     import importlib
 
     for name in ("chimera", "adapters", "benchmarks", "workbench",
-                 "veritas", "guard", "nexus", "tools"):
+                 "veritas", "guard", "nexus", "tools", "mcp"):
         try:
             module = importlib.import_module(name)
             report["packages"][name] = getattr(
