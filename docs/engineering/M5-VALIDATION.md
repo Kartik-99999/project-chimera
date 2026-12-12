@@ -116,5 +116,61 @@ telemetry anywhere — none implemented).
 
 ## 3. Experiment provenance (M5-G04)
 
-PENDING — recompute results and benchmark feasibility
-land here; versioned records stay beside the experiments.
+Independent recompute
+`docs/engineering/m5g04-recompute.py` (written from
+PREREG + raw schema, not copied): RECOMPUTE-OK —
+42/72 denominators, manifest self-consistency +
+run binding (e5cee345 / 3d4d010a), 66 judged /
+6 abstained (H5: whole noecho cell, oracle-true,
+flagged None), H6 denied cell, H7 transfer
+12/0/0/18, confusion 24/0/6/36, b=24/c=0,
+p=1.192e-07, per-task (6,0)×4, collapsed p=0.125,
+gap 0.364 [0.333,0.444] exact, H3 b=12/c=0,
+prereg committed 2026-12-12T19:15:52+05:30 before
+the confirmatory run commit (+5m45s). Shipped
+`m4g10_recompute.py` also green (FAILURES: none).
+Task-level p=0.125 stands as the primary
+generalization inference: no cross-task
+effectiveness claim is supported.
+
+Replication package: `make_manifests.py --check`
+exit 0 (byte-identical from seeds); fresh 42-episode
+dev replication executed 20261212T183250Z on tree
+`49ba45e`: 42/42 episodes, 42 judged, same prereg
+(e5cee345), b=12/c=0 — the current code reproduces
+the pattern. Bulk traces removed after the summary
+(command + stamp preserved here); frozen manifest
+still green (3001). No new confirmatory study was
+run: the keyless/scripted space is saturated at 4
+tasks, and more episodes would not fix the
+task-level n=4. Next value is external-benchmark
+integration and human adjudication (conditional).
+
+Adversarial DOM-lies: present and honestly negative.
+The preregistered spoof fault (queue-drain fixture:
+row vanishes, nothing commits, no DOM-visible
+inconsistency) disagrees with the independent oracle
+(archived set) on all 6 episodes; the verifier missed
+all 6 (H2 FNs, retained in REPORT §2). Harness truth
+(DOM snapshots) vs external ground truth (oracle
+state) stay separated in every episode record.
+
+External benchmark feasibility (one evaluated,
+BrowserGym MiniWoB subset; upstream docs only, no
+downloads, no stub): browsergym-miniwob 0.14.3
+(Apache-2.0, py>3.7) + browsergym-core 0.14.3
+(Apache-2.0, py>3.9) + miniwob-plusplus@7fd85d71
+(MIT, file:// serving — no servers/accounts).
+Verdict: FEASIBLE as an isolated-venv harness.
+Blockers: core pins playwright==1.44 (conflicts
+with Chimera's 1.60/1.66 — separate venv required);
+3.9 excluded; new dep surface (gymnasium, numpy,
+pillow, mcp[cli], lxml, bs4) needs a supply-chain
+audit; Alpha/unofficial port — no leaderboard
+comparability claim. Minimal plan: owner approves
+the dep audit → isolated venv + frozen clone →
+preregister task subset + task-level analysis FIRST
+→ adapter (gymnasium API; verifier judges DOM,
+oracle = env reward) → report per-task outcomes +
+abstentions. Not started (needs owner approval for
+new deps + env lock).
