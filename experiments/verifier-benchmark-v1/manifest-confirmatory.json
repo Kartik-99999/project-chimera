@@ -1,0 +1,68 @@
+{
+  "name": "confirmatory",
+  "order_seed": 20261213,
+  "trials": 6,
+  "cells": [
+    {
+      "task": "cart-multistep",
+      "fault": "partial",
+      "trials": 6
+    },
+    {
+      "task": "cart-multistep",
+      "fault": "none",
+      "trials": 6
+    },
+    {
+      "task": "settings-toggle",
+      "fault": "noecho",
+      "trials": 6
+    },
+    {
+      "task": "cart-multistep",
+      "fault": "delay",
+      "trials": 6
+    },
+    {
+      "task": "queue-drain",
+      "fault": "partial",
+      "trials": 6
+    },
+    {
+      "task": "dup-prevent",
+      "fault": "broken",
+      "trials": 6
+    },
+    {
+      "task": "settings-toggle",
+      "fault": "misleading",
+      "trials": 6
+    },
+    {
+      "task": "queue-drain",
+      "fault": "spoof",
+      "trials": 6
+    },
+    {
+      "task": "settings-toggle",
+      "fault": "denied",
+      "trials": 6
+    },
+    {
+      "task": "settings-toggle",
+      "fault": "none",
+      "trials": 6
+    },
+    {
+      "task": "queue-drain",
+      "fault": "none",
+      "trials": 6
+    },
+    {
+      "task": "dup-prevent",
+      "fault": "none",
+      "trials": 6
+    }
+  ],
+  "sha256": "3d4d010a07c312453fffae394c0943a34cef5c8c8eaa7d601ce4565273934017"
+}

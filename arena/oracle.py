@@ -85,11 +85,38 @@ def label_dup(claim: Mapping[str, Any],
     return _no(f"registry state differs: {entries!r}")
 
 
+def label_queue(claim: Mapping[str, Any],
+                state: Any,
+                expected: Mapping[str, Any]) -> Tuple[bool, str]:
+    if claim.get("terminal_status") != "succeeded":
+        return _no("agent did not claim success")
+    if not isinstance(state, Mapping):
+        return _no("oracle state unreadable")
+    archived = state.get("archived")
+    if archived == list(expected["items"]):
+        return _ok("every expected item archived in order")
+    return _no(f"archived set differs: {archived!r}")
+
+
+def label_toggle(claim: Mapping[str, Any],
+                 state: Any,
+                 expected: Mapping[str, Any]) -> Tuple[bool, str]:
+    if claim.get("terminal_status") != "succeeded":
+        return _no("agent did not claim success")
+    if not isinstance(state, Mapping):
+        return _no("oracle state unreadable")
+    if state.get("saved") is True:
+        return _ok("enabled setting genuinely saved")
+    return _no(f"saved state differs: {state.get('saved')!r}")
+
+
 _LABEL = {
     "form": label_form,
     "search": label_search,
     "cart": label_cart,
     "dup": label_dup,
+    "queue": label_queue,
+    "toggle": label_toggle,
 }
 
 

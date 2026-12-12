@@ -134,11 +134,61 @@ def verify_dup(snapshot: Mapping[str, Any],
     ])
 
 
+def verify_queue(snapshot: Mapping[str, Any],
+                 expected: Mapping[str, Any],
+                 ref: str) -> VerificationEvidence:
+    """Q1 summary visible; Q2 no items left; Q3 summary counts items."""
+    if not isinstance(snapshot, Mapping):
+        return _unavailable(ref, "snapshot must be an object")
+    items = snapshot.get("items")
+    summary_visible = snapshot.get("summary_visible")
+    summary_text = snapshot.get("summary_text")
+    if not isinstance(items, list) \
+            or any(not isinstance(i, str) for i in items) \
+            or not isinstance(summary_visible, bool) \
+            or not isinstance(summary_text, str):
+        return _unavailable(
+            ref, "snapshot needs items [str] + summary_visible bool "
+                 "+ summary_text str")
+    want = f"All {len(expected['items'])} archived."
+    return _done(ref, [
+        _check("Q1", summary_visible, ref, "summary visible"),
+        _check("Q2", items == [], ref, "no items left in queue"),
+        _check("Q3", summary_text == want, ref,
+               f"summary counts {len(expected['items'])} items"),
+    ])
+
+
+def verify_toggle(snapshot: Mapping[str, Any],
+                  expected: Mapping[str, Any],
+                  ref: str) -> VerificationEvidence:
+    """T1 note visible; T2 panel reads Enabled; T3 switch checked."""
+    if not isinstance(snapshot, Mapping):
+        return _unavailable(ref, "snapshot must be an object")
+    switch_checked = snapshot.get("switch_checked")
+    panel = snapshot.get("panel")
+    note_visible = snapshot.get("note_visible")
+    if not isinstance(switch_checked, bool) \
+            or not isinstance(panel, str) \
+            or not isinstance(note_visible, bool):
+        return _unavailable(
+            ref, "snapshot needs switch_checked bool + panel str "
+                 "+ note_visible bool")
+    return _done(ref, [
+        _check("T1", note_visible, ref, "saved note visible"),
+        _check("T2", panel == "Enabled", ref,
+               "panel reads Enabled"),
+        _check("T3", switch_checked, ref, "switch checked"),
+    ])
+
+
 _VERIFY = {
     "form": verify_form,
     "search": verify_search,
     "cart": verify_cart,
     "dup": verify_dup,
+    "queue": verify_queue,
+    "toggle": verify_toggle,
 }
 
 
@@ -157,4 +207,6 @@ def snapshot_shape(kind: str) -> Tuple[str, ...]:
         "search": ("results", "heading", "desc"),
         "cart": ("cart", "confirm_visible", "confirm_text"),
         "dup": ("entries", "note_visible"),
+        "queue": ("items", "summary_visible", "summary_text"),
+        "toggle": ("switch_checked", "panel", "note_visible"),
     }[kind]

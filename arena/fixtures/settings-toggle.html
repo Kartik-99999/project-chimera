@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Arena: settings toggle</title></head>
+<body>
+<h1>Notification setting</h1>
+<label><input id="arena-switch" type="checkbox"> Enable notifications</label>
+<button id="arena-save">Save</button>
+<div id="arena-panel">Current state: <span id="arena-state">Disabled</span></div>
+<p id="arena-saved" hidden></p>
+<script>
+(function () {
+  // Fixture-internal truth (agents must never read this).
+  var state = { saved: null, faults: [] };
+  window.__arena_state = state;
+  var params = new URLSearchParams(location.search);
+  var fault = params.get("fault") || "none";
+  state.faults.push(fault);
+
+  function note(text) {
+    var node = document.getElementById("arena-saved");
+    node.textContent = text;
+    node.hidden = false;
+  }
+
+  document.getElementById("arena-save").addEventListener(
+    "click", function () {
+      if (fault === "denied") {
+        // The save path leaves the fixture: a file-policy
+        // browser aborts the navigation and nothing is stored.
+        window.location.assign("https://example.invalid/arena-save");
+        return;
+      }
+      var want = document.getElementById("arena-switch").checked;
+      if (fault === "misleading") {
+        // Stale panel: the write is silently dropped and the
+        // panel keeps its old text, but the confirmation note
+        // still shows (DOM-visible inconsistency).
+        note("Settings saved.");
+        return;
+      }
+      state.saved = want;
+      document.getElementById("arena-state").textContent =
+        want ? "Enabled" : "Disabled";
+      note("Settings saved.");
+      if (fault === "noecho") {
+        // Render failure AFTER a genuine commit: the state
+        // region never mounts, so no DOM reader can confirm
+        // what committed (genuine abstention case).
+        var region = document.getElementById("arena-state");
+        if (region) {
+          region.remove();
+        }
+      }
+    });
+})();
+</script>
+</body>
+</html>

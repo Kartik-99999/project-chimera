@@ -26,15 +26,18 @@ PILOT = ROOT / "experiments" / "arena-pilot-v1"
 # -- registry ----------------------------------------------------------
 
 
-def test_registry_has_four_tasks_two_splits():
+def test_registry_has_six_tasks_two_splits():
+    # G10 extends the registry with queue-drain + settings-toggle;
+    # the pilot's own 12-cell manifest stays frozen separately.
     assert sorted(TASKS) == [
         "cart-multistep", "dup-prevent", "form-create",
-        "search-retrieve"]
+        "queue-drain", "search-retrieve", "settings-toggle"]
     assert {t.split for t in TASKS.values()} == {"dev", "heldout"}
     for task in TASKS.values():
         assert "none" in task.faults
         assert (PILOT.parent.parent / "arena" / "fixtures"
                 / task.fixture).exists()
+        assert len(task.trial_sees) == len(task.trial_expected)
     with pytest.raises(ValueError):
         get_task("nope")
 

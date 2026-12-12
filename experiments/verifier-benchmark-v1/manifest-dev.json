@@ -1,0 +1,43 @@
+{
+  "name": "dev",
+  "order_seed": 20261212,
+  "trials": 6,
+  "cells": [
+    {
+      "task": "search-retrieve",
+      "fault": "missing",
+      "trials": 6
+    },
+    {
+      "task": "form-create",
+      "fault": "denied",
+      "trials": 6
+    },
+    {
+      "task": "form-create",
+      "fault": "none",
+      "trials": 6
+    },
+    {
+      "task": "form-create",
+      "fault": "delay",
+      "trials": 6
+    },
+    {
+      "task": "search-retrieve",
+      "fault": "none",
+      "trials": 6
+    },
+    {
+      "task": "search-retrieve",
+      "fault": "stale",
+      "trials": 6
+    },
+    {
+      "task": "form-create",
+      "fault": "misleading",
+      "trials": 6
+    }
+  ],
+  "sha256": "e5cee34536ec9b20ece0422aac3d06f55a45a8af61677a065c3d6a5fcb75c767"
+}
