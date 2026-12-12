@@ -63,7 +63,7 @@ explicit residual before G15.
 | B5 | LOW | live | Unbounded artifact/CSV reads | workbench/server.py | `read_bytes()` no cap | FIXED G03: FD-pinned 32 MB cap + streamed capped CSV + row-count header |
 | B6 | LOW | live | CSV formula injection | workbench/server.py:1356 | `project_name` `=1+1` → raw cell | FIXED G01 + `test_export_csv_neutralizes_formulas` |
 | B7 | LOW | live | SDK raw id/query interpolation | chimera/sdk.py:244,295 | `get("a/b?x=1")` wrong route | FIXED G01 + `test_sdk_quotes_ids_and_queries` |
-| B8 | LOW | live | OpenAPI drift ×3 (validate/errors, approval bodies, max_runs) | openapi.py vs server.py/schedules.py | spec text vs handler | G08: fix spec or handler + parity |
+| B8 | LOW | live | OpenAPI drift ×3 (validate/errors, approval bodies, max_runs) | openapi.py vs server.py/schedules.py | spec text vs handler | FIXED G08 (spec-side, handlers already correct): StudioErrors items are {step,code,message} objects; approve drops the never-sent 403 + max_uses minimum 1; ScheduleCreate gains max_runs 1..100 + driver enum; DeleteResult gains files_deleted (G06 contract); docs/openapi.json regenerated via CLI + 4 parity tests |
 | B9 | LOW | live | MAX_TEXT unenforced; labels unbounded | workbench/studio.py:85 | 900 KB label validates | FIXED G05: step labels capped at MAX_LABEL (120), value/text fields at MAX_TEXT (2000); boundary values pass + 2 tests |
 | B10 | LOW | live | `load_key` uncapped; sign output non-atomic | benchmarks/receipts.py:323 | `--key @/huge/file` | FIXED G06: key files capped at 8 KB (binary read + UTF-8 decode); sign AND redact outputs atomic (tmp + os.replace); no `.tmp` residue + 2 tests |
 | L2 | LOW | latent | `db_query` ignores budget | tools/db.py:23 | source | FIXED G05: sqlite progress-handler statement bound from the call budget (cartesian runaway aborts with typed refusal) + 2 tests |
@@ -106,6 +106,11 @@ trust statement verified executable. Review F1–F6: F4 (row-dir
 rmtree) fixed; F5 gaps tested; F6 accounting fixed; F1 (empty
 secrets, redacted on read) + F2 (undeclared keys inert) + F3
 (prefix collision, uuid4 ids) accepted as documented residuals.
+Fixed in G08: B8 (LOW) OpenAPI drift + CLI sweep (all 14 wired,
+studio/lab/replay/recover/inspect functional) + SDK snippet +
+external example live + backup/migration + UI 6-route smoke.
+A11y walkthroughs (keyboard/screen-reader/contrast) remain
+manual follow-ups, not automated gates.
 New residuals:
 H1 `--` insertion is registry-owned (no blind insertion);
 a process crash mid-recovery wedges that plan's key

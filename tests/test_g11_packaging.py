@@ -420,7 +420,7 @@ def test_clean_wheel_install_run_verify_inspect(tmp_path):
         assert need.returncode == 0, need.stderr
         done = run("codecheck", "--demo", timeout=280)
         assert done.returncode == 0, done.stderr + done.stdout
-        assert done.stdout.count("[ok]") == 4
+        assert done.stdout.count("[ok]") == 7
     finally:
         server.terminate()
         try:

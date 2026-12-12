@@ -64,7 +64,7 @@ this ledger only.
 | M4-G05 tool/MCP/workflow security | VERIFIED | Dash-slot refusal + MCP drift gate + wall-time/None budgets + bounded fs + file roots + db bound + schema validation + atomic retry budget + proxy pin + planner quoting + studio caps; M2 narrowed; L4 partial (documented); 32-test battery + trace battery + malicious fixtures green; review FIX→all fixed+tested (3 crash sites, FIFO, registry, semantics); 156 related green; ruff clean; `9f32ae2` remote-verified. |
 | M4-G06 evidence integrity/privacy | VERIFIED | Secret refusal+redaction + contained DELETE + sidecar sweep + key cap/atomic writes; 16-test battery + mutation battery green; review SHIP (F4/F5/F6 addressed); 201 related green; ruff clean; `805d720` remote-verified. |
 | M4-G07 Veritas semantic validation | VERIFIED | 16-contract matrix + cross-adapter binding + 7-scenario demo (per-check pins) via CLI+SDK; 93-test battery green; review FIX→all fixed+tested; 166 related green; ruff clean; `b1e390c` remote-verified. |
-| M4-G08 installed product + UX | NOT_STARTED | Depends G05–G07. Clean-venv wheel; CLI/SDK/OpenAPI parity; Command Center walkthroughs; no-key demo. |
+| M4-G08 installed product + UX | IN_PROGRESS | B8 fixed + spec regen; 16-test battery (parity, CLI sweep, SDK+example live, backup/migration, UI smoke) green; review SHIP (LOWs addressed); commit pending. |
 | M4-G09 reproduce browser research | NOT_STARTED | Depends G02, G03, G06, G07. Independent recompute + fresh Chromium runs; relocated-bundle replay. |
 | M4-G10 prereg + keyless benchmark | NOT_STARTED | Depends G09. Prereg before measurement; self-report vs baseline vs verifier. |
 | M4-G11 live-model eval | NOT_STARTED | Conditional: BLOCKED unless owner authorizes creds + budget. Prep cost estimator only. |
@@ -73,8 +73,8 @@ this ledger only.
 | M4-G14 docs + preview packaging | NOT_STARTED | Depends G08–G10, G13 (G11/G12 may stay conditional). README rewrite; preview candidate. |
 | M4-G15 adversarial review + delivery | NOT_STARTED | Depends all actionable. Separate review; FINAL-REPORT; draft PR; no merge/tag. |
 
-Counts: 8 VERIFIED / 0 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
-8 NOT_STARTED.
+Counts: 8 VERIFIED / 1 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
+7 NOT_STARTED.
 
 ## Footer (updated per goal)
 
