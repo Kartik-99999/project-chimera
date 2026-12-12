@@ -4,8 +4,11 @@ The page comes from the caller (the workbench executor installs
 G01 network policy on its contexts); these tools add a second
 layer: http(s) navigation only to explicitly approved origins
 (``file://`` demo pages always allowed), strict selectors/values,
-playwright-enforced timeouts, and an INDEPENDENT re-read after
-every act — the observation never trusts the action's return.
+playwright-enforced timeouts, Guard target capabilities for every
+consequential act (authorize-then-perform with single use, value
+binding, and purpose checks — never locator-direct), and an
+INDEPENDENT re-read after every act — the observation never
+trusts the action's return.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ from __future__ import annotations
 import urllib.parse
 from typing import Any, Dict
 
+from guard import targets as targets_module
 from tools.tools import Tool, ToolContext, ToolDeniedError, ToolSpec, register
 
 _TIMEOUT_MS = 15000
@@ -60,8 +64,13 @@ def _fill(params: Dict[str, Any], ctx: ToolContext,
           budget: float) -> tuple:
     page = _need_page(ctx)
     selector, value = params["selector"], params["value"]
-    page.fill(selector, value,
-              timeout=min(budget, 60.0) * 1000)
+    try:
+        targets_module.act(
+            page, page.locator(selector), "fill", value=value,
+            timeout_ms=int(min(budget, 60.0) * 1000))
+    except targets_module.TargetError as exc:
+        raise ToolDeniedError(
+            f"fill target failed Guard re-validation: {exc}") from exc
     # Independent re-read through a fresh locator.
     seen = page.input_value(selector)
     observation = {"selector": selector, "value": seen,
@@ -73,7 +82,13 @@ def _click(params: Dict[str, Any], ctx: ToolContext,
            budget: float) -> tuple:
     page = _need_page(ctx)
     selector = params["selector"]
-    page.click(selector, timeout=min(budget, 60.0) * 1000)
+    try:
+        targets_module.act(
+            page, page.locator(selector), "click",
+            timeout_ms=int(min(budget, 60.0) * 1000))
+    except targets_module.TargetError as exc:
+        raise ToolDeniedError(
+            f"click target failed Guard re-validation: {exc}") from exc
     observation = {"selector": selector, "url": page.url,
                    "title": page.title()}
     return {"clicked": True}, observation

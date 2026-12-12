@@ -25,9 +25,10 @@ exposure. `build/` is untracked local artifacts, not shipped.
 
 ## Release-surface blocking statement
 
-No live high/critical findings. The two highs (H1, H2) sit on
-unwired latent paths: **no Nexus/tool/MCP wiring may ship until
-H1+H2 are fixed and proven in M4-G05** (recorded dependency).
+No live high/critical findings. Of the two latent highs, H2 is
+FIXED (G04, proven by battery); H1 remains: **no Nexus/tool/MCP
+wiring may ship until H1 is fixed and proven in M4-G05**
+(recorded dependency).
 Mediums on live paths are assigned to G02–G06 below; none blocks
 the loopback preview by itself, but each must close or carry an
 explicit residual before G15.
@@ -37,12 +38,12 @@ explicit residual before G15.
 | ID | Sev | Live? | Title | Location | Repro | Disposition |
 |---|---|---|---|---|---|---|
 | H1 | HIGH | latent | Shell slot option injection; `--` promise false | tools/shell.py:18 | P1: `--version` → exit 0 `Python 3.9.6` | G05: refuse dash-slots + insert `--` (mirror codecheck) |
-| H2 | HIGH | latent | Browser tools bypass G03 capabilities | tools/browser.py:59 | source + G03 battery contrast | G04/G05: act via `targets.act`; BLOCKS wiring |
+| H2 | HIGH | latent | Browser tools bypass G03 capabilities | tools/browser.py | source + G03 battery contrast | FIXED G04: fill/click via `targets.act`; ambiguity test proves Guard path |
 | F-NET-3 | MED | live | 14 external agent drivers + studio/tools browse unmediated | chimera/agent.py, studio.py, tools/browser.py | 23 `new_context` sites; netguard only in baseline_b + arena | PARTIAL G02: owned origin closed via proxy; factory+origin REFUSED (F1); agent.py drivers residual documented (operator research only); tools/browser M5 → G05 |
 | F-NET-1 | MED | live | baseline_b ignores `install()` result | benchmarks/baseline_b.py | source (arena checked; baseline_b didn't) | FIXED G02: refuse ungoverned + `test_run_model_refuses_unroutable_context` |
 | F-NET-2 | MED | live | `install()` True when init-script fails | benchmarks/netguard.py | source (WS/Worker shield silently droppable) | FIXED G02: `verify_shield` + abandon; unit + browser tests |
-| F-TGT-1 | MED | live | Target capabilities multi-use in TTL | guard/targets.py:272 | P3: double `perform` → 2 clicks | G04: single-use for consequential actions |
-| F-TGT-2 | MED | live | Fill/select/press values unbound | guard/targets.py:272 | P4: no value field on capability | G04: bind exact params |
+| F-TGT-1 | MED | live | Target capabilities multi-use in TTL | guard/targets.py | P3: double `perform` → 2 clicks | FIXED G04: witness single-use registry + `test_double_perform_refused_and_acted_once` |
+| F-TGT-2 | MED | live | Fill/select/press values unbound | guard/targets.py | P4: no value field on capability | FIXED G04: sha256 value binding (plaintext never stored) + substitution tests |
 | B1 | MED | live | Schedule secrets persist verbatim + API-readable | workbench/schedules.py:151 | P5: `SUPER-SECRET-99` in row + GET | G06: refuse/redact secret vars in schedules |
 | B2 | MED | live | DELETE orphans artifact files | workbench/store.py:524 | P6: row gone, file remains | G06: contained file cleanup on delete |
 | M1 | MED | latent | MCP 2nd `connect()` re-freezes, skips drift gate | mcp/gateway.py:76 | register→connect→mutate→connect accepted | G05: diff on every connect |
@@ -51,7 +52,7 @@ explicit residual before G15.
 | M4 | MED | latent | `fs_read` reads whole file before 4 MB cap | tools/fs.py:49 | 100 MB sparse → full read then refuse | G05: bounded read |
 | M5 | MED | latent | `file://` any-path navigate + read-back exfil | tools/browser.py:28 | `file:///etc/…` → contents in observation | G02/G05: containment |
 | M6 | MED | latent | Container image floats on mutable tag | sandbox/workers.py:24 | `python:3.12-slim`, no digest | G13: digest pin |
-| F-TGT-3/L5 | LOW | live | Same-node attribute mutation unchecked | guard/targets.py:233 | source (href/formaction pass) | G04: attribute/purpose binding |
+| F-TGT-3/L5 | LOW | live | Same-node attribute mutation unchecked | guard/targets.py | source (href/formaction pass) | FIXED G04: href/form-action purpose snapshots + mutation tests |
 | L1 | LOW | live | Non-mapping scope → AttributeError | guard/authz.py:291 | P2: `'list' object has no attribute 'get'` | FIXED G01 + `test_authorize_malformed_scope_fails_closed` |
 | L4 | LOW | live | Recovery dup path skips authz (metadata); budget race | recovery/plans.py:149,206 | source (no unapproved execution) | G05: authorize dup path; atomic budget |
 | L6 | LOW | live | Proxy env honored in-process, scrubbed for children | tools/http.py:50, chimera/llm.py:348 | ProxyHandler active iff configured | G05/G13: pin + document |
@@ -81,6 +82,12 @@ escapes) + M8 (setsid-pipe unblock); M1/L1–L8 documented
 (per-file pin test; pre-settle evidence kept by design; CPU
 backstop; char units; point-in-time cap; mirror transient).
 New residual: aggregate scratch unbounded (documented).
+Fixed in G04: H2 (HIGH, latent) + F-TGT-1/2 (MED) + F-TGT-3/L5
+(LOW) + review findings 1–9 (type-tagged digests, formTok,
+method/enctype/target, name/value, registry fail-closed + TTL
+ceiling, anchor exfil attrs, SVG baseVal, tripwire). New
+residuals: handler-swap/shadow retargeting invisible
+(inherent, documented).
 
 ## Verified strong controls (spot-check of prior claims)
 

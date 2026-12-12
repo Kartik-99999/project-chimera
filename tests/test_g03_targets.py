@@ -137,11 +137,16 @@ def test_perform_rejects_non_string_values():
     """G06/m1: fill/press values must be strings — refused, never
     coerced into something the authorizer didn't see."""
     page, loc = _pair()
-    cap = authorize(page, loc, "fill")
+    with pytest.raises(TargetError, match="must be a string"):
+        authorize(page, loc, "fill", value=123)
+    assert loc.calls == []
+    cap = authorize(page, loc, "fill", value="ok")
     with pytest.raises(TargetError, match="must be a string"):
         perform(cap, page, "fill", value=123)
     assert loc.calls == []
-    cap = authorize(page, loc, "press")
+    with pytest.raises(TargetError, match="must be a string"):
+        authorize(page, loc, "press", value=["Enter"])
+    cap = authorize(page, loc, "press", value="Enter")
     with pytest.raises(TargetError, match="must be a string"):
         perform(cap, page, "press", value=["Enter"])
     assert loc.calls == []
@@ -193,7 +198,7 @@ def test_perform_rejects_moved_document():
 
 def test_perform_rejects_morphed_input():
     page, loc = _pair()
-    cap = authorize(page, loc, "fill")
+    cap = authorize(page, loc, "fill", value="x")
     loc.handle.morphed = ("input", "password")
     with pytest.raises(TargetError, match="morphed"):
         perform(cap, page, "fill", value="x")
@@ -384,7 +389,8 @@ def test_chromium_stale_ambiguous_morph_refused():
                 perform(cap, page, "click")
             with pytest.raises(TargetError, match="ambiguous"):
                 authorize(page, page.locator("button"), "click")
-            cap = authorize(page, page.locator("#name"), "fill")
+            cap = authorize(page, page.locator("#name"), "fill",
+                            value="x")
             page.evaluate("() => window.__g03_morph_name()")
             with pytest.raises(TargetError, match="morphed"):
                 perform(cap, page, "fill", value="x")

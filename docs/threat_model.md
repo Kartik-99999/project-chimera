@@ -657,3 +657,18 @@ in a threaded server is bounded-loud on failure; setsid escapees
 keep running but cannot wedge the run; lingering wedged threads
 are observable, not hidden. Battery:
 `tests/test_m4g03_isolation.py` (16 tests + 1 Linux-only).
+
+## 13. M4-G04 addendum (2026-12-12) — DOM target integrity
+
+Target capabilities are now single-use (witness registry, fail
+closed on saturation), bind the exact action value as a
+type-tagged hash (plaintext never stored; substitution refused),
+bind an 11-field purpose snapshot (link href/target/download/
+ping, button form action + overrides + value, owner-form
+identity + action + method + enctype + target, field name), and
+refuse lifetimes beyond ten minutes. Browser tools act through
+these capabilities (H2 fixed); a tripwire test forbids
+locator-direct acts in shipped code. New residuals (inherent):
+same-node event-handler swaps and shadow-DOM retargeting are
+invisible to any DOM snapshot. Battery:
+`tests/test_m4g04_targets.py` (20 tests, real Chromium).

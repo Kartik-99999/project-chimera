@@ -44,6 +44,7 @@ class StubHandle:
         self.hidden = False
         self.moved_doc: Optional[str] = None
         self.morphed: Optional[tuple] = None
+        self.drifted_purpose: Optional[Dict[str, str]] = None
 
     @property
     def owner_frame(self) -> StubFrame:
@@ -63,11 +64,18 @@ class StubHandle:
             raise RuntimeError("handle is detached")
         tag, input_type = self.morphed or (self._tag,
                                            self._input_type)
+        purpose = {"href": "", "target": "", "download": "",
+                   "ping": "", "name": "", "value": "",
+                   "formTok": "", "formAction": "", "method": "",
+                   "enctype": "", "formTarget": ""}
+        if self.drifted_purpose:
+            purpose.update(self.drifted_purpose)
         return {"tok": self._token, "connected": True,
                 "doc": (self.moved_doc
                         or getattr(self._page, "url",
                                    "stub://test/page")),
-                "tag": tag, "type": input_type}
+                "tag": tag, "type": input_type,
+                "purpose": purpose}
 
     def evaluate(self, script: str,
                  arg: Any = None) -> Dict[str, Any]:

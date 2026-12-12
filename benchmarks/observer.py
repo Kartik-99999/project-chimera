@@ -554,17 +554,20 @@ class RecordingLocator:
         return outcome
 
     def fill(self, value: str, **kwargs: Any) -> Any:
+        """DO NOT CALL from production: use guard.targets.act."""
         return self._record_call(
             FILL, {"value_length": len(value)},
             lambda: object.__getattribute__(self, "_locator").fill(
                 value, **kwargs))
 
     def click(self, **kwargs: Any) -> Any:
+        """DO NOT CALL from production: use guard.targets.act."""
         return self._record_call(
             CLICK, {},
             lambda: object.__getattribute__(self, "_locator").click(**kwargs))
 
     def select_option(self, value: Any = None, **kwargs: Any) -> Any:
+        """DO NOT CALL from production: use guard.targets.act."""
         return self._record_call(
             SELECT, {"value": str(value)},
             lambda: object.__getattribute__(
@@ -618,6 +621,11 @@ class RecordingPage:
         return outcome
 
     def fill(self, selector: str, value: str, **kwargs: Any) -> Any:
+        """DO NOT CALL from production: no Guard capability binds
+        this act. Consequential fills must go through
+        :func:`guard.targets.act`. Kept only because tests pin the
+        recording behavior (M4-G04 finding 9 tripwire enforces no
+        production callers)."""
         log = object.__getattribute__(self, "_log")
         page = object.__getattribute__(self, "_page")
         target = {"by": "css", "selector": selector,
@@ -631,6 +639,11 @@ class RecordingPage:
         return outcome
 
     def click(self, selector: str, **kwargs: Any) -> Any:
+        """DO NOT CALL from production: no Guard capability binds
+        this act. Consequential clicks must go through
+        :func:`guard.targets.act`. Kept only because tests pin the
+        recording behavior (M4-G04 finding 9 tripwire enforces no
+        production callers)."""
         log = object.__getattribute__(self, "_log")
         page = object.__getattribute__(self, "_page")
         target = {"by": "css", "selector": selector}
