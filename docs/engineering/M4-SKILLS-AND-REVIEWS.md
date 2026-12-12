@@ -79,6 +79,8 @@ the task it served and the artifact it changed.
 
 | 2026-12-12 | Adversarial review: G12 resolution tooling/guide (read-only) | general-purpose subagent `m4g12-review` | G12 package @ `c415028` base | Verdict SHIP: validation sound on all 9 rejection paths; merge append-only + idempotent + conflict/cross-packet refusal; CLI derives disagreements live, dry-run default; answer-key writer-only (adjudication zero mentions); real-packet pins re-verified (fd846db6/edfc55ea, 0/184); guide covers consent/COI/rubric/unauditable/disagreements; replication commands accurate; zero manufactured adjudications. 2 nits fixed: existing-out re-validation (+test), replication order wording. Machine review, not human sign-off |
 
+| 2026-12-12 | Adversarial review: G13 supply chain + CI (read-only) | general-purpose subagent `m4g13-review` | G13 record @ `68015b5` base | Verdict SHIP: drift diagnosis corroborated (unconstrained venv vs pinned outer; 3.9-green explained by constraints ceiling); fix user-faithful per README/QUICKSTART/CLI.md; pins 4/4 match; waiver 3.9-leg-only + documented; stress numbers match RESULTS.json, bounded, no network/models; 3.9-keep justified vs shipped contract; test diff purely additive (+11/-0). 2 nits fixed: ci.yml header date, REPEATS/docstring mismatch. Machine review, not human sign-off |
+
 ## Review disposition
 
 Findings from every review land in `M4-SECURITY-FINDINGS.md`

@@ -69,12 +69,12 @@ this ledger only.
 | M4-G10 prereg + keyless benchmark | VERIFIED | Prereg `d986911` precedes all measurement; 3-arm benchmark (42 dev + 72 confirmatory); H1-H7 all pass; D1 mechanical abort handled by the book (fix proven 42/42 identical, aborted run preserved); recompute 26/26; review SHIP (4 findings addressed); feasibility memo documents no-integration; 212 related green; ruff clean; `1871e00` remote-verified. |
 | M4-G11 live-model eval | BLOCKED | Prep complete: verified rate card + estimator + ceiling gate + approval runner + PREREG + template; 25 gate tests green; review SHIP. Zero trials (no approval/creds/budget); owner action in M4-G11-BLOCKED.md; `923d982` remote-verified. |
 | M4-G12 human adjudication | PARTIAL | Tooling verified: resolution recorder + resolve CLI + 11 synthetic tests; packet rechecked byte-stable 0/184, key hash-preserved; reviewer guide + replication doc; review SHIP (2 nits fixed). No reviewers assigned — owner action pending; `9dac515` remote-verified. |
-| M4-G13 supply chain + CI | NOT_STARTED | Depends G02–G08, G09 keyless. Full matrix + scans + research-smoke on final SHA. |
+| M4-G13 supply chain + CI | VERIFIED | Fixed the only CI failure (venv-local browser install); run 48985378184 all 10 jobs green on `68015b5` (1718×3 passed, 0 fail/skip; userns OK; ruff/audit/SBOM/gitleaks/smoke green); pins 4/4 re-verified; waiver scoped; 3.9 kept with EOL triggers; 5-scenario stress raw numbers; review SHIP (2 nits fixed); `68015b5` remote-verified. |
 | M4-G14 docs + preview packaging | NOT_STARTED | Depends G08–G10, G13 (G11/G12 may stay conditional). README rewrite; preview candidate. |
 | M4-G15 adversarial review + delivery | NOT_STARTED | Depends all actionable. Separate review; FINAL-REPORT; draft PR; no merge/tag. |
 
-Counts: 11 VERIFIED / 0 IN_PROGRESS / 1 PARTIAL / 1 BLOCKED /
-3 NOT_STARTED.
+Counts: 12 VERIFIED / 0 IN_PROGRESS / 1 PARTIAL / 1 BLOCKED /
+2 NOT_STARTED.
 
 ## Footer (updated per goal)
 
@@ -95,6 +95,7 @@ Counts: 11 VERIFIED / 0 IN_PROGRESS / 1 PARTIAL / 1 BLOCKED /
 - G10 HEAD: `1871e00` (remote verified equal).
 - G11 HEAD: `923d982` (remote verified equal; BLOCKED, keyless prep only).
 - G12 HEAD: `9dac515` (remote verified equal; PARTIAL, 0/184, tooling verified).
+- G13 HEAD: `68015b5` (remote verified equal; CI 10/10 green on this SHA).
 - Known residual risks carried into G01: origin-policy
   redirect-hop gap; ms check-and-act race; non-browser slot leak;
   same-user reads/session-escape/Linux-write/no-sandbox labels;

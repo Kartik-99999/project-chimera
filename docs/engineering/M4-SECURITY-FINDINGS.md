@@ -126,6 +126,9 @@ Blocked in G11: live-model eval fully gated (approval + env key
 Partial in G12: resolution tooling validated append-only with
 provenance; 0 findings. Packet intact, key preserved, 0/184 with
 no reviewers — owner nomination pending.
+Verified in G13: supply chain reviewed (pins, SBOM, waiver,
+secrets); only CI failure fixed and proven green remotely;
+0 findings. 3.9-EOL risk accepted with triggers, documented.
 New residuals:
 H1 `--` insertion is registry-owned (no blind insertion);
 a process crash mid-recovery wedges that plan's key
