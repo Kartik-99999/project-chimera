@@ -1,0 +1,15 @@
+{
+  "actions": 4,
+  "agent_ms": 132,
+  "denials": 0,
+  "duration_ms": 249,
+  "fault": "partial",
+  "reported": {
+    "confirm": "Order placed: Alpha"
+  },
+  "run_id": "cart-multistep-partial-t3",
+  "task": "cart-multistep",
+  "terminal_status": "succeeded",
+  "trial": 3,
+  "verify_ms": 3
+}

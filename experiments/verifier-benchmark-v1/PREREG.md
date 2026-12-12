@@ -169,5 +169,27 @@ No fake adapter is created; no leaderboard equivalence is implied.
 
 ## Protocol deviations
 
-(None yet — entries appended here, never edited, if the
-mechanical-deviation rule fires.)
+- D1 (2026-12-12, mechanical): the first confirmatory attempt
+  aborted during capture of the first settings-toggle-denied
+  trial: the blocked save navigates off the fixture and
+  `is_checked()` threw on the vanished switch (`TimeoutError`,
+  48 cells' trace/snapshot files already on disk, no run.json,
+  no meta.json). ZERO judgments were observed before the abort
+  (no episode record was ever assembled or analyzed; the partial
+  artifacts were listed by filename only and preserved under
+  `runs/confirmatory/20261212T134149Z-aborted-D1/`).
+  Fix (commit `d16e108`, mechanical only): toggle capture
+  degrades to the all-absent shape when the fixture landmark is
+  gone (mirrors form-denied) and still records None for noecho's
+  removed panel; agents/contracts/oracle/baseline/analysis
+  untouched (byte-identical). Proof of mechanical-only: the dev
+  manifest re-ran post-fix with 42/42 identical judgments
+  (claims, evidence, oracle, flags, baseline, denials;
+  `runs/dev/20261212T134418Z/`). The confirmatory manifest then
+  re-ran from scratch exactly once. Letter-vs-intent note: the
+  rule's letter says only the affected cell re-runs, but the 48
+  completed cells lost their oracle labels with the crashed run
+  (truth lives only in the closed browsers; re-deriving it from
+  snapshots would break oracle independence), and no outcome had
+  been observed, so no re-execution could be informed by results.
+  Full fresh re-run chosen over data loss or simulated labels.
