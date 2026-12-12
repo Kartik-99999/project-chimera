@@ -265,6 +265,17 @@ def test_clean_wheel_install_run_verify_inspect(tmp_path):
            "TMPDIR": os.environ.get("TMPDIR", ""),
            "TEMP": os.environ.get("TEMP", ""),
            "USER": os.environ.get("USER", "")}
+    # The venv's own Playwright fetches its matching browser build
+    # (documented UX: README/QUICKSTART/CLI.md all prescribe
+    # `playwright install chromium`). Free-riding on the outer
+    # environment's browser breaks when versions drift (CI 3.11/
+    # 3.12 legs: headless-shell build missing from the cache).
+    browsers = subprocess.run(
+        [str(vpy), "-m", "playwright", "install", "chromium"],
+        capture_output=True, text=True, timeout=600,
+        cwd=str(tmp_path),
+        env={k: v for k, v in env.items() if v})
+    assert browsers.returncode == 0, browsers.stderr
 
     def run(*argv, **kwargs):
         return subprocess.run(
