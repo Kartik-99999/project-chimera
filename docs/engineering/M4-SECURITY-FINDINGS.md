@@ -123,6 +123,9 @@ degenerate per review.
 Blocked in G11: live-model eval fully gated (approval + env key
 + ceiling; Contributor tier refused; fail-closed spend tally);
 0 findings. Zero trials run; owner action recorded.
+Partial in G12: resolution tooling validated append-only with
+provenance; 0 findings. Packet intact, key preserved, 0/184 with
+no reviewers — owner nomination pending.
 New residuals:
 H1 `--` insertion is registry-owned (no blind insertion);
 a process crash mid-recovery wedges that plan's key

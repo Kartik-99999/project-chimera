@@ -77,6 +77,8 @@ the task it served and the artifact it changed.
 
 | 2026-12-12 | Adversarial review: G11 live-path gates/math (read-only) | general-purpose subagent `m4g11-review` | G11 package @ `e627389` base | Verdict SHIP: estimator math verified by hand ($0.126/ep, $1.512 pilot, $0.093 cached); refusal complete — no model-call path exists (no llm/transport imports; execute stops at prepared-path boundary); approval schema covers all mission fields; zero secrets (key-material rejection tested); zero performance claims; 25/25 green. 2 non-blocking notes: docstring reworded to prepared-path truth, tally_spend awaits execution wiring. Machine review, not human sign-off |
 
+| 2026-12-12 | Adversarial review: G12 resolution tooling/guide (read-only) | general-purpose subagent `m4g12-review` | G12 package @ `c415028` base | Verdict SHIP: validation sound on all 9 rejection paths; merge append-only + idempotent + conflict/cross-packet refusal; CLI derives disagreements live, dry-run default; answer-key writer-only (adjudication zero mentions); real-packet pins re-verified (fd846db6/edfc55ea, 0/184); guide covers consent/COI/rubric/unauditable/disagreements; replication commands accurate; zero manufactured adjudications. 2 nits fixed: existing-out re-validation (+test), replication order wording. Machine review, not human sign-off |
+
 ## Review disposition
 
 Findings from every review land in `M4-SECURITY-FINDINGS.md`
