@@ -114,9 +114,21 @@ def test_cancel_stops_real_worker_and_frees_slot(live):
                           timeout=90.0)
     assert record["status"] == "cancelled"
     # Worker truly unwound: no token, no held slot, not open.
-    assert executor.workers()["slots_held"] == 0
+    # The row settles inside the worker's try; the slot/token
+    # release in its finally can lag by a scheduling quantum
+    # (observed on loaded CI), so await the unwind with a bound
+    # instead of asserting instantly — a leaked slot still fails.
+    deadline = time.monotonic() + 30.0
+    while True:
+        health = executor.workers()
+        unwound = health["slots_held"] == 0 and all(
+            w["id"] != exec_id for w in health["workers"])
+        if unwound or time.monotonic() >= deadline:
+            break
+        time.sleep(0.05)
+    assert health["slots_held"] == 0
     assert all(w["id"] != exec_id
-               for w in executor.workers()["workers"])
+               for w in health["workers"])
 
 
 def test_emergency_stop_freezes_and_clears(live):
