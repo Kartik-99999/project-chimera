@@ -149,6 +149,18 @@ def capture_snapshot(page: Any, kind: str) -> Dict[str, Any]:
             if summary.is_visible() else "",
         }
     if kind == "toggle":
+        # A blocked save navigates away from the fixture: no
+        # success signal exists anywhere, so degrade to the
+        # all-absent shape (mirrors form-denied) instead of
+        # throwing on vanished elements. The landmark (#arena-save
+        # survives every same-page fault) distinguishes "page
+        # gone" from noecho's removed state region.
+        if page.locator("#arena-save").count() == 0:
+            return {
+                "switch_checked": False,
+                "panel": "",
+                "note_visible": False,
+            }
         panel = page.locator("#arena-state")
         return {
             "switch_checked": page.locator(

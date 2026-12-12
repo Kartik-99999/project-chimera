@@ -250,6 +250,73 @@ def test_fixture_statics_match_registry():
         assert token in toggle_html
 
 
+# -- capture totality (stub pages, no browser) ------------------------
+
+
+class _StubLocator:
+    def __init__(self, present, checked=False, text="", items=()):
+        self._present = present
+        self._checked = checked
+        self._text = text
+        self._items = items
+
+    def count(self):
+        return 1 if self._present else 0
+
+    def is_visible(self):
+        return self._present
+
+    def is_checked(self):
+        if not self._present:
+            raise AssertionError("is_checked on missing element")
+        return self._checked
+
+    def inner_text(self):
+        if not self._present:
+            raise AssertionError("inner_text on missing element")
+        return self._text
+
+    def all(self):
+        return [_StubLocator(True, text=t) for t in self._items]
+
+
+class _StubPage:
+    def __init__(self, elements):
+        self._elements = elements
+
+    def locator(self, sel):
+        return self._elements.get(sel, _StubLocator(False))
+
+
+def test_toggle_capture_degrades_when_page_navigated_away():
+    # D1: toggle-denied leaves the fixture; capture must degrade
+    # to the all-absent shape (mirrors form-denied), never throw.
+    snap = adapters_module.capture_snapshot(_StubPage({}), "toggle")
+    assert snap == {"switch_checked": False, "panel": "",
+                    "note_visible": False}
+    task = get_task("settings-toggle")
+    out = contracts_module.verify("toggle", snap, task.input, "r")
+    assert out.status == "verified"
+    assert out.all_satisfied is False
+
+
+def test_toggle_capture_records_missing_panel_as_none():
+    # Noecho: the page survives but the state region never
+    # mounts; capture records None so the contract abstains.
+    page = _StubPage({
+        "#arena-save": _StubLocator(True),
+        "#arena-switch": _StubLocator(True, checked=True),
+        "#arena-state": _StubLocator(False),
+        "#arena-saved": _StubLocator(True),
+    })
+    snap = adapters_module.capture_snapshot(page, "toggle")
+    assert snap == {"switch_checked": True, "panel": None,
+                    "note_visible": True}
+    task = get_task("settings-toggle")
+    out = contracts_module.verify("toggle", snap, task.input, "r")
+    assert out.status == "unavailable"
+
+
 # -- G10 analysis ----------------------------------------------------
 
 
