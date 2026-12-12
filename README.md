@@ -19,8 +19,9 @@ keyless product is fully useful without it.
 
 ## Quickstart (no key, ~5 minutes)
 
-Prerequisites: CPython 3.9–3.12, `git`, network for the
-one-time installs.
+Prerequisites: CPython 3.9–3.12 (3.11+ recommended;
+3.9 is upstream-EOL — see `docs/RELEASE.md`), `git`, network
+for the one-time installs.
 
 ```sh
 git clone https://github.com/Kartik-99999/project-chimera
@@ -52,6 +53,17 @@ Browser task through the server:
 Open `http://127.0.0.1:8130/workbench/` for the same run with
 its timeline, evidence graph, and receipt. Full walkthrough
 (with the code-claim slice): [`docs/QUICKSTART.md`](docs/QUICKSTART.md).
+
+Uninstall / update: no in-place upgrade is supported. Remove
+the venv and state, then reinstall from a fresh clone:
+
+```sh
+.venv/bin/pip uninstall -y chimera  # removes the package only
+rm -rf .venv                        # removes the environment
+```
+
+Runtime state (`data/` inside the checkout) is never touched
+by uninstall; a fresh clone starts clean.
 
 ## Architecture
 

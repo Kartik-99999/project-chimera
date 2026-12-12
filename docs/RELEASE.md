@@ -11,6 +11,14 @@ BLOCKED (live-model: no approval/creds/budget), G12 PARTIAL
 (0/184, tooling verified) — see
 `docs/engineering/M4-STATUS.md`.
 
+Mission-5 status (this candidate): G00–G04 VERIFIED, G05
+BLOCKED (live-model pilot planned, no key), G06 PARTIAL
+(0/184, kit ready), G07/G08 in progress — see
+`docs/engineering/M5-STATUS.md`. Trust-boundary fixes,
+clean-install matrix, usability fixes, and independent
+recompute are in; live trials and human adjudication remain
+outstanding by owner action.
+
 ## Feature matrix (implemented + tested only)
 
 | Area | Ships | Proof |
@@ -30,9 +38,9 @@ BLOCKED (live-model: no approval/creds/budget), G12 PARTIAL
 | Backup/restore, retention, loopback binding | yes | G27 suite + drill |
 | Pinned CI, SBOM, research-smoke | yes | G28 suite + workflow |
 | Perf record + stress pins | yes | G29 suite + PERF.md |
-| Live-model evaluation | **no** (M4-G11 BLOCKED: no approval/creds/budget; estimator + gates ready) | `docs/engineering/M4-G11-BLOCKED.md` |
-| Human adjudication results | **no** (M4-G12 PARTIAL: 0/184, no reviewers; resolution tooling + guide ready) | `docs/engineering/M4-G12-REVIEWER-GUIDE.md` |
-| External benchmark integrations | **no** (reported unavailable) | `arena/ENVIRONMENTS.md` |
+| Live-model evaluation | **no** (M5-G05 BLOCKED: pilot planned, $1.51/$25 quote, no key; first-party card confirmed) | `docs/engineering/M5-G05-PILOT-PLAN.md` |
+| Human adjudication results | **no** (M5-G06 PARTIAL: 0/184, no reviewers; kit + guide ready) | `docs/engineering/M5-G06-REVIEW-KIT.md` |
+| External benchmark integrations | **no** (M5-G04: BrowserGym MiniWoB feasible-isolated, blockers documented; no adapter built) | `docs/engineering/M5-VALIDATION.md` §3 |
 | Multi-tenant/public SaaS | **no** (explicitly unsupported) | `docs/DEPLOYMENT.md` |
 
 Quickstart: `docs/QUICKSTART.md`. SDK example:
@@ -52,18 +60,17 @@ Threat model: `docs/threat_model.md` (§10 covers G20–G28).
 
 ## Release checklist
 
-- [x] Full suite green LOCALLY on the delivered SHA (1713 passed +
-      5 platform-skipped, macOS py3.9; see M4 ledger for counts)
-- [x] Full CI matrix green on the delivered SHA (REMOTE, REQUIRED:
+- [x] Full suite green LOCALLY on the delivered SHA (M5-G02:
+      1744 passed + 5 platform-skipped, macOS py3.9; full
+      re-run on the candidate SHA before release — see M5
+      ledger for counts)
+- [ ] Full CI matrix green on the delivered SHA (REMOTE, REQUIRED:
       py3.9/3.11/3.12 + js + lint + packaging + pip-audit +
-      gitleaks + research-smoke). M4 history: every branch run
-      failed one test on the 3.11/3.12 legs (clean-venv browser
-      drift); fixed by a venv-local `playwright install`
-      (`cdeb068`), proven by run 48984024842 (10/10, 1718
-      passed per leg) and re-verified on later SHAs; final
-      candidate run 48991897035 (10/10 on `30db9fb`, 1724
-      passed per leg + 38 subtests on 3.11/3.12, 106 node).
-      Local green MUST NOT be read as remote green.
+      gitleaks + research-smoke). M4 history: run 48991897035
+      (10/10 on `30db9fb`). M5 history: run 49000167728 (10/10
+      on `f3636eb`, 1724+25 passed per leg + 38 subtests,
+      106 node). Candidate run: TBD at G07 gate — local green
+      MUST NOT be read as remote green.
 - [x] `ruff check` clean; node tests green (local + CI lint/js legs)
 - [x] Frozen evidence bytes unchanged (`verify-frozen.sh`)
 - [x] Wheel builds + installs + serves from a clean checkout
@@ -81,9 +88,13 @@ Threat model: `docs/threat_model.md` (§10 covers G20–G28).
   measured (M4-G11 BLOCKED).
 - Arena pilot: 36 episodes, one machine, scripted agents; the
   McNemar pools heterogeneous cells (stated in the report).
-- Human audit stands at 0/184 (M4-G12 PARTIAL); verifier
-  accuracy claims rest on constructed ground truth, not
-  adjudication.
+- Human audit stands at 0/184 (M5-G06 PARTIAL, kit ready);
+  verifier accuracy claims rest on constructed ground truth,
+  not adjudication.
+- Research statistics re-verified by independent recompute
+  (M5-G04): H-numbers, gap CIs, and task-level shuffle
+  p=0.125 reproduced. The p-value is weak evidence — no
+  generality claim. DOM-spoof blind spot stands (6/6 missed).
 - No production, multi-tenant, or formal-correctness claims.
 
 ## Security findings summary
@@ -103,7 +114,7 @@ cd project-chimera && git checkout eng/chimera-release-assurance
 git rev-parse HEAD  # compare with the PR's exact SHA
 python3 -m pytest -q            # full suite incl. real Chromium
 python3 -m ruff check .
-node --test "workbench/web/js/**/*.test.mjs" "research/js/**/*.test.mjs"
+node --test research/js/*.test.mjs research/js/viz/*.test.mjs research/js/pages/*.render.test.mjs research/sigil/*.test.mjs workbench/web/js/*.test.mjs
 bash docs/engineering/verify-frozen.sh
 python3 -m tools.mini_review status --packet artifacts/audit-full-v1/review
 ```
@@ -123,7 +134,11 @@ python3 -m venv /tmp/chimera-demo
 ## Blockers and owner decisions
 
 1. Merge/tag/deploy approval (owner).
-2. Human adjudicators for the 184 audit (owner nominates).
-3. Live-model approval + credentials + spend ceiling (M4-G11 owner action).
-4. Any production use requires multi-user auth + tenant
+2. Human adjudicators for the 184 audit (owner nominates;
+   M5-G06 kit ready).
+3. Live-model approval + credentials + spend ceiling (M5-G05
+   pilot plan ready; first-party rate card confirmed).
+4. Python 3.9 support policy: retire-vs-keep decision (owner;
+   recommendation in M5-G07 record, matrix retained pending).
+5. Any production use requires multi-user auth + tenant
    isolation that does not exist (G27 documents as unsupported).
