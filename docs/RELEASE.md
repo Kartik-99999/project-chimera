@@ -1,9 +1,15 @@
 # Release candidate: Chimera Supertool (pre-release)
 
-Branch: `eng/chimera-supertool`. Status: **pre-release** — all
+Branch: `eng/chimera-release-assurance` (v0.1.0 developer
+preview candidate, unpublished). Status: **pre-release** — all
 gates below are machine-verified; independent HUMAN review and
 owner decisions are still outstanding (see Blockers). Do not
 merge, tag, or deploy without owner authorization.
+
+Mission-4 status: M4-G00–G10 + G13 VERIFIED, G11 BLOCKED
+(live-model: no approval/creds/budget), G12 PARTIAL (0/184,
+tooling verified), G14/G15 in progress — see
+`docs/engineering/M4-STATUS.md`.
 
 ## Feature matrix (implemented + tested only)
 
@@ -24,8 +30,8 @@ merge, tag, or deploy without owner authorization.
 | Backup/restore, retention, loopback binding | yes | G27 suite + drill |
 | Pinned CI, SBOM, research-smoke | yes | G28 suite + workflow |
 | Perf record + stress pins | yes | G29 suite + PERF.md |
-| Live-model evaluation | **no** (G23 BLOCKED: no creds/budget) | — |
-| Human adjudication results | **no** (G25: 0/184, no reviewers) | — |
+| Live-model evaluation | **no** (M4-G11 BLOCKED: no approval/creds/budget; estimator + gates ready) | `docs/engineering/M4-G11-BLOCKED.md` |
+| Human adjudication results | **no** (M4-G12 PARTIAL: 0/184, no reviewers; resolution tooling + guide ready) | `docs/engineering/M4-G12-REVIEWER-GUIDE.md` |
 | External benchmark integrations | **no** (reported unavailable) | `arena/ENVIRONMENTS.md` |
 | Multi-tenant/public SaaS | **no** (explicitly unsupported) | `docs/DEPLOYMENT.md` |
 
@@ -46,17 +52,15 @@ Threat model: `docs/threat_model.md` (§10 covers G20–G28).
 
 ## Release checklist
 
-- [x] Full suite green LOCALLY on the delivered SHA (1407 passed +
-      26 skipped, macOS py3.9; see ledger for counts)
+- [x] Full suite green LOCALLY on the delivered SHA (1713 passed +
+      5 platform-skipped, macOS py3.9; see M4 ledger for counts)
 - [x] Full CI matrix green on the delivered SHA (REMOTE, REQUIRED:
       py3.9/3.11/3.12 + js + lint + packaging + pip-audit +
-      gitleaks + research-smoke). At 8ea619f the python-tests legs
-      failed (runs 47558435361/47558461726): missing PyYAML,
-      restricted userns sandbox, pytest-9 `--version` boundary.
-      Recovered at 8fdf4f9 (runs 47563125257 push + 47563131200
-      PR, 10/10 jobs each; 1429 passed, 0 skipped per leg);
-      re-verified at b6582d8 (runs 47564172624 push +
-      47564176391 PR, identical green).
+      gitleaks + research-smoke). M4 history: every branch run
+      failed one test on the 3.11/3.12 legs (clean-venv browser
+      drift); fixed by a venv-local `playwright install`
+      (`cdeb068`), proven by run 48984024842 (10/10, 1718
+      passed per leg) and re-verified on later SHAs.
       Local green MUST NOT be read as remote green.
 - [x] `ruff check` clean; node tests green (local + CI lint/js legs)
 - [x] Frozen evidence bytes unchanged (`verify-frozen.sh`)
@@ -92,7 +96,7 @@ loopback operator trust. Single scoped waiver: PYSEC-2026-1845
 
 ```sh
 git clone https://github.com/Kartik-99999/project-chimera
-cd project-chimera && git checkout eng/chimera-supertool
+cd project-chimera && git checkout eng/chimera-release-assurance
 git rev-parse HEAD  # compare with the PR's exact SHA
 python3 -m pytest -q            # full suite incl. real Chromium
 python3 -m ruff check .
@@ -101,11 +105,14 @@ bash docs/engineering/verify-frozen.sh
 python3 -m tools.mini_review status --packet artifacts/audit-full-v1/review
 ```
 
-Flagship demo (installed wheel, clean venv):
+Flagship demos (installed wheel, clean venv):
 
 ```sh
-python3 -m venv /tmp/chimera-demo && /tmp/chimera-demo/bin/pip install .
+python3 -m venv /tmp/chimera-demo
+/tmp/chimera-demo/bin/pip install . ".[dev]"  # dev extras: pytest for the demo
+/tmp/chimera-demo/bin/python -m playwright install chromium
 /tmp/chimera-demo/bin/chimera doctor
+/tmp/chimera-demo/bin/chimera codecheck --demo  # 7 scenarios, all [ok]
 /tmp/chimera-demo/bin/chimera serve --port 8130  # then open the Workbench URL:
 # run create-project, inspect the verdict, download the receipt
 ```
@@ -114,6 +121,6 @@ python3 -m venv /tmp/chimera-demo && /tmp/chimera-demo/bin/pip install .
 
 1. Merge/tag/deploy approval (owner).
 2. Human adjudicators for the 184 audit (owner nominates).
-3. Live-model credentials + spend ceiling for G23 (owner).
+3. Live-model approval + credentials + spend ceiling (M4-G11 owner action).
 4. Any production use requires multi-user auth + tenant
    isolation that does not exist (G27 documents as unsupported).

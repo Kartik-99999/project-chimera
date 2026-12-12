@@ -11,14 +11,14 @@ one-time installs.
 ```sh
 git clone https://github.com/Kartik-99999/project-chimera
 cd project-chimera
-git checkout eng/chimera-supertool
+git checkout eng/chimera-release-assurance
 python3 -m venv .qs
 .qs/bin/pip install --upgrade pip setuptools wheel
 .qs/bin/pip install . ".[dev]"
 .qs/bin/chimera doctor
 ```
 
-`chimera doctor` reports the interpreter, the six shipped
+`chimera doctor` reports the interpreter, the ten shipped
 packages, and browser readiness. Real-browser runs need one
 Chromium download (cached afterwards):
 
@@ -32,9 +32,10 @@ Chromium download (cached afterwards):
 .qs/bin/chimera codecheck --demo
 ```
 
-Builds a synthetic repository and judges four claims: one true
-fix plus a missing commit, a regression (change exists, behavior
-fails), and stale CI. Expect four `[ok]` lines.
+Builds a synthetic repository and judges seven scenarios: one
+true fix, a regression, a missing commit, stale CI, missing
+evidence (abstains), a denied tool, and a harness failure.
+Expect seven `[ok]` lines.
 
 ## 2. Browser task through the server
 

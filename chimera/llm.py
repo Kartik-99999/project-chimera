@@ -4,10 +4,11 @@ A small, dependency-free client for the OpenAI-compatible Chat
 Completions endpoint of the Meta Model API
 (``POST https://api.meta.ai/v1/chat/completions``, bearer auth).
 
-Used by the model-driven benchmark baseline (``benchmarks.baseline_b``)
-and the Workflow Studio planner (``workbench.planner``). The model is
-only ever a *proposer*: nothing in this module, or in its callers,
-lets a model's output decide whether a task succeeded. That verdict
+Used by the model-driven benchmark baseline (``benchmarks.baseline_b``).
+(A Workflow Studio planner was once planned here but never built —
+see the README history note.) The model is only ever a
+*proposer*: nothing in this module, or in its callers, lets a
+model's output decide whether a task succeeded. That verdict
 always comes from Chimera's deterministic, model-free verifier.
 
 Configuration
