@@ -11,7 +11,7 @@ reconcile from this ledger only and must total nine goals.
 | Goal | Depends | Status | Evidence | Owner gate | Residual risk |
 |------|---------|--------|----------|------------|---------------|
 | M5-G00 reconcile repo/release state | none | VERIFIED | M5-BASELINE.md (live refs, CI 48991897035 10/10, frozen 3001 green); stale-text follow-up pushed as `9cb6597` (remote verified equal); PR body fixed | none | none new |
-| M5-G01 trust boundaries + narrow fixes | G00 | IN_PROGRESS | 5 findings FIXED (F-M5-1–5), 25-test battery green, review SHIP (6 follow-ups dispositioned); commit pending | none | see M5-SECURITY-FINDINGS.md residuals |
+| M5-G01 trust boundaries + narrow fixes | G00 | VERIFIED | 5 findings FIXED (F-M5-1–5), 25-test battery + 369 affected green, review SHIP (6 follow-ups dispositioned); `d8089d4` remote-verified | none | see M5-SECURITY-FINDINGS.md residuals |
 | M5-G02 review package + clean install | G00, G01 | NOT_STARTED | — | none (human approval stays G06) | install-matrix coverage until run |
 | M5-G03 usability + onboarding | G02 | NOT_STARTED | — | none | UX/a11y gaps until walkthroughs |
 | M5-G04 research recompute + benchmark feasibility | G00 | NOT_STARTED | — | none for keyless; infra/budget for external envs | task-level p=0.125 stands; no generality claim |
@@ -20,10 +20,15 @@ reconcile from this ledger only and must total nine goals.
 | M5-G07 release candidate + supply chain | G01–G03 | NOT_STARTED | — | Python 3.9 policy; no tag/release/merge at this goal | EOL risk until decided |
 | M5-G08 final challenge + release decision | G01–G04, G07 | NOT_STARTED | — | merge/tag/publication authorization (expect publication BLOCKED) | pre-release until human-approved |
 
-Counts: 1 VERIFIED / 1 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
+Counts: 2 VERIFIED / 0 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
 7 NOT_STARTED (total 9).
 
 ## Footer (updated per goal)
 
 - M5-G00 HEAD: `9cb6597` (remote verified equal; baseline +
   stale-text follow-up; PR body fixed via `gh pr edit`).
+  G00-range CI: run 48995206089 10/10 green on `9cb6597`;
+  sibling 48995210932 packaging failed on transient pip
+  BrokenPipe (infra flake, same-SHA green confirms); both
+  `d32be0c` runs green.
+- M5-G01 HEAD: `d8089d4` (remote verified equal).
