@@ -115,6 +115,11 @@ Reproduced in G09: verifier/matched-budget/arena reports all
 recompute exactly; 0 findings. Erratum E1 (cosmetic double-round
 43.5% vs 43.4%) recorded in M4-G09-REPRO.md; frozen files kept
 byte-identical per policy.
+Benchmarked in G10: preregistered 3-arm keyless benchmark, H1-H7
+all pass, 0 security findings. One mechanical fix (D1 capture
+totality) proven judgment-neutral by 42/42 dev re-run; aborted
+run preserved. Per-task bootstrap CIs noted single-cluster
+degenerate per review.
 New residuals:
 H1 `--` insertion is registry-owned (no blind insertion);
 a process crash mid-recovery wedges that plan's key
