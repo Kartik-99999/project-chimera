@@ -1,0 +1,51 @@
+name: Preview feedback
+description: Structured feedback on the developer preview (opt-in, no telemetry)
+labels: [feedback]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Chimera collects nothing automatically — this form is the feedback channel. Share only what you choose; omit anything private.
+  - type: dropdown
+    id: path
+    attributes:
+      label: Which path did you try?
+      options:
+        - QS-1 local browser verification
+        - QS-2 coding-agent claim check
+        - QS-3 MCP/SDK verification
+        - Workbench UI walkthrough
+        - Something else (describe below)
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Did it work first try?
+      options:
+        - Yes, exactly as documented
+        - Yes, with small deviations (describe)
+        - No (describe; consider a bug report instead)
+    validations:
+      required: true
+  - type: textarea
+    id: friction
+    attributes:
+      label: Biggest friction point
+      description: The one step where you hesitated, guessed, or got stuck.
+    validations:
+      required: false
+  - type: textarea
+    id: verdict-trust
+    attributes:
+      label: Verdict trust
+      description: Did any verdict, denial, or abstention surprise you? Which, and why?
+    validations:
+      required: false
+  - type: input
+    id: env
+    attributes:
+      label: Environment (optional)
+      placeholder: macOS 15 arm64, Python 3.12
+    validations:
+      required: false

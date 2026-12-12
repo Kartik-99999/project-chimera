@@ -71,8 +71,48 @@ G02 rerun rows (final code revision): PENDING (G07/G08).
 
 ## 2. UX walkthroughs (M5-G03)
 
-PENDING — task walkthroughs, quickstarts, a11y, demo
-script land here.
+Clean-user walkthrough (fresh venv + server, real
+Chromium, 2026-12-12): first-run doctor → 7-scenario
+keyless demo → browser run → run inspector (timeline,
+checks, evidence graph, receipt) → verdict explanation
+→ receipt verify/tamper → policy denial (400s) →
+missing-evidence abstention (`unavailable`) →
+emergency-stop freeze (submit 503) → clear (submit 201)
+→ receipt-bound export + offline replay. All steps
+executed; transcript commands in `docs/QUICKSTART.md`.
+
+Accessibility (guidelines: Vercel Web Interface
+Guidelines, fetched 2026-12-12; live Playwright audit
++ computed ratios, no AT available):
+
+- FIXED (5, all live-verified): pill-warn 4.46 and
+  pill-bad 4.34 contrast → tokens darkened (now 6.29 /
+  5.90); `#cmp-base` + `#rec-reason` placeholder-only →
+  aria-labels; lab claim `<a href="#">` → real button
+  (11/11 render as buttons); studio import
+  label-button (keyboard-dead) → button + file-chooser
+  on Enter (verified via `expect_file_chooser`).
+- HELD: skip link, focus-visible ring, reduced-motion
+  kill-switch, role=alert/status errors, semantic
+  buttons, heading order (H1 per view), tab order
+  (emergency stop first on Ops), 375px no-overflow +
+  hamburger, desktop 1440px. Screenshot-link
+  "unnamed" flag was a probe artifact (img alt names
+  it — verified by reading).
+- NOT TESTED: screen readers / assistive tech, touch
+  devices, Windows high-contrast. No WCAG conformance
+  claimed. Node suite 106/106 after the fixes.
+
+Quickstarts: QS-1/2/3 in `docs/QUICKSTART.md`, every
+command executed verbatim (fresh venv
+`/tmp/m5g03-qs`); each states what it proves and what
+it does not. `examples/external_agent_claim.py` runs
+exit 0 against the served preview. Demo narrative +
+recording script: `docs/engineering/M5-DEMO-NARRATIVE.md`
+(all beats previously executed; honesty rules
+included). Feedback: `.github/ISSUE_TEMPLATE/`
+(bug + structured feedback, both opt-in; no
+telemetry anywhere — none implemented).
 
 ## 3. Experiment provenance (M5-G04)
 

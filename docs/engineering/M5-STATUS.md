@@ -13,15 +13,15 @@ reconcile from this ledger only and must total nine goals.
 | M5-G00 reconcile repo/release state | none | VERIFIED | M5-BASELINE.md (live refs, CI 48991897035 10/10, frozen 3001 green); stale-text follow-up pushed as `9cb6597` (remote verified equal); PR body fixed | none | none new |
 | M5-G01 trust boundaries + narrow fixes | G00 | VERIFIED | 5 findings FIXED (F-M5-1–5), 25-test battery + 369 affected green, review SHIP (6 follow-ups dispositioned); `d8089d4` remote-verified | none | see M5-SECURITY-FINDINGS.md residuals |
 | M5-G02 review package + clean install | G00, G01 | VERIFIED | wheel + 2 macOS cells + golden 21/21 + CI Linux + local 1744/5; package review FIX nits resolved; `35ccd55` remote-verified | none (human review stays G06 BLOCKED) | rerun on final code rev pending (G07/G08) |
-| M5-G03 usability + onboarding | G02 | NOT_STARTED | — | none | UX/a11y gaps until walkthroughs |
+| M5-G03 usability + onboarding | G02 | IN_PROGRESS | 5 a11y fixes live-verified, QS-1/2/3 executed verbatim, narrative + templates in; commit pending | none | AT/touch untested (disclosed) |
 | M5-G04 research recompute + benchmark feasibility | G00 | NOT_STARTED | — | none for keyless; infra/budget for external envs | task-level p=0.125 stands; no generality claim |
 | M5-G05 live-model eval | G01, G04 + approval | NOT_STARTED | — | approval + creds + ceiling + rate-card confirm (expect BLOCKED) | zero trials until then |
 | M5-G06 human review + 184 audit | G02, G04 + nominations | NOT_STARTED | — | reviewer nominations + consent + scope (expect PARTIAL tooling / BLOCKED review) | 0/184 until then |
 | M5-G07 release candidate + supply chain | G01–G03 | NOT_STARTED | — | Python 3.9 policy; no tag/release/merge at this goal | EOL risk until decided |
 | M5-G08 final challenge + release decision | G01–G04, G07 | NOT_STARTED | — | merge/tag/publication authorization (expect publication BLOCKED) | pre-release until human-approved |
 
-Counts: 3 VERIFIED / 0 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
-6 NOT_STARTED (total 9).
+Counts: 3 VERIFIED / 1 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
+5 NOT_STARTED (total 9).
 
 ## Footer (updated per goal)
 

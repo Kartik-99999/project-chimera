@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in the developer preview behaved wrongly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Chimera sends no telemetry. Everything below is filled in by you, voluntarily — paste only what you are willing to share. For security issues, see SECURITY.md instead of filing here.
+  - type: input
+    id: version
+    attributes:
+      label: Version / revision
+      description: Wheel version or git SHA (e.g. output of `chimera doctor`).
+      placeholder: 0.1.0 / f3636eb
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, architecture, Python and Chromium versions.
+      placeholder: macOS 15 arm64, Python 3.12, Chromium 160
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproducer
+      description: Exact commands, starting from a fresh venv if possible.
+      placeholder: |
+        python3 -m venv /tmp/r && /tmp/r/bin/pip install ...
+        chimera ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual
+      description: What you expected, and what happened instead (exit codes, verdicts, error text).
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / evidence (optional)
+      description: Paste relevant log lines. Redact secrets, tokens, and private paths first.
+      render: text
+    validations:
+      required: false
