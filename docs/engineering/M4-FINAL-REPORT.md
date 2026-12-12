@@ -114,5 +114,11 @@ re-run green.
 - Draft PR: https://github.com/Kartik-99999/project-chimera/pull/3
   (DO NOT MERGE without owner approval).
 - Docs flip on top (ledger lines only, no code changes):
-  verified pushed + remote-SHA-matched, CI green confirmed
-  before handoff (see handoff message for its SHA + run).
+  `30db9fb` (remote verified equal). Final CI: run
+  48991897035, 10/10 jobs green on `30db9fb` (1724 passed
+  per leg × 3, 38 subtests on 3.11/3.12, 106 node, ruff /
+  pip-audit / SBOM / gitleaks / research-smoke green):
+  https://github.com/Kartik-99999/project-chimera/actions/runs/48991897035
+  (Amended M5-G00: the "see handoff message" pointer is
+  resolved to the exact SHA + run above; audited SHA and
+  G13-era figures elsewhere in this file are historical.)

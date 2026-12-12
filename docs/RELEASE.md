@@ -6,9 +6,9 @@ gates below are machine-verified; independent HUMAN review and
 owner decisions are still outstanding (see Blockers). Do not
 merge, tag, or deploy without owner authorization.
 
-Mission-4 status: M4-G00–G10 + G13 VERIFIED, G11 BLOCKED
-(live-model: no approval/creds/budget), G12 PARTIAL (0/184,
-tooling verified), G14/G15 in progress — see
+Mission-4 status: M4-G00–G10 + G13–G15 VERIFIED, G11
+BLOCKED (live-model: no approval/creds/budget), G12 PARTIAL
+(0/184, tooling verified) — see
 `docs/engineering/M4-STATUS.md`.
 
 ## Feature matrix (implemented + tested only)
@@ -60,7 +60,9 @@ Threat model: `docs/threat_model.md` (§10 covers G20–G28).
       failed one test on the 3.11/3.12 legs (clean-venv browser
       drift); fixed by a venv-local `playwright install`
       (`cdeb068`), proven by run 48984024842 (10/10, 1718
-      passed per leg) and re-verified on later SHAs.
+      passed per leg) and re-verified on later SHAs; final
+      candidate run 48991897035 (10/10 on `30db9fb`, 1724
+      passed per leg + 38 subtests on 3.11/3.12, 106 node).
       Local green MUST NOT be read as remote green.
 - [x] `ruff check` clean; node tests green (local + CI lint/js legs)
 - [x] Frozen evidence bytes unchanged (`verify-frozen.sh`)
@@ -76,11 +78,12 @@ Threat model: `docs/threat_model.md` (§10 covers G20–G28).
 
 - All browser evidence is from controlled local fixtures and
   deterministic drivers — no live-agent or live-model behavior
-  measured (G23 BLOCKED).
+  measured (M4-G11 BLOCKED).
 - Arena pilot: 36 episodes, one machine, scripted agents; the
   McNemar pools heterogeneous cells (stated in the report).
-- Human audit stands at 0/184 (G25 PARTIAL); verifier accuracy
-  claims rest on constructed ground truth, not adjudication.
+- Human audit stands at 0/184 (M4-G12 PARTIAL); verifier
+  accuracy claims rest on constructed ground truth, not
+  adjudication.
 - No production, multi-tenant, or formal-correctness claims.
 
 ## Security findings summary

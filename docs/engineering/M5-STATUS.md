@@ -1,0 +1,29 @@
+# Mission 5 goal ledger (M5-G00–M5-G08)
+
+Branch: `eng/chimera-release-assurance` (PR #3 open, draft).
+Base: `origin/main` @ `c6fb4c4` (verified latest remote
+2026-12-12; no owner changes). Status values: NOT_STARTED /
+IN_PROGRESS / VERIFIED / PARTIAL / BLOCKED. Counts below
+reconcile from this ledger only and must total nine goals.
+
+## Ledger
+
+| Goal | Depends | Status | Evidence | Owner gate | Residual risk |
+|------|---------|--------|----------|------------|---------------|
+| M5-G00 reconcile repo/release state | none | IN_PROGRESS | M5-BASELINE.md (live refs, CI 48991897035 10/10, frozen 3001 green); stale-text follow-up pending push | none | none new |
+| M5-G01 trust boundaries + narrow fixes | G00 | NOT_STARTED | — | none yet (scope/refusal decisions if a defect can't close) | M4 residuals until re-challenged |
+| M5-G02 review package + clean install | G00, G01 | NOT_STARTED | — | none (human approval stays G06) | install-matrix coverage until run |
+| M5-G03 usability + onboarding | G02 | NOT_STARTED | — | none | UX/a11y gaps until walkthroughs |
+| M5-G04 research recompute + benchmark feasibility | G00 | NOT_STARTED | — | none for keyless; infra/budget for external envs | task-level p=0.125 stands; no generality claim |
+| M5-G05 live-model eval | G01, G04 + approval | NOT_STARTED | — | approval + creds + ceiling + rate-card confirm (expect BLOCKED) | zero trials until then |
+| M5-G06 human review + 184 audit | G02, G04 + nominations | NOT_STARTED | — | reviewer nominations + consent + scope (expect PARTIAL tooling / BLOCKED review) | 0/184 until then |
+| M5-G07 release candidate + supply chain | G01–G03 | NOT_STARTED | — | Python 3.9 policy; no tag/release/merge at this goal | EOL risk until decided |
+| M5-G08 final challenge + release decision | G01–G04, G07 | NOT_STARTED | — | merge/tag/publication authorization (expect publication BLOCKED) | pre-release until human-approved |
+
+Counts: 0 VERIFIED / 1 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
+8 NOT_STARTED (total 9).
+
+## Footer (updated per goal)
+
+- M5-G00 baseline commit: pending (this file + M5-BASELINE.md
+  + stale-text follow-up, unpushed at ledger creation).

@@ -1,0 +1,63 @@
+# M5 skills, agents, and reviews actually used
+
+Mission 5 §2 requires discovery of real specialized subagents
+and skills before implementation, with source, immutable
+revision, license, files inspected, real commands/results, and
+disposition. No delegation is claimed below that did not
+happen. A machine subagent is never presented as an
+independent human reviewer.
+
+## Environment capabilities (verified 2026-12-12, this session)
+
+- Subagents: only `general-purpose` and `workflow-subagent`
+  agent definitions exist in this environment (session agent
+  catalog, same as M4). No dedicated security, Python,
+  Playwright, cryptography, statistics, a11y, or QA agent
+  definitions are installed. Bounded specialist tasks go to
+  general-purpose subagents with exact revision, permitted
+  tools, acceptance checks, and expected artifacts; each is
+  logged below with real commands and results.
+- MCP servers: none available in this session (no MCP tool
+  family in the session tool list). MCP review is by reading
+  the committed `mcp/` implementation plus fixture-server
+  negative tests, not via a live MCP host.
+- Browser control: no hosted browser tool; local
+  Playwright/Chromium driven through executed test code.
+- Network: read-only GitHub API + `gh` CLI verified working
+  (remote SHA, CI runs/logs, PR/release lists retrieved
+  2026-12-12 for M5-G00).
+
+## Installed skills applicable to M5 (harness catalog, this session)
+
+| Skill | Applies to | Use |
+|---|---|---|
+| `security-hardening` | G01/G08 | OWASP-mapped adversarial passes |
+| `browser-automation` | G01/G02/G04 | Controlled Playwright probes/tests |
+| `skill-scanner` | §2 fallback only | Scan before trusting any external skill |
+| `frontend-design-review` / `web-design-guidelines` | G03 | UX/a11y walkthrough criteria |
+| `developing-with-streamlit` | none | Not applicable (no Streamlit surface) |
+| bundled `git` | all | Commit/push hygiene (no amend/push-force) |
+| bundled `python-env` | G02/G07 | Clean-venv install discipline |
+| bundled `plan` | planning turns only | Not implementation |
+
+No skill text is reproduced here. Each load is logged below
+with the task it served and the artifact it changed.
+
+## External skill inspection (read-only unless stated)
+
+- M4 precedent (2026-12-05): `trailofbits/skills` @
+  `149d7b21f4067765b82e67029730b42d228ef4b` inspected
+  (CC-BY-SA-4.0); semgrep methodology applied then. M5
+  re-verifies prior fixes by executing their tests, not by
+  re-claiming them.
+- M5 external downloads: none yet. If an installed skill
+  proves insufficient, candidates are searched on GitHub,
+  pinned, license/dependency/hook-inspected in an isolated
+  scratch dir, scanned, and only then applied — every step
+  logged here.
+
+## Delegation + skill-load log
+
+| Date | Specialist task | Agent/skill | Revision | Result |
+|---|---|---|---|---|
+| 2026-12-12 | M5-G00 reconciliation (refs, CI logs, frozen manifest, record reads) | primary agent, no subagent | tree `30db9fb` | All evidence from direct command output; no separate review needed for this docs-only reconciliation (recorded choice, not a waived gate) |
