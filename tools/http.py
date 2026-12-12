@@ -2,7 +2,11 @@
 
 Allowlisted origins, no credentials anywhere (no auth headers, no
 cookies persisted), redirects followed only within the same
-approved origin (max 3), 1 MB body cap, socket timeouts. The
+approved origin (max 3), 1 MB body cap, socket timeouts. Proxy
+environment is IGNORED by default (pinned direct connection):
+ambient ``HTTP(S)_PROXY`` must not silently reroute a governed
+fetch while sandboxed children run scrubbed — set
+``CHIMERA_TRUST_PROXY_ENV=1`` to honor it explicitly. The
 observation recomputes status/bytes/digest from the raw bytes —
 independent of any parsed view.
 """
@@ -10,6 +14,7 @@ independent of any parsed view.
 from __future__ import annotations
 
 import hashlib
+import os
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -19,6 +24,19 @@ from tools.tools import Tool, ToolContext, ToolDeniedError, ToolSpec, register
 
 _MAX_REDIRECTS = 3
 _BODY_CAP = 1024 * 1024
+
+
+def _build_opener(*handlers: Any) -> Any:
+    """Opener with pinned proxy behavior.
+
+    Default: an empty ProxyHandler bypasses ambient proxy env
+    (direct connection, same as scrubbed children). Only an
+    explicit ``CHIMERA_TRUST_PROXY_ENV=1`` restores the default
+    ProxyHandler that honors the environment.
+    """
+    if os.environ.get("CHIMERA_TRUST_PROXY_ENV") != "1":
+        handlers = (urllib.request.ProxyHandler({}), *handlers)
+    return urllib.request.build_opener(*handlers)
 
 
 def _origin(url: str) -> str:
@@ -47,7 +65,7 @@ def _fetch(params: Dict[str, Any], ctx: ToolContext,
     start = _origin(url)
     if start not in ctx.origins:
         raise ToolDeniedError(f"origin {start} not approved")
-    opener = urllib.request.build_opener(_NoRedirect)
+    opener = _build_opener(_NoRedirect)
     current = url
     history = []
     for _ in range(_MAX_REDIRECTS + 1):

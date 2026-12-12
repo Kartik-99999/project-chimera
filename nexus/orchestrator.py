@@ -149,6 +149,19 @@ class Validator:
         return Action(op=op, args=cleaned, step=step, agent=agent)
 
 
+def quote_planner_text(text: str, limit: int = 2000) -> str:
+    """Quote untrusted text for the planner prompt (contract).
+
+    Planner-bound text travels inside a fenced block with the
+    fence escaped, so framing lines (``goal:``/``step:``) cannot
+    be forged by newlines in the text itself. Capped: quoting
+    never grows the context without bound.
+    """
+    clipped = str(text)[:max(0, int(limit))]
+    fenced = clipped.replace(">>>", "> > >")
+    return f"<<<\n{fenced}\n>>>"
+
+
 def build_context(goal: str, history: List[StepRecord],
                   step: int) -> tuple:
     """Redacted planner context: goal + op/outcome trail only.
@@ -157,10 +170,18 @@ def build_context(goal: str, history: List[StepRecord],
     beyond the goal text itself (demo scope holds no credentials;
     anything secret-shaped must never reach this builder — see
     the G14 threat notes). Capped so context cannot grow wild.
+    The goal is quoted (see :func:`quote_planner_text`) so its
+    newlines cannot forge framing lines. Outcomes are flattened
+    to one capped line each: execute functions may echo model
+    text, which must not forge ``step:`` lines either.
     """
-    lines = [f"step {r.step} [{r.agent}] {r.action.op if r.action else '?'}"
-             f" -> {r.outcome}" for r in history[-20:]]
-    user = f"goal: {goal[:2000]}\nstep: {step}\n" + "\n".join(lines)
+    lines = [
+        f"step {r.step} [{r.agent}] "
+        f"{r.action.op if r.action else '?'} -> "
+        f"{' '.join(str(r.outcome).split())[:200]}"
+        for r in history[-20:]]
+    user = (f"goal:\n{quote_planner_text(goal)}\nstep: {step}\n"
+            + "\n".join(lines))
     return ({"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": user[:4000]})
 
@@ -219,18 +240,29 @@ class TaskRunner:
                         outcome="finish-requested",
                         provider=proposal.provider,
                         model=proposal.model))
+                    started = time.monotonic()
                     verdict = self._verify_fn(state)
+                    ledger.add_elapsed(time.monotonic() - started)
+                    ledger.check(self._budget)
                     terminal = _map_verdict(verdict)
                     return RunResult(
                         terminal=terminal, verdict=verdict,
                         steps=steps, ledger=ledger,
                         changes=list(self._selection.changes))
+                started = time.monotonic()
                 outcome = self._execute_fn(action, state)
+                ledger.add_elapsed(time.monotonic() - started)
                 steps.append(StepRecord(
                     step=step, agent=agent,
                     proposal_text=proposal.text, action=action,
                     outcome=outcome, provider=proposal.provider,
                     model=proposal.model))
+                # A single execute may outlast the whole time
+                # budget: enforce at once, not at the next loop
+                # top (a sleep-past-budget execute must trip) —
+                # AFTER appending, so the trail always records
+                # every executed effect.
+                ledger.check(self._budget)
         except CancelledError:
             return RunResult(
                 terminal="cancelled", verdict=None, steps=steps,
@@ -256,9 +288,23 @@ class TaskRunner:
     def _propose(self, goal: str, steps: List[StepRecord],
                  step: int,
                  ledger: policy_module.UsageLedger) -> Any:
-        request = ProposalRequest(
-            messages=build_context(goal, steps, step))
+        messages = build_context(goal, steps, step)
         while True:
+            # Bound EACH attempt by the remaining time budget
+            # (recomputed per attempt, enforced between
+            # attempts), so a failover chain of slow providers
+            # cannot outlast the run's allowance inside one step.
+            # Time only: the step/token/usage bars stay at the
+            # loop top and post-execute checks, so one step still
+            # runs exactly one action.
+            if ledger.elapsed_s >= self._budget.max_time_s:
+                raise policy_module.BudgetExhaustedError(
+                    f"time budget exhausted ({ledger.elapsed_s:.1f}s/"
+                    f"{self._budget.max_time_s}s)")
+            remaining = self._budget.max_time_s - ledger.elapsed_s
+            request = ProposalRequest(
+                messages=messages,
+                timeout=max(1.0, min(60.0, remaining)))
             adapter = self._selection.current
             started = time.monotonic()
             try:
@@ -267,7 +313,7 @@ class TaskRunner:
                 ledger.record_call(
                     adapter.name, adapter.model, None, None,
                     self._budget.cost_per_1k_tokens,
-                    time.monotonic() - started)
+                    time.monotonic() - started, failed=True)
                 adapter = self._selection.failover(
                     f"{type(exc).__name__}: {exc}", step)
                 continue
@@ -296,13 +342,20 @@ class CredentialScope:
 
 
 class ParallelRunner:
-    """Bounded parallel agents with deterministic merge.
+    """Bounded parallel agents with post-hoc conflict records.
 
     Each agent runs its own TaskRunner (own policy/budget/scope);
-    at most ``max_workers`` execute at once. After joining, steps
-    touching the same resource conflict: the lowest agent id wins
-    and the conflict is recorded — the merged state is then judged
-    once by the shared verifier.
+    at most ``max_workers`` execute at once. Effects apply
+    IMMEDIATELY to the shared state object as each agent runs —
+    there is no isolation, no suppression, and no rollback: when
+    two agents touch the same resource, BOTH effects stand in
+    the state and the conflict is recorded afterwards (lowest
+    agent id listed as winner for audit only). The shared
+    verifier judges the as-executed state, conflicts included.
+    Callers that need winner-takes-all semantics must partition
+    RESOURCES up front (disjoint ``args["field"]`` values per
+    agent): CredentialScopes partition op names only, and two
+    disjoint op sets can still collide on one resource.
     """
 
     def __init__(self, validator: Validator,
@@ -342,7 +395,9 @@ class ParallelRunner:
                        for agent in order}
             for agent in order:
                 results[agent] = futures[agent].result()
-        # Deterministic merge: lowest agent id wins each resource.
+        # Post-hoc conflict record: both effects already ran
+        # against the shared state; lowest agent id is listed as
+        # winner for audit only (nothing is rolled back).
         touches: Dict[str, str] = {}
         conflicts: List[Dict[str, str]] = []
         for agent in order:

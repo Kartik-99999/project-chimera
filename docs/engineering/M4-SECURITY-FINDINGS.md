@@ -26,8 +26,10 @@ exposure. `build/` is untracked local artifacts, not shipped.
 ## Release-surface blocking statement
 
 No live high/critical findings. Of the two latent highs, H2 is
-FIXED (G04, proven by battery); H1 remains: **no Nexus/tool/MCP
-wiring may ship until H1 is fixed and proven in M4-G05**
+FIXED (G04, proven by battery); H1 FIXED in G05 (dash-slot
+refusal proven by battery: `test_h1_g01_repro_dash_slot_refused`).
+The H1 wiring block is lifted: Nexus/tool/MCP wiring may proceed
+through the Guard-mediated paths proven in G05.
 (recorded dependency).
 Mediums on live paths are assigned to G02–G06 below; none blocks
 the loopback preview by itself, but each must close or carry an
@@ -37,36 +39,36 @@ explicit residual before G15.
 
 | ID | Sev | Live? | Title | Location | Repro | Disposition |
 |---|---|---|---|---|---|---|
-| H1 | HIGH | latent | Shell slot option injection; `--` promise false | tools/shell.py:18 | P1: `--version` → exit 0 `Python 3.9.6` | G05: refuse dash-slots + insert `--` (mirror codecheck) |
+| H1 | HIGH | latent | Shell slot option injection; `--` promise false | tools/shell.py:18 | P1: `--version` → exit 0 `Python 3.9.6` | FIXED G05: leading-dash slots refused; `--` contract corrected to registry-owned (blind insertion would corrupt unknown target grammars — deliberate deviation from "insert `--`", documented in module docstring) + 3 tests |
 | H2 | HIGH | latent | Browser tools bypass G03 capabilities | tools/browser.py | source + G03 battery contrast | FIXED G04: fill/click via `targets.act`; ambiguity test proves Guard path |
-| F-NET-3 | MED | live | 14 external agent drivers + studio/tools browse unmediated | chimera/agent.py, studio.py, tools/browser.py | 23 `new_context` sites; netguard only in baseline_b + arena | PARTIAL G02: owned origin closed via proxy; factory+origin REFUSED (F1); agent.py drivers residual documented (operator research only); tools/browser M5 → G05 |
+| F-NET-3 | MED | live | 14 external agent drivers + studio/tools browse unmediated | chimera/agent.py, studio.py, tools/browser.py | 23 `new_context` sites; netguard only in baseline_b + arena | PARTIAL G02: owned origin closed via proxy; factory+origin REFUSED (F1); agent.py drivers residual documented (operator research only); tools/browser M5 FIXED G05 (file:// under ctx.file_roots only) |
 | F-NET-1 | MED | live | baseline_b ignores `install()` result | benchmarks/baseline_b.py | source (arena checked; baseline_b didn't) | FIXED G02: refuse ungoverned + `test_run_model_refuses_unroutable_context` |
 | F-NET-2 | MED | live | `install()` True when init-script fails | benchmarks/netguard.py | source (WS/Worker shield silently droppable) | FIXED G02: `verify_shield` + abandon; unit + browser tests |
 | F-TGT-1 | MED | live | Target capabilities multi-use in TTL | guard/targets.py | P3: double `perform` → 2 clicks | FIXED G04: witness single-use registry + `test_double_perform_refused_and_acted_once` |
 | F-TGT-2 | MED | live | Fill/select/press values unbound | guard/targets.py | P4: no value field on capability | FIXED G04: sha256 value binding (plaintext never stored) + substitution tests |
 | B1 | MED | live | Schedule secrets persist verbatim + API-readable | workbench/schedules.py:151 | P5: `SUPER-SECRET-99` in row + GET | G06: refuse/redact secret vars in schedules |
 | B2 | MED | live | DELETE orphans artifact files | workbench/store.py:524 | P6: row gone, file remains | G06: contained file cleanup on delete |
-| M1 | MED | latent | MCP 2nd `connect()` re-freezes, skips drift gate | mcp/gateway.py:76 | register→connect→mutate→connect accepted | G05: diff on every connect |
-| M2 | MED | latent | ParallelRunner conflicts record-only; both effects run | nexus/orchestrator.py:328 | two fakes → racy state + record | G05: fix or narrow the claim |
-| M3 | MED | latent | Budgets ignore execute/verify time; None usage free | nexus/orchestrator.py:274, policy.py:57 | sleep past `max_time_s`, no error | G05: count wall time; None policy |
-| M4 | MED | latent | `fs_read` reads whole file before 4 MB cap | tools/fs.py:49 | 100 MB sparse → full read then refuse | G05: bounded read |
-| M5 | MED | latent | `file://` any-path navigate + read-back exfil | tools/browser.py:28 | `file:///etc/…` → contents in observation | G02/G05: containment |
+| M1 | MED | latent | MCP 2nd `connect()` re-freezes, skips drift gate | mcp/gateway.py:76 | register→connect→mutate→connect accepted | FIXED G05: every connect diffs vs frozen, refuses drift (added/removed/altered), old client stays live + malicious drift-fixture test |
+| M2 | MED | latent | ParallelRunner conflicts record-only; both effects run | nexus/orchestrator.py:328 | two fakes → racy state + record | NARROWED G05 (disposition allowed fix-or-narrow): contract now states effects apply immediately to shared state, conflicts are post-hoc audit (winner advisory), verifier judges as-executed; disjoint CredentialScopes documented as the isolation mechanism + contract test |
+| M3 | MED | latent | Budgets ignore execute/verify time; None usage free | nexus/orchestrator.py:274, policy.py:57 | sleep past `max_time_s`, no error | FIXED G05: execute/verify wall time counted via `add_elapsed` + enforced after each section (trail appended first); None-usage policy (`unknown_usage` capped by `max_unknown_usage_calls`, default 0, failed calls exempt); per-proposal timeout clamped to remaining budget + 3 tests |
+| M4 | MED | latent | `fs_read` reads whole file before 4 MB cap | tools/fs.py:49 | 100 MB sparse → full read then refuse | FIXED G05: O_NOFOLLOW open (TOCTOU backstop) + fstat regular-file check + capped read (never requests past cap+1, proven by fdopen spy) + 3 tests |
+| M5 | MED | latent | `file://` any-path navigate + read-back exfil | tools/browser.py:28 | `file:///etc/…` → contents in observation | FIXED G05: `file://` admitted only under explicit `ctx.file_roots` (resolved containment; remote hosts, prefix tricks, symlink escapes refused; empty roots deny all) + 3 tests |
 | M6 | MED | latent | Container image floats on mutable tag | sandbox/workers.py:24 | `python:3.12-slim`, no digest | G13: digest pin |
 | F-TGT-3/L5 | LOW | live | Same-node attribute mutation unchecked | guard/targets.py | source (href/formaction pass) | FIXED G04: href/form-action purpose snapshots + mutation tests |
 | L1 | LOW | live | Non-mapping scope → AttributeError | guard/authz.py:291 | P2: `'list' object has no attribute 'get'` | FIXED G01 + `test_authorize_malformed_scope_fails_closed` |
-| L4 | LOW | live | Recovery dup path skips authz (metadata); budget race | recovery/plans.py:149,206 | source (no unapproved execution) | G05: authorize dup path; atomic budget |
-| L6 | LOW | live | Proxy env honored in-process, scrubbed for children | tools/http.py:50, chimera/llm.py:348 | ProxyHandler active iff configured | G05/G13: pin + document |
+| L4 | LOW | live | Recovery dup path skips authz (metadata); budget race | recovery/plans.py:149,206 | source (no unapproved execution) | PARTIAL G05: atomic budget FIXED (`claim_retry_slot` under store lock + contention test); dup-path re-authz DECLINED with rationale (dup never executes; replays already-authorized attempt metadata to the same loopback operator; same metadata on approval-free GET recoveries; re-approval would defeat idempotent retries pinned by `test_retry_duplicate_returns_first_attempt`); G05-found THREE `_finish_refused` missing-key TypeErrors (no-params + corrupt-JSON + non-dict) FIXED + regression test incl. key-release proof |
+| L6 | LOW | live | Proxy env honored in-process, scrubbed for children | tools/http.py:50, chimera/llm.py:348 | ProxyHandler active iff configured | FIXED G05: proxy env bypassed by default in both transports (pinned direct, matching scrubbed children); explicit `CHIMERA_TRUST_PROXY_ENV=1` opt-in; documented in both docstrings + 3 tests |
 | B3 | LOW | live | Retention misses sidecars; orphans attempts | workbench/retention.py:31 | capture PNGs survive sweep | G06: close sweep scope |
 | B4 | LOW | live | Late writes bypass CAS on child tables | workbench/executor.py | slow fake → post-settle checks | FIXED G03: `*_if_open` + `touch_progress_if_open` + abandoned fence |
 | B5 | LOW | live | Unbounded artifact/CSV reads | workbench/server.py | `read_bytes()` no cap | FIXED G03: FD-pinned 32 MB cap + streamed capped CSV + row-count header |
 | B6 | LOW | live | CSV formula injection | workbench/server.py:1356 | `project_name` `=1+1` → raw cell | FIXED G01 + `test_export_csv_neutralizes_formulas` |
 | B7 | LOW | live | SDK raw id/query interpolation | chimera/sdk.py:244,295 | `get("a/b?x=1")` wrong route | FIXED G01 + `test_sdk_quotes_ids_and_queries` |
 | B8 | LOW | live | OpenAPI drift ×3 (validate/errors, approval bodies, max_runs) | openapi.py vs server.py/schedules.py | spec text vs handler | G08: fix spec or handler + parity |
-| B9 | LOW | live | MAX_TEXT unenforced; labels unbounded | workbench/studio.py:85 | 900 KB label validates | G05: enforce caps |
+| B9 | LOW | live | MAX_TEXT unenforced; labels unbounded | workbench/studio.py:85 | 900 KB label validates | FIXED G05: step labels capped at MAX_LABEL (120), value/text fields at MAX_TEXT (2000); boundary values pass + 2 tests |
 | B10 | LOW | live | `load_key` uncapped; sign output non-atomic | benchmarks/receipts.py:323 | `--key @/huge/file` | G06: cap + atomic write |
-| L2 | LOW | latent | `db_query` ignores budget | tools/db.py:23 | source | G05: statement bound |
-| L3 | LOW | latent | MCP non-dict schema → raw AttributeError | mcp/client.py:88,243 | `properties:{x:42}` crash (fail-closed) | G05: validate in `_check_schema` |
-| L7 | LOW | latent | No quoting helper for planner-bound text | nexus/orchestrator.py:152 | source (T-1 PARTIAL stands) | G05: contract or helper |
+| L2 | LOW | latent | `db_query` ignores budget | tools/db.py:23 | source | FIXED G05: sqlite progress-handler statement bound from the call budget (cartesian runaway aborts with typed refusal) + 2 tests |
+| L3 | LOW | latent | MCP non-dict schema → raw AttributeError | mcp/client.py:88,243 | `properties:{x:42}` crash (fail-closed) | FIXED G05: `_check_schema` requires dict property values (typed MCPClientError at connect; closes both crash sites: client `call` + gateway `_expose`) + unit and malicious-fixture tests |
+| L7 | LOW | latent | No quoting helper for planner-bound text | nexus/orchestrator.py:152 | source (T-1 PARTIAL stands) | FIXED G05: `quote_planner_text` helper (fenced + escaped + capped) used by `build_context`; goal newlines can no longer forge framing lines + test |
 | DOC-1 | — | — | Netguard docstring contradicts coverage notes | benchmarks/netguard.py:8 | text | FIXED G01 (doc) |
 | DOC-2 | — | — | Scope-subset semantics undocumented | guard/authz.py:76 | design note | FIXED G01 (doc) |
 
@@ -88,6 +90,21 @@ method/enctype/target, name/value, registry fail-closed + TTL
 ceiling, anchor exfil attrs, SVG baseVal, tripwire). New
 residuals: handler-swap/shadow retargeting invisible
 (inherent, documented).
+Fixed in G05: H1 (HIGH, latent) + M1/M3/M4/M5 (MED) + L2/L3/L6/
+L7/B9 (LOW) + Guard-path trace battery (every tool + MCP call
+leaves a Guard decision) + malicious MCP fixtures (drift,
+bad-props). M2 NARROWED to the honest post-hoc contract per its
+fix-or-narrow disposition. L4 PARTIAL: atomic budget fixed;
+dup-path re-authz declined with rationale (no unapproved
+execution; idempotent-retry contract pinned). G05-found bugs
+fixed: THREE `_finish_refused` missing-key TypeErrors + FIFO
+hang (O_NONBLOCK) + registry pollution cleanup + step-key cap.
+New residuals:
+H1 `--` insertion is registry-owned (no blind insertion);
+a process crash mid-recovery wedges that plan's key
+('reserved' + 'running' with no heartbeat or reaper; needs
+manual DB release); providers that omit usage need an explicit
+`max_unknown_usage_calls` raise.
 
 ## Verified strong controls (spot-check of prior claims)
 

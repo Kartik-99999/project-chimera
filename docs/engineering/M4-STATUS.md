@@ -61,7 +61,7 @@ this ledger only.
 | M4-G02 browser network policy | VERIFIED | Filtering proxy + shield-verify + context audit; 21-test battery green; review F1–F14 dispositioned (10 fixed+tested, 4 documented); 145 related green; ruff-pin clean. |
 | M4-G03 process isolation/termination | VERIFIED | Slot reclaim (exactly-once) + CAS transitions + fenced writes + artifact/CSV caps + rlimits + concurrent drain; 16-test battery green; review H1–H2/M1–M8/L1–L8 dispositioned (H1/H2/M2–M8 fixed+tested, M1/L1–L8 documented); userns CI scope verified from remote log (run 47565091874: "userns OK", 1429 passed 0 skipped); 194 related green; ruff-pin clean. |
 | M4-G04 DOM target integrity | VERIFIED | Single-use + type-tagged value binding + 11-field purpose binding + TTL ceiling + H2 routing + tripwire; 20-test battery green; review findings 1–9 all fixed+tested (canonicalization, form identity/method, name, registry fail-closed, anchor attrs, SVG, TTL, tripwire); 166 related green; ruff-pin clean. |
-| M4-G05 tool/MCP/workflow security | NOT_STARTED | Depends G02–G04. Guard-path trace; malicious fixture MCP servers; argv boundary. |
+| M4-G05 tool/MCP/workflow security | IN_PROGRESS | H1/M1/M3/M4/M5/L2/L3/L6/L7/B9 fixed+tested; M2 narrowed; L4 atomic budget fixed (dup re-authz declined w/ rationale); 32-test battery + trace battery + malicious MCP fixtures green; review FIX→all fixed+tested; 156 related green; ruff clean; commit pending. |
 | M4-G06 evidence integrity/privacy | NOT_STARTED | Depends G01, G05. Bundle mutation battery; HMAC trust statement; redaction. |
 | M4-G07 Veritas semantic validation | NOT_STARTED | Depends G04–G06. Contract semantic tests; keyless codecheck demo via CLI+SDK. |
 | M4-G08 installed product + UX | NOT_STARTED | Depends G05–G07. Clean-venv wheel; CLI/SDK/OpenAPI parity; Command Center walkthroughs; no-key demo. |
@@ -73,8 +73,8 @@ this ledger only.
 | M4-G14 docs + preview packaging | NOT_STARTED | Depends G08–G10, G13 (G11/G12 may stay conditional). README rewrite; preview candidate. |
 | M4-G15 adversarial review + delivery | NOT_STARTED | Depends all actionable. Separate review; FINAL-REPORT; draft PR; no merge/tag. |
 
-Counts: 5 VERIFIED / 0 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
-11 NOT_STARTED.
+Counts: 5 VERIFIED / 1 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
+10 NOT_STARTED.
 
 ## Footer (updated per goal)
 

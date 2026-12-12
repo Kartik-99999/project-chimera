@@ -2,9 +2,14 @@
 
 Model-generated shell strings NEVER execute: the call names a
 registered command id plus strictly typed slot values, and the
-argv is assembled from the template (no shell, `--` before any
-path slot). Execution reuses the shared sandbox core (own process
-group + kill, scrubbed env, OS sandbox, timeouts, capped logs).
+argv is assembled from the template (no shell). Slot values
+starting with ``-`` are REFUSED outright: blindly inserting
+``--`` would corrupt commands whose grammar the tool cannot
+know, so templates owned by the registry place their own ``--``
+where the target supports it, and the tool rejects
+leading-dash values regardless (defense in depth). Execution
+reuses the shared sandbox core (own process group + kill,
+scrubbed env, OS sandbox, timeouts, capped logs).
 """
 
 from __future__ import annotations
@@ -35,6 +40,15 @@ def _run(params: Dict[str, Any], ctx: ToolContext,
             if not isinstance(value, str) or not value \
                     or len(value) > 2000 or "\x00" in value:
                 raise ToolDeniedError(f"bad slot value {name!r}")
+            if value.startswith("-"):
+                # Option injection: a slot like "--version" would
+                # run as a flag wherever the template splices it.
+                # The tool cannot know each target's grammar, so
+                # it refuses leading-dash values instead of
+                # guessing where a "--" separator would be safe.
+                raise ToolDeniedError(
+                    f"slot value {name!r} must not start with "
+                    "'-': option injection refused")
             argv.append(value)
         else:
             argv.append(part)

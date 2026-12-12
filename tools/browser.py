@@ -2,8 +2,10 @@
 
 The page comes from the caller (the workbench executor installs
 G01 network policy on its contexts); these tools add a second
-layer: http(s) navigation only to explicitly approved origins
-(``file://`` demo pages always allowed), strict selectors/values,
+layer: http(s) navigation only to explicitly approved origins,
+``file://`` only under explicitly approved file roots (never
+any-path: an open file gate plus read-back would exfiltrate any
+local file into an observation), strict selectors/values,
 playwright-enforced timeouts, Guard target capabilities for every
 consequential act (authorize-then-perform with single use, value
 binding, and purpose checks — never locator-direct), and an
@@ -14,6 +16,8 @@ trusts the action's return.
 from __future__ import annotations
 
 import urllib.parse
+import urllib.request
+from pathlib import Path
 from typing import Any, Dict
 
 from guard import targets as targets_module
@@ -29,10 +33,33 @@ def _need_page(ctx: ToolContext) -> Any:
     return page
 
 
+def _file_allowed(url: str, roots: tuple) -> bool:
+    """A file:// URL is allowed only under an approved root."""
+    parts = urllib.parse.urlparse(url)
+    if parts.scheme != "file":
+        return False
+    if parts.hostname not in ("", None, "localhost"):
+        return False
+    try:
+        candidate = Path(urllib.request.url2pathname(
+            parts.path)).resolve()
+    except (ValueError, OSError):
+        return False
+    for root in roots:
+        try:
+            candidate.relative_to(Path(root).resolve())
+        except (ValueError, OSError):
+            continue
+        return True
+    return False
+
+
 def _origin_allowed(url: str, origins: tuple) -> bool:
     parts = urllib.parse.urlparse(url)
     if parts.scheme == "file":
-        return True
+        # File URLs never clear the ORIGIN bar — _navigate
+        # admits them only under ctx.file_roots (below).
+        return False
     if parts.scheme not in ("http", "https"):
         return False
     origin = f"{parts.scheme}://{parts.hostname or ''}"
@@ -44,7 +71,11 @@ def _origin_allowed(url: str, origins: tuple) -> bool:
 def _navigate(params: Dict[str, Any], ctx: ToolContext,
               budget: float) -> tuple:
     url = params["url"]
-    if not _origin_allowed(url, ctx.origins):
+    if urllib.parse.urlparse(url).scheme == "file":
+        if not _file_allowed(url, ctx.file_roots):
+            raise ToolDeniedError(
+                f"file URL not under an approved root: {url!r}")
+    elif not _origin_allowed(url, ctx.origins):
         raise ToolDeniedError(f"origin not approved for {url!r}")
     page = _need_page(ctx)
     page.goto(url, timeout=min(budget, 60.0) * 1000)

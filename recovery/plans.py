@@ -117,6 +117,31 @@ def binding(exec_id: str, raw_plan: Any) -> Dict[str, Any]:
         "fingerprint": fingerprint}
 
 
+def _guard(authz: Any, exec_id: str, plan: Mapping[str, Any],
+           approval: Optional[str]) -> Optional[str]:
+    """Run the recovery Guard check; refusal reason or None.
+
+    Single source for the execute path. The duplicate path
+    deliberately skips this check (see recover(): idempotent
+    replays of already-authorized attempts need no fresh
+    approval).
+    """
+    bound_all = binding(exec_id, plan)
+    scope = bound_all["scope"]
+    bound = bound_all["params"]
+    decision = authz.decide(ACTION, scope)
+    if decision.effect == "deny":
+        return f"policy denies {ACTION}: {decision.reason}"
+    if decision.effect == "require-approval":
+        if not approval:
+            return f"{ACTION} needs operator approval"
+        try:
+            authz.authorize(approval, ACTION, scope, bound)
+        except authz_module.AuthzError as exc:
+            return f"approval rejected: {exc}"
+    return None
+
+
 def recover(store: Any, executor: Any, authz: Any, exec_id: str,
             raw_plan: Any, approval: Optional[str] = None
             ) -> Dict[str, Any]:
@@ -147,6 +172,14 @@ def recover(store: Any, executor: Any, authz: Any, exec_id: str,
             key, exec_id,
             f"{strategy}:{record.get('workflow_id')}")
     if held["duplicate"]:
+        # No Guard re-check here, deliberately: the duplicate
+        # path never executes — it replays metadata of an
+        # already-authorized attempt to the same loopback
+        # operator (also readable via GET recoveries, which
+        # takes no approval). Requiring a fresh approval would
+        # defeat the idempotent client retry this key exists
+        # for (pinned by
+        # test_retry_duplicate_returns_first_attempt).
         return {"duplicate": True,
                 "attempt": _prior_attempt(
                     store, exec_id, held, fingerprint),
@@ -166,21 +199,9 @@ def recover(store: Any, executor: Any, authz: Any, exec_id: str,
                 "status": "refused", "detail": reason}
 
     # Guard: every recovery is an explicit operator decision.
-    bound_all = binding(exec_id, plan)
-    scope = bound_all["scope"]
-    bound = bound_all["params"]
-    decision = authz.decide(ACTION, scope)
-    if decision.effect == "deny":
-        return _refuse(f"policy denies {ACTION}: "
-                       f"{decision.reason}")
-    if decision.effect == "require-approval":
-        if not approval:
-            return _refuse(
-                f"{ACTION} needs operator approval")
-        try:
-            authz.authorize(approval, ACTION, scope, bound)
-        except authz_module.AuthzError as exc:
-            return _refuse(f"approval rejected: {exc}")
+    refused = _guard(authz, exec_id, plan, approval)
+    if refused is not None:
+        return _refuse(refused)
     if strategy == "retry":
         return _retry(store, executor, record, plan, attempt_id,
                       key)
@@ -210,16 +231,18 @@ def _retry(store: Any, executor: Any, record: Mapping[str, Any],
     raw_params = record.get("submit_params_json")
     if not raw_params:
         return _finish_refused(
-            store, attempt_id,
+            store, attempt_id, key,
             "no stored submit params; resubmit manually")
     try:
         params = json.loads(raw_params)
     except ValueError:
         return _finish_refused(
-            store, attempt_id, "stored submit params corrupt")
+            store, attempt_id, key,
+            "stored submit params corrupt")
     if not isinstance(params, dict):
         return _finish_refused(
-            store, attempt_id, "stored submit params corrupt")
+            store, attempt_id, key,
+            "stored submit params corrupt")
     if str(record.get("workflow_id", "")).startswith("studio:"):
         from workbench import studio as studio_module
 
@@ -235,7 +258,14 @@ def _retry(store: Any, executor: Any, record: Mapping[str, Any],
                 "run used secret inputs; resubmit manually with "
                 "fresh credentials")
         params = {**params, "approvals": plan["approvals"]}
-    store.update_recovery_attempt(attempt_id, {"status": "running"})
+    # Authoritative budget gate: the atomic claim (not the
+    # fast-path count above) decides, so concurrent retries
+    # cannot both slip under a 2/3 reading.
+    if not store.claim_retry_slot(attempt_id, exec_id,
+                                  MAX_RETRIES):
+        return _finish_refused(
+            store, attempt_id, key,
+            f"retry budget exhausted ({MAX_RETRIES}/run)")
     try:
         new_id = executor.submit(
             str(record.get("workflow_id")),

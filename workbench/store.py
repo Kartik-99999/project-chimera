@@ -900,6 +900,30 @@ class Store:
             "('running', 'done')", (exec_id,)).fetchone()
         return int(row[0])
 
+    @_locked
+    def claim_retry_slot(self, attempt_id: str, exec_id: str,
+                         max_retries: int) -> bool:
+        """Atomically claim one retry-budget slot (or refuse).
+
+        Count-then-act across two calls races: two concurrent
+        retries could both see 2/3 and both run. This claims
+        under the store lock instead — the count check and the
+        proposed->running transition are one atomic step, so at
+        most ``max_retries`` retries ever leave 'proposed'.
+        """
+        row = self._conn.execute(
+            "SELECT COUNT(*) FROM recovery_attempts WHERE "
+            "exec_id=? AND strategy='retry' AND status IN "
+            "('running', 'done')", (exec_id,)).fetchone()
+        if int(row[0]) >= max_retries:
+            return False
+        cursor = self._conn.execute(
+            "UPDATE recovery_attempts SET status='running', "
+            "updated_at=? WHERE id=? AND status='proposed'",
+            (utcnow(), attempt_id))
+        self._conn.commit()
+        return cursor.rowcount == 1
+
     # -- alerts ----------------------------------------------------------
 
     @_locked
