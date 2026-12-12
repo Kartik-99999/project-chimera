@@ -10,10 +10,10 @@ owner call, not a claim.
 
 ## Status counts (reconciled with M4-STATUS.md)
 
-13 VERIFIED (G00–G10, G13, G14) / 1 PARTIAL (G12: tooling
+14 VERIFIED (G00–G10, G13–G15) / 1 PARTIAL (G12: tooling
 verified, 0/184, no reviewers) / 1 BLOCKED (G11: no
-approval/creds/budget) / 1 IN PROGRESS (G15, this goal).
-Ledger, skills log, and findings file agree on these counts.
+approval/creds/budget) / 0 remaining. Ledger, skills log,
+and findings file agree on these counts.
 
 ## What was delivered (before → after)
 
@@ -107,6 +107,12 @@ re-run green.
 
 ## Footer (final head)
 
-- Final HEAD: TBD (this section is updated at handoff with
-  the pushed SHA, its remote verification, its CI run link +
-  verdict, and the draft PR URL).
+- Final code HEAD: `26194dd` (remote verified equal;
+  includes the G15 fixes + cancel/slot race fix).
+- Final CI: run 48990535937, 10/10 jobs green on `26194dd`:
+  https://github.com/Kartik-99999/project-chimera/actions/runs/48990535937
+- Draft PR: https://github.com/Kartik-99999/project-chimera/pull/3
+  (DO NOT MERGE without owner approval).
+- Docs flip on top (ledger lines only, no code changes):
+  verified pushed + remote-SHA-matched, CI green confirmed
+  before handoff (see handoff message for its SHA + run).
