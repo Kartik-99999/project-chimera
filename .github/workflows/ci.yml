@@ -3,7 +3,8 @@
 # Ordinary CI only — no credentials, no paid live-model experiments.
 # Credentialed work (Baseline B live runs) must never run here.
 # Actions are pinned to the commit SHAs of their reviewed tags
-# (verified 2026-12-05 via the GitHub API; comments name the tag).
+# (verified 2026-12-05, re-verified 2026-12-12 via the GitHub API;
+# comments name the tag).
 name: ci
 
 on:
