@@ -120,6 +120,9 @@ all pass, 0 security findings. One mechanical fix (D1 capture
 totality) proven judgment-neutral by 42/42 dev re-run; aborted
 run preserved. Per-task bootstrap CIs noted single-cluster
 degenerate per review.
+Blocked in G11: live-model eval fully gated (approval + env key
++ ceiling; Contributor tier refused; fail-closed spend tally);
+0 findings. Zero trials run; owner action recorded.
 New residuals:
 H1 `--` insertion is registry-owned (no blind insertion);
 a process crash mid-recovery wedges that plan's key

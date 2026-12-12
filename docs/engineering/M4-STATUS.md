@@ -67,14 +67,14 @@ this ledger only.
 | M4-G08 installed product + UX | VERIFIED | B8 closed + spec regen; 16-test battery (parity, CLI sweep, SDK+example live, backup/migration, UI smoke) green; review SHIP (LOWs addressed); 30+11 related green; ruff clean; `c65a5b2` remote-verified. |
 | M4-G09 reproduce browser research | VERIFIED | Independent recompute 22/22 + outcome tables/McNemar match; fresh 13-condition verifier run labels match; fresh pilot reproduces frozen arms; relocated-bundle replay verified; tamper unavailable; erratum E1 recorded, frozen untouched; review SHIP (advisory addressed); ruff clean; `f3b9340` remote-verified. |
 | M4-G10 prereg + keyless benchmark | VERIFIED | Prereg `d986911` precedes all measurement; 3-arm benchmark (42 dev + 72 confirmatory); H1-H7 all pass; D1 mechanical abort handled by the book (fix proven 42/42 identical, aborted run preserved); recompute 26/26; review SHIP (4 findings addressed); feasibility memo documents no-integration; 212 related green; ruff clean; `1871e00` remote-verified. |
-| M4-G11 live-model eval | NOT_STARTED | Conditional: BLOCKED unless owner authorizes creds + budget. Prep cost estimator only. |
+| M4-G11 live-model eval | BLOCKED | Prep complete: verified rate card + estimator + ceiling gate + approval runner + PREREG + template; 25 gate tests green; review SHIP. Zero trials (no approval/creds/budget); owner action in M4-G11-BLOCKED.md; `923d982` remote-verified. |
 | M4-G12 human adjudication | NOT_STARTED | Conditional: 0/184 expected; tooling test on synthetic packets only. |
 | M4-G13 supply chain + CI | NOT_STARTED | Depends G02–G08, G09 keyless. Full matrix + scans + research-smoke on final SHA. |
 | M4-G14 docs + preview packaging | NOT_STARTED | Depends G08–G10, G13 (G11/G12 may stay conditional). README rewrite; preview candidate. |
 | M4-G15 adversarial review + delivery | NOT_STARTED | Depends all actionable. Separate review; FINAL-REPORT; draft PR; no merge/tag. |
 
-Counts: 11 VERIFIED / 0 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
-5 NOT_STARTED.
+Counts: 11 VERIFIED / 0 IN_PROGRESS / 0 PARTIAL / 1 BLOCKED /
+4 NOT_STARTED.
 
 ## Footer (updated per goal)
 
@@ -93,6 +93,7 @@ Counts: 11 VERIFIED / 0 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
 - G08 HEAD: `c65a5b2` (remote verified equal).
 - G09 HEAD: `f3b9340` (remote verified equal).
 - G10 HEAD: `1871e00` (remote verified equal).
+- G11 HEAD: `923d982` (remote verified equal; BLOCKED, keyless prep only).
 - Known residual risks carried into G01: origin-policy
   redirect-hop gap; ms check-and-act race; non-browser slot leak;
   same-user reads/session-escape/Linux-write/no-sandbox labels;
