@@ -82,6 +82,8 @@ Counts: 1 VERIFIED / 0 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
   `eng/chimera-release-assurance`.
 - Remote SHA check: `git ls-remote` returns `c84eb14…` — matches
   local HEAD (2026-12-12).
+- G00 final HEAD: `82a71df5117198b16f2078931a2254f2ba513151`
+  (footer SHA fix; remote verified equal).
 - Known residual risks carried into G01: origin-policy
   redirect-hop gap; ms check-and-act race; non-browser slot leak;
   same-user reads/session-escape/Linux-write/no-sandbox labels;
