@@ -111,6 +111,10 @@ studio/lab/replay/recover/inspect functional) + SDK snippet +
 external example live + backup/migration + UI 6-route smoke.
 A11y walkthroughs (keyboard/screen-reader/contrast) remain
 manual follow-ups, not automated gates.
+Reproduced in G09: verifier/matched-budget/arena reports all
+recompute exactly; 0 findings. Erratum E1 (cosmetic double-round
+43.5% vs 43.4%) recorded in M4-G09-REPRO.md; frozen files kept
+byte-identical per policy.
 New residuals:
 H1 `--` insertion is registry-owned (no blind insertion);
 a process crash mid-recovery wedges that plan's key
