@@ -17,11 +17,11 @@ reconcile from this ledger only and must total nine goals.
 | M5-G04 research recompute + benchmark feasibility | G00 | VERIFIED | recompute OK, replication 42/42, BrowserGym feasibility done; `c7946d7` remote-verified | new-dep audit + env lock for any adapter build | p=0.125 stands; no new study (judged unjustified) |
 | M5-G05 live-model eval | G01, G04 + approval | BLOCKED | M4 prep intact (25/25, $1.512/$25 quote); first-party rate card confirmed; key absent | approval + creds + ceiling + rate-card confirm | zero trials until then |
 | M5-G06 human review + 184 audit | G02, G04 + nominations | PARTIAL | packet byte-stable (fd846db6/edfc55ea), tooling 65/65, M5 kit written; review BLOCKED on nominations | reviewer nominations + consent + scope | 0/184 until then |
-| M5-G07 release candidate + supply chain | G01–G03 | IN_PROGRESS | 3.9-leg test flake (race, analyzed); hardened test-only; new candidate CI pending | Python 3.9 policy; no tag/release/merge at this goal | EOL risk until decided |
-| M5-G08 final challenge + release decision | G01–G04, G07 | NOT_STARTED | — | merge/tag/publication authorization (expect publication BLOCKED) | pre-release until human-approved |
+| M5-G07 release candidate + supply chain | G01–G03 | VERIFIED | candidate `9a7e3ac` CI 10/10 (push + PR-after-rerun); content-hashes recorded; 3.9 retire recommended | Python 3.9 policy; no tag/release/merge at this goal | EOL risk until decided |
+| M5-G08 final challenge + release decision | G01–G04, G07 | VERIFIED | separate review SHIP, R1/R2/N1 fixed, decision written; publication BLOCKED (no human review/authorization) | merge/tag/publication authorization | pre-release until human-approved |
 
-Counts: 5 VERIFIED / 1 IN_PROGRESS / 1 PARTIAL / 1 BLOCKED /
-1 NOT_STARTED (total 9).
+Counts: 7 VERIFIED / 0 IN_PROGRESS / 1 PARTIAL / 1 BLOCKED /
+0 NOT_STARTED (total 9).
 
 ## Footer (updated per goal)
 
@@ -36,3 +36,6 @@ Counts: 5 VERIFIED / 1 IN_PROGRESS / 1 PARTIAL / 1 BLOCKED /
 - M5-G03 HEAD: `5ccca93` (remote verified equal).
 - M5-G04 HEAD: `c7946d7` (remote verified equal).
 - M5-G05 HEAD: `a1eab27` (remote verified equal; status BLOCKED).
+- M5-G06 HEAD: `7e33897` (remote verified equal; status PARTIAL).
+- M5-G07/G08 candidate HEAD: `9a7e3ac` (remote verified equal;
+  CI 10/10; docs finalize commit on top).

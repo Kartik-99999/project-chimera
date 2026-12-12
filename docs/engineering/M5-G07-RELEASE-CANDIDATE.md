@@ -85,7 +85,11 @@ maintenance on 3.9 either way.
   members carry fresh mtimes (regenerated dirs/PKG-INFO).
   Extracted contents are byte-identical (`diff -rq` clean);
   stable content-hash (sorted name+bytes):
-  `422b69d9b78737948862fc0c390f737fe939184f191b184dbe13a67bbb5cf348`.
+  `422b69d9b78737948862fc0c390f737fe939184f191b184dbe13a67bbb5cf348`
+  on that tree; rebuilt on the candidate tree (`9a7e3ac`,
+  271 files): content-hash
+  `d50c6588b9f79cf02f21fe17eedb12bba921c54243292ced416acb13d4e81053`
+  (delta = test hardening + README/CHANGELOG, all expected).
   `SOURCE_DATE_EPOCH` does NOT fix this toolchain (still
   differs) — recorded, not retried endlessly. VERIFY-BY for
   BOTH artifacts: the content-hash procedure (sorted
@@ -170,8 +174,11 @@ G08 review R1, reproduced verbatim.)
 
 ## 9. Gate evidence (filled at gate)
 
-- Exact candidate SHA + remote equality: TBD (hardening commit).
-- Candidate CI run (10/10 required): TBD.
+- Exact candidate SHA + remote equality: `9a7e3ac` (verified
+  equal; review-fix commit on top of hardening `153fd33`).
+- Candidate CI run (10/10 required): push 49013979059 10/10
+  green; PR 49013983520 10/10 after same-SHA rerun. Per-leg
+  1749 passed × 3 + 38 subtests (3.11/3.12), 106 node.
 - Flake on prior gate SHA `7b313a5`: push run 49012554673
   failed 1 test on leg 3.9 only
   (`test_noncooperative_wedge_recovers_slot_and_next_runs`,

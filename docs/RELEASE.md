@@ -64,13 +64,13 @@ Threat model: `docs/threat_model.md` (§10 covers G20–G28).
       1744 passed + 5 platform-skipped, macOS py3.9; full
       re-run on the candidate SHA before release — see M5
       ledger for counts)
-- [ ] Full CI matrix green on the delivered SHA (REMOTE, REQUIRED:
+- [x] Full CI matrix green on the delivered SHA (REMOTE, REQUIRED:
       py3.9/3.11/3.12 + js + lint + packaging + pip-audit +
-      gitleaks + research-smoke). M4 history: run 48991897035
-      (10/10 on `30db9fb`). M5 history: run 49000167728 (10/10
-      on `f3636eb`, 1724+25 passed per leg + 38 subtests,
-      106 node). Candidate run: TBD at G07 gate — local green
-      MUST NOT be read as remote green.
+      gitleaks + research-smoke). M5 candidate `9a7e3ac`:
+      push run 49013979059 10/10; PR run 49013983520 10/10
+      after same-SHA rerun of one 3.9-leg browser flake.
+      Per-leg 1749 passed × 3 + 38 subtests (3.11/3.12),
+      106 node. Local green was not read as remote green.
 - [x] `ruff check` clean; node tests green (local + CI lint/js legs)
 - [x] Frozen evidence bytes unchanged (`verify-frozen.sh`)
 - [x] Wheel builds + installs + serves from a clean checkout
