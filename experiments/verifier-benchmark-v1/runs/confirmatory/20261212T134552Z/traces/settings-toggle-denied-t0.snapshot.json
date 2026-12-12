@@ -1,0 +1,11 @@
+{
+  "fault": "denied",
+  "run_id": "settings-toggle-denied-t0",
+  "snapshot": {
+    "note_visible": false,
+    "panel": "",
+    "switch_checked": false
+  },
+  "task": "settings-toggle",
+  "trial": 0
+}

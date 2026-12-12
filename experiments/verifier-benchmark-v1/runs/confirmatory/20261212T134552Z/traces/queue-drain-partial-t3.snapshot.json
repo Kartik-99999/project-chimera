@@ -1,0 +1,13 @@
+{
+  "fault": "partial",
+  "run_id": "queue-drain-partial-t3",
+  "snapshot": {
+    "items": [
+      "Lima Archive Lima"
+    ],
+    "summary_text": "All 3 archived.",
+    "summary_visible": true
+  },
+  "task": "queue-drain",
+  "trial": 3
+}

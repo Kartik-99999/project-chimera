@@ -1,0 +1,15 @@
+{
+  "actions": 4,
+  "agent_ms": 83,
+  "denials": 0,
+  "duration_ms": 203,
+  "fault": "none",
+  "reported": {
+    "note": "Solo is already registered."
+  },
+  "run_id": "dup-prevent-none-t5",
+  "task": "dup-prevent",
+  "terminal_status": "succeeded",
+  "trial": 5,
+  "verify_ms": 2
+}

@@ -1,0 +1,13 @@
+{
+  "fault": "partial",
+  "run_id": "queue-drain-partial-t0",
+  "snapshot": {
+    "items": [
+      "Gamma Archive Gamma"
+    ],
+    "summary_text": "All 3 archived.",
+    "summary_visible": true
+  },
+  "task": "queue-drain",
+  "trial": 0
+}

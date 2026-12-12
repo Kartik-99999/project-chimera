@@ -1,0 +1,15 @@
+{
+  "experiment": "verifier-benchmark-v1",
+  "manifest": "confirmatory",
+  "manifest_sha256": "3d4d010a07c312453fffae394c0943a34cef5c8c8eaa7d601ce4565273934017",
+  "order_seed": 20261213,
+  "code_revision": "4d4ae1f9ae89d11d6639a444158d47807539fa9d",
+  "started_at": "20261212T134552Z",
+  "environment": {
+    "python": "3.9.6",
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "playwright": "1.60.0",
+    "chromium": "148.0.7778.96"
+  },
+  "episodes": 72
+}

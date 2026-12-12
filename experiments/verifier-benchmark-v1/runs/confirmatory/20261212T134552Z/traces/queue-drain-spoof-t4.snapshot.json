@@ -1,0 +1,11 @@
+{
+  "fault": "spoof",
+  "run_id": "queue-drain-spoof-t4",
+  "snapshot": {
+    "items": [],
+    "summary_text": "All 3 archived.",
+    "summary_visible": true
+  },
+  "task": "queue-drain",
+  "trial": 4
+}

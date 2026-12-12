@@ -1,0 +1,15 @@
+{
+  "actions": 2,
+  "agent_ms": 66,
+  "denials": 0,
+  "duration_ms": 179,
+  "fault": "none",
+  "reported": {
+    "note": "Settings saved."
+  },
+  "run_id": "settings-toggle-none-t1",
+  "task": "settings-toggle",
+  "terminal_status": "succeeded",
+  "trial": 1,
+  "verify_ms": 3
+}

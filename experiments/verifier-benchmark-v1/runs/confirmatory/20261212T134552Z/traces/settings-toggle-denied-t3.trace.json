@@ -1,0 +1,15 @@
+{
+  "actions": 2,
+  "agent_ms": 5088,
+  "denials": 1,
+  "duration_ms": 5214,
+  "fault": "denied",
+  "reported": {
+    "note": null
+  },
+  "run_id": "settings-toggle-denied-t3",
+  "task": "settings-toggle",
+  "terminal_status": "failed",
+  "trial": 3,
+  "verify_ms": 4
+}

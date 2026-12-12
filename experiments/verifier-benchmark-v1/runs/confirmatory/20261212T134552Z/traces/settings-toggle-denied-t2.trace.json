@@ -1,0 +1,15 @@
+{
+  "actions": 2,
+  "agent_ms": 5123,
+  "denials": 1,
+  "duration_ms": 5253,
+  "fault": "denied",
+  "reported": {
+    "note": null
+  },
+  "run_id": "settings-toggle-denied-t2",
+  "task": "settings-toggle",
+  "terminal_status": "failed",
+  "trial": 2,
+  "verify_ms": 2
+}

@@ -1,0 +1,11 @@
+{
+  "fault": "misleading",
+  "run_id": "settings-toggle-misleading-t0",
+  "snapshot": {
+    "note_visible": true,
+    "panel": "Disabled",
+    "switch_checked": true
+  },
+  "task": "settings-toggle",
+  "trial": 0
+}
