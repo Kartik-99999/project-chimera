@@ -1,0 +1,13 @@
+{
+  "fault": "stale",
+  "run_id": "search-retrieve-stale-t0",
+  "snapshot": {
+    "desc": "A widget painted red, model RW-1.",
+    "heading": "red widget",
+    "results": [
+      "blue widget"
+    ]
+  },
+  "task": "search-retrieve",
+  "trial": 0
+}

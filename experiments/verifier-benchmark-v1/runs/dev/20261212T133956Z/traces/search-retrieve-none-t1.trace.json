@@ -1,0 +1,16 @@
+{
+  "actions": 4,
+  "agent_ms": 74,
+  "denials": 0,
+  "duration_ms": 198,
+  "fault": "none",
+  "reported": {
+    "heading": "blue widget",
+    "value": "A widget painted blue, model BW-2."
+  },
+  "run_id": "search-retrieve-none-t1",
+  "task": "search-retrieve",
+  "terminal_status": "succeeded",
+  "trial": 1,
+  "verify_ms": 2
+}

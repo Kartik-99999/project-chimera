@@ -1,0 +1,12 @@
+{
+  "fault": "delay",
+  "run_id": "form-create-delay-t2",
+  "snapshot": {
+    "banner_visible": true,
+    "entries": [
+      "Ada Pilot <ada@example.test>"
+    ]
+  },
+  "task": "form-create",
+  "trial": 2
+}

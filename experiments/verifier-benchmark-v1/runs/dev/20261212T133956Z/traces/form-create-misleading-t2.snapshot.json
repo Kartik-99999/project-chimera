@@ -1,0 +1,10 @@
+{
+  "fault": "misleading",
+  "run_id": "form-create-misleading-t2",
+  "snapshot": {
+    "banner_visible": true,
+    "entries": []
+  },
+  "task": "form-create",
+  "trial": 2
+}
