@@ -10,7 +10,7 @@ reconcile from this ledger only and must total nine goals.
 
 | Goal | Depends | Status | Evidence | Owner gate | Residual risk |
 |------|---------|--------|----------|------------|---------------|
-| M5-G00 reconcile repo/release state | none | IN_PROGRESS | M5-BASELINE.md (live refs, CI 48991897035 10/10, frozen 3001 green); stale-text follow-up pending push | none | none new |
+| M5-G00 reconcile repo/release state | none | VERIFIED | M5-BASELINE.md (live refs, CI 48991897035 10/10, frozen 3001 green); stale-text follow-up pushed as `9cb6597` (remote verified equal); PR body fixed | none | none new |
 | M5-G01 trust boundaries + narrow fixes | G00 | NOT_STARTED | — | none yet (scope/refusal decisions if a defect can't close) | M4 residuals until re-challenged |
 | M5-G02 review package + clean install | G00, G01 | NOT_STARTED | — | none (human approval stays G06) | install-matrix coverage until run |
 | M5-G03 usability + onboarding | G02 | NOT_STARTED | — | none | UX/a11y gaps until walkthroughs |
@@ -20,10 +20,10 @@ reconcile from this ledger only and must total nine goals.
 | M5-G07 release candidate + supply chain | G01–G03 | NOT_STARTED | — | Python 3.9 policy; no tag/release/merge at this goal | EOL risk until decided |
 | M5-G08 final challenge + release decision | G01–G04, G07 | NOT_STARTED | — | merge/tag/publication authorization (expect publication BLOCKED) | pre-release until human-approved |
 
-Counts: 0 VERIFIED / 1 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
+Counts: 1 VERIFIED / 0 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
 8 NOT_STARTED (total 9).
 
 ## Footer (updated per goal)
 
-- M5-G00 baseline commit: pending (this file + M5-BASELINE.md
-  + stale-text follow-up, unpushed at ledger creation).
+- M5-G00 HEAD: `9cb6597` (remote verified equal; baseline +
+  stale-text follow-up; PR body fixed via `gh pr edit`).
