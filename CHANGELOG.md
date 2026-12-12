@@ -17,9 +17,10 @@ deploy without owner approval.
   matched-budget, and arena-pilot reproductions with one
   cosmetic erratum; live-model path prepared but BLOCKED;
   adjudication tooling ready at 0/184.
-- Assurance: 1718 pytest (+38 subtests) + 106 Node tests green
-  on 3.9/3.11/3.12; ruff/pip-audit/SBOM/gitleaks/research-smoke
-  green; pinned CI actions; one scoped 3.9-only waiver.
+- Assurance: 1749 pytest (+38 subtests) + 106 Node tests green
+  on 3.9/3.11/3.12 (1744 passed + 5 platform-skipped locally);
+  ruff/pip-audit/SBOM/gitleaks/research-smoke green; pinned CI
+  actions; one scoped 3.9-only waiver.
 - Docs: rewritten README, QUICKSTART, CLI/API references,
   threat model, deployment/privacy guide, reviewer guide,
   external replication instructions, this changelog.

@@ -175,8 +175,9 @@ Full command reference: [`docs/CLI.md`](docs/CLI.md). API:
 
 ## Tests
 
-1718 pytest tests (+38 subtests) and 106 Node tests, green on
-Python 3.9/3.11/3.12 in CI (10/10 jobs) and locally:
+1749 pytest tests (+38 subtests) and 106 Node tests, green on
+Python 3.9/3.11/3.12 in CI (10/10 jobs); 1744 passed + 5
+platform-skipped locally:
 
 ```sh
 .venv/bin/python -m pytest -q

@@ -61,9 +61,24 @@ maintenance on 3.9 either way.
 - Version 0.1.0 confirmed appropriate: unpublished, no 0.1.0
   tag/release exists (only historical `v1.0-demo` tag).
 - Wheel (CI-identical command `pip wheel . --no-deps`), built
-  TWICE: byte-identical —
-  `chimera-0.1.0-py3-none-any.whl`
-  sha256 `e5675ae0af154fa92923ec0617bf1d051441e00fe8d9ac3942015028069a6f11`.
+  FOUR times across two trees. CORRECTION (G08 review R2,
+  confirmed first-hand): wheel bytes are clock-fragile (zip
+  member mtimes) — same-tree rebuilds a minute apart differ
+  (`a5cfa357…` vs `ae32b334…`); the first pair matched only by
+  same-minute luck. VERIFY-BY is the content-hash (sorted
+  name+bytes over the 173 files), stable per tree:
+  `b6fd87ac…` (pre-hardening), `d42178f4…` (post-hardening),
+  `e8a8e8ec150da096d0dae90a874e8960d470efd78b28cf67365e710143d22daf`
+  on the candidate tree (each delta fully explained: README
+  edits → dist-info/METADATA; file list identical throughout).
+  Byte-sha256 of any
+  single artifact (e.g. `e5675ae0…`) identifies THAT file
+  only — a rebuilder MUST compare content-hashes, never
+  byte-hashes. Reviewer side note (their cell, not
+  re-verified): stock pip 21.2.4 `pip wheel` misnames output
+  `UNKNOWN-0.0.0`; builds need the pinned modern toolchain
+  above (the README `pip install` path is unaffected via
+  build isolation).
 - Sdist (PEP 517 backend), built TWICE: bytes DIFFER
   (`73247c05…` vs `d1b1c94b…`, first at gzip byte 5). Cause
   characterized, not hand-waved: gzip mtime + 48/311 tar
@@ -72,8 +87,10 @@ maintenance on 3.9 either way.
   stable content-hash (sorted name+bytes):
   `422b69d9b78737948862fc0c390f737fe939184f191b184dbe13a67bbb5cf348`.
   `SOURCE_DATE_EPOCH` does NOT fix this toolchain (still
-  differs) — recorded, not retried endlessly. VERIFY-BY: wheel
-  sha256 for the wheel; content-hash procedure for the sdist.
+  differs) — recorded, not retried endlessly. VERIFY-BY for
+  BOTH artifacts: the content-hash procedure (sorted
+  name+bytes), never byte-sha256 — see the wheel correction
+  above.
 - Build artifacts live in `/tmp` only; nothing added to git;
   frozen evidence untouched (`git status` clean after builds).
 
@@ -129,10 +146,14 @@ asset against the hashes in §3 before use.
 ## 7. Minimum safe demo (no server, no browser, no key)
 
 ```sh
-python3 -m venv /tmp/chimera-min && /tmp/chimera-min/bin/pip install <wheel>
+python3 -m venv /tmp/chimera-min && /tmp/chimera-min/bin/pip install <wheel> pytest
 /tmp/chimera-min/bin/chimera doctor
 /tmp/chimera-min/bin/chimera codecheck --demo  # 7 scenarios, all [ok]
 ```
+
+(`pytest` is required: without it the demo fails loud with
+"cannot import pytest; install the dev dependencies first" —
+G08 review R1, reproduced verbatim.)
 
 (Complete flagship path with server+browser: RELEASE.md.)
 
