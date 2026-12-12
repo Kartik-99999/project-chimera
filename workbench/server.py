@@ -135,6 +135,23 @@ def _filters(query: Mapping[str, list]) -> Dict[str, Any]:
     return filters
 
 
+def _csv_cell(value: Any) -> Any:
+    """Neutralize spreadsheet formula injection in CSV exports.
+
+    A cell whose first character is ``=``, ``+``, ``-`` or ``@``
+    (after stripping leading spaces/tabs, which Excel ignores)
+    would execute as a formula when the export is opened. Prefix
+    such cells with a single quote so they render as text. Non
+    strings pass through unchanged.
+    """
+    if not isinstance(value, str) or not value:
+        return value
+    stripped = value.lstrip(" \t")
+    if stripped[:1] in ("=", "+", "-", "@"):
+        return "'" + value
+    return value
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     state: WorkbenchState  # set by serve()
 
@@ -1354,7 +1371,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                                         extrasaction="ignore")
                 writer.writeheader()
             for row in chunk["rows"]:
-                writer.writerow(row)
+                writer.writerow({
+                    key: _csv_cell(value)
+                    for key, value in row.items()})
             if page >= chunk["pages"] or not chunk["rows"]:
                 break
             page += 1

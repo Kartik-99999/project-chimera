@@ -180,6 +180,25 @@ def test_sdk_models_parse_and_fail_closed():
     assert Check.from_dict({"satisfied": 0}).satisfied is False
 
 
+def test_sdk_quotes_ids_and_queries():
+    # M4-G01/B7: hostile ids must not escape their route; query
+    # values must be encoded. No server needed: capture _call paths.
+    seen = []
+    client = Client("http://127.0.0.1:8130")
+    client._call = lambda method, path, body=None: seen.append(
+        (method, path)) or {"execution": {"status": "succeeded"}}
+    try:
+        client.get("a/b?x=1")
+    except Exception:  # noqa: BLE001 — from_dict may reject the stub
+        pass
+    assert seen[-1][1].startswith("/executions/a%2Fb%3Fx%3D1")
+    client.claims(status="a&b=1")
+    assert seen[-1][1] == "/lab/claims?status=a%26b%3D1"
+    assert client.artifact_url("i/d", "shot") == (
+        "http://127.0.0.1:8130/api/workbench/executions/i%2Fd"
+        "/artifact?kind=shot")
+
+
 def test_sdk_submit_request_shape():
     from chimera.sdk import SubmitRequest
 

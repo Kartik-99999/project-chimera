@@ -206,6 +206,33 @@ def test_list_analytics_facets_export(server):
     assert "verified-success" in text
 
 
+def test_export_csv_neutralizes_formulas(server):
+    # M4-G01/B6: cells starting with = + - @ (even after spaces)
+    # must be single-quote prefixed so spreadsheets render text.
+    call, store = server
+    store.create_execution({
+        "workflow_id": "create-project", "driver": "chimera",
+        "scenario_id": "S-NORM", "project_name": "=1+1",
+        "status": "succeeded"})
+    store.create_execution({
+        "workflow_id": "create-project", "driver": "chimera",
+        "scenario_id": "S-NORM", "project_name": "  +2+2",
+        "status": "succeeded"})
+    store.create_execution({
+        "workflow_id": "create-project", "driver": "chimera",
+        "scenario_id": "S-NORM", "project_name": "plain",
+        "status": "succeeded"})
+    status, raw = call("GET", "/api/workbench/export.csv")
+    assert status == 200
+    text = raw.decode()
+    assert "'=1+1" in text
+    assert "'  +2+2" in text
+    assert ",plain" in text
+    for line in text.splitlines()[1:]:
+        for cell in line.split(","):
+            assert cell.lstrip(" \t")[:1] not in ("=", "+", "-", "@")
+
+
 def test_artifacts_and_delete_rules(server):
     call, store = server
     shot = store.path.parent / "s.png"

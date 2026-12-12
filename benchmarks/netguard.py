@@ -5,10 +5,11 @@ before it is sent, via a context-level route installed on the
 Playwright browser context. The default episode policy allows only
 ``file://`` URLs inside the task directory; anything else —
 http(s), WebSockets, foreign files — is aborted and recorded as a
-boundary violation. Redirect chains re-trigger the route per hop,
-and WebSocket upgrades are ordinary routable requests, so both are
-covered; service workers cannot be routed and are monitored for
-presence instead (see :func:`service_worker_violation`).
+boundary violation. Redirect-followed hops and WebSocket upgrade
+handshakes never reach the route in this stack (see the coverage
+notes below), so constructor removal + presence monitoring cover
+those channels instead; service workers are monitored for
+presence (see :func:`service_worker_violation`).
 
 What this is NOT: a complete firewall. Verified coverage notes
 (Playwright 1.60 / Chromium 148, empirically probed):

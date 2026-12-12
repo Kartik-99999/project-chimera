@@ -75,6 +75,10 @@ class Decision:
 
 def _scope_matches(pattern: Mapping[str, Any],
                    scope: Mapping[str, Any]) -> bool:
+    """Subset match: every pattern key must equal; EXTRA keys in the
+    presented scope are ignored BY DESIGN. Security attributes must
+    therefore travel in capability ``params`` (exact-match) rather
+    than in ``scope`` — callers are audited for this in M4-G05."""
     for key, want in pattern.items():
         if want == "*":
             continue
@@ -288,8 +292,8 @@ class AuthorizationGateway:
                 raise CapabilityError("capability rejected")
             if cap.action != action:
                 raise CapabilityError("capability rejected")
-            if not _scope_matches(cap.scope, scope) or not isinstance(
-                    scope, Mapping):
+            if not isinstance(scope, Mapping) or not _scope_matches(
+                    cap.scope, scope):
                 raise CapabilityError("capability rejected")
             try:
                 frozen = _freeze(params)

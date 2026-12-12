@@ -1,0 +1,121 @@
+# M4 security findings (interim, G01)
+
+Audited revision: `2641a2d` (branch `eng/chimera-release-assurance`).
+Method: two bounded read-only machine reviews (separate subagent
+contexts, reports on file) + primary-agent inline review with
+independent repro probes (`/tmp/m4g01_probes.py`, fixture-only).
+Severity is impact in the documented single-user loopback threat
+model. All prior-machine residuals were re-checked against code;
+every one still holds as documented (see Prior residuals).
+
+## Review coverage matrix (exposed execution surfaces)
+
+| Surface | Reviewer | Result |
+|---|---|---|
+| Guard authz/targets, tools, MCP, recovery, sandbox, codecheck, Nexus | subagent m4g01-authz-exec-review | 15 findings (H1–H2, M1–M6, L1–L7) |
+| HTTP API (53 paths), store/executor/studio, retention, seals, bundles, receipts, SDK/CLI, OpenAPI parity | subagent m4g01-server-edge-review | 10 findings (B1–B10) |
+| Netguard + all 23 browser-context sites, agent drivers, studio navigate, MCP pin/spawn, sandbox core, SDK guard, secrets/`shell=True` scan | primary inline | 8 findings (F-NET-1–3, F-TGT-1–3, doc×2) |
+| Veritas contract semantics, lab/arena/adapters, UI JS, CI/SBOM | deferred | G06/G07/G08/G09/G13 own these |
+
+Wiring fact (verified by grep): `tools/*`, `nexus/`, `mcp/`,
+`sandbox/workers` have NO production callers (tests only);
+`AuthorizationGateway` is live (executor + CLI); `run_isolated`
+is live via `veritas/codecheck.py`; MCP server/gateway have no CLI
+exposure. `build/` is untracked local artifacts, not shipped.
+
+## Release-surface blocking statement
+
+No live high/critical findings. The two highs (H1, H2) sit on
+unwired latent paths: **no Nexus/tool/MCP wiring may ship until
+H1+H2 are fixed and proven in M4-G05** (recorded dependency).
+Mediums on live paths are assigned to G02–G06 below; none blocks
+the loopback preview by itself, but each must close or carry an
+explicit residual before G15.
+
+## Findings
+
+| ID | Sev | Live? | Title | Location | Repro | Disposition |
+|---|---|---|---|---|---|---|
+| H1 | HIGH | latent | Shell slot option injection; `--` promise false | tools/shell.py:18 | P1: `--version` → exit 0 `Python 3.9.6` | G05: refuse dash-slots + insert `--` (mirror codecheck) |
+| H2 | HIGH | latent | Browser tools bypass G03 capabilities | tools/browser.py:59 | source + G03 battery contrast | G04/G05: act via `targets.act`; BLOCKS wiring |
+| F-NET-3 | MED | live | 14 external agent drivers + studio/tools browse unmediated | chimera/agent.py, studio.py, tools/browser.py | 23 `new_context` sites; netguard only in baseline_b + arena | G02: compatible controls per surface or fail-closed denial |
+| F-NET-1 | MED | live | baseline_b ignores `install()` result | benchmarks/baseline_b.py:611 | source (arena checks; baseline_b doesn't) | G02: fail closed |
+| F-NET-2 | MED | live | `install()` True when init-script fails | benchmarks/netguard.py:205 | source (WS/Worker shield silently droppable) | G02: verify or fail closed |
+| F-TGT-1 | MED | live | Target capabilities multi-use in TTL | guard/targets.py:272 | P3: double `perform` → 2 clicks | G04: single-use for consequential actions |
+| F-TGT-2 | MED | live | Fill/select/press values unbound | guard/targets.py:272 | P4: no value field on capability | G04: bind exact params |
+| B1 | MED | live | Schedule secrets persist verbatim + API-readable | workbench/schedules.py:151 | P5: `SUPER-SECRET-99` in row + GET | G06: refuse/redact secret vars in schedules |
+| B2 | MED | live | DELETE orphans artifact files | workbench/store.py:524 | P6: row gone, file remains | G06: contained file cleanup on delete |
+| M1 | MED | latent | MCP 2nd `connect()` re-freezes, skips drift gate | mcp/gateway.py:76 | register→connect→mutate→connect accepted | G05: diff on every connect |
+| M2 | MED | latent | ParallelRunner conflicts record-only; both effects run | nexus/orchestrator.py:328 | two fakes → racy state + record | G05: fix or narrow the claim |
+| M3 | MED | latent | Budgets ignore execute/verify time; None usage free | nexus/orchestrator.py:274, policy.py:57 | sleep past `max_time_s`, no error | G05: count wall time; None policy |
+| M4 | MED | latent | `fs_read` reads whole file before 4 MB cap | tools/fs.py:49 | 100 MB sparse → full read then refuse | G05: bounded read |
+| M5 | MED | latent | `file://` any-path navigate + read-back exfil | tools/browser.py:28 | `file:///etc/…` → contents in observation | G02/G05: containment |
+| M6 | MED | latent | Container image floats on mutable tag | sandbox/workers.py:24 | `python:3.12-slim`, no digest | G13: digest pin |
+| F-TGT-3/L5 | LOW | live | Same-node attribute mutation unchecked | guard/targets.py:233 | source (href/formaction pass) | G04: attribute/purpose binding |
+| L1 | LOW | live | Non-mapping scope → AttributeError | guard/authz.py:291 | P2: `'list' object has no attribute 'get'` | FIXED G01 + `test_authorize_malformed_scope_fails_closed` |
+| L4 | LOW | live | Recovery dup path skips authz (metadata); budget race | recovery/plans.py:149,206 | source (no unapproved execution) | G05: authorize dup path; atomic budget |
+| L6 | LOW | live | Proxy env honored in-process, scrubbed for children | tools/http.py:50, chimera/llm.py:348 | ProxyHandler active iff configured | G05/G13: pin + document |
+| B3 | LOW | live | Retention misses sidecars; orphans attempts | workbench/retention.py:31 | capture PNGs survive sweep | G06: close sweep scope |
+| B4 | LOW | live | Late writes bypass CAS on child tables | workbench/executor.py:1437,1478,1193 | slow fake → post-settle checks | G03: fence or document |
+| B5 | LOW | live | Unbounded artifact/CSV reads | workbench/server.py:1329,1339 | `read_bytes()` no cap | G03: caps |
+| B6 | LOW | live | CSV formula injection | workbench/server.py:1356 | `project_name` `=1+1` → raw cell | FIXED G01 + `test_export_csv_neutralizes_formulas` |
+| B7 | LOW | live | SDK raw id/query interpolation | chimera/sdk.py:244,295 | `get("a/b?x=1")` wrong route | FIXED G01 + `test_sdk_quotes_ids_and_queries` |
+| B8 | LOW | live | OpenAPI drift ×3 (validate/errors, approval bodies, max_runs) | openapi.py vs server.py/schedules.py | spec text vs handler | G08: fix spec or handler + parity |
+| B9 | LOW | live | MAX_TEXT unenforced; labels unbounded | workbench/studio.py:85 | 900 KB label validates | G05: enforce caps |
+| B10 | LOW | live | `load_key` uncapped; sign output non-atomic | benchmarks/receipts.py:323 | `--key @/huge/file` | G06: cap + atomic write |
+| L2 | LOW | latent | `db_query` ignores budget | tools/db.py:23 | source | G05: statement bound |
+| L3 | LOW | latent | MCP non-dict schema → raw AttributeError | mcp/client.py:88,243 | `properties:{x:42}` crash (fail-closed) | G05: validate in `_check_schema` |
+| L7 | LOW | latent | No quoting helper for planner-bound text | nexus/orchestrator.py:152 | source (T-1 PARTIAL stands) | G05: contract or helper |
+| DOC-1 | — | — | Netguard docstring contradicts coverage notes | benchmarks/netguard.py:8 | text | FIXED G01 (doc) |
+| DOC-2 | — | — | Scope-subset semantics undocumented | guard/authz.py:76 | design note | FIXED G01 (doc) |
+
+Counts: 2 high (latent) / 13 medium (8 live, 5 latent) /
+15 low (11 live, 4 latent) / 2 doc. Fixed in G01: 3 code + 2 doc.
+
+## Verified strong controls (spot-check of prior claims)
+
+- Authz exact param binding + single-use + revocation (re-ran
+  in the G01 full-file pass: 74 passed across
+  `test_g08_authz`/`test_g11_packaging`/`test_workbench_server`,
+  plus the reviewer's 17/17 `test_g08_authz` + 17/17
+  `test_g14_nexus`).
+- Target handle/witness binding incl. real-Chromium battery
+  (G03 non-browser subset 23 passed; browser subset runs in G04).
+- Codecheck hostile-shape refusal + `--` (suite green in prior
+  CI; re-run in G05/G07).
+- Sandbox negative-control probe + scrubbed env + group SIGKILL
+  (re-verified by reading + `test_require_sandbox*` in G03).
+- Netguard file-policy unit + real-Chromium tests (7 + 6 passed
+  locally 2026-12-12).
+- Loopback boundary (Host/Origin/Sec-Fetch-Site/JSON-only/1 MB),
+  static decode-first containment, CAS settle + watchdog ladder,
+  parameterized SQL + locked store, bundle/seal verification
+  (reviewer-verified by reading + named suites; re-run per goal).
+
+## Prior residuals re-check (all still hold as documented)
+
+Origin-policy redirect-hop gap; ms check-and-act race; non-browser
+slot leak; same-user reads / setsid escape / Linux-write-only /
+`none(...)` labels; loopback operator trust (m9); literal-`***`
+collision; CAS-only transitions (R-4); unsigned seals (T-12);
+prompt-injection suite open (R-5); retention never automatic (R-7
+partly closed); no-sandbox refusal only via `--require-sandbox`.
+
+## OWASP coverage reference (ASVS/API Top 10, not certification)
+
+Broken access: authz matrix + B8 reviewed, H2/M1/L4 assigned.
+Crypto: HMAC-only receipts (G06 owns the trust statement).
+Injection: H1/L3/B6/B7 fixed or assigned; SQL clean; no
+`shell=True`; secrets scan clean (only env-var name, ollama label,
+public `secret_sauce` demo password). Design: default-deny holds;
+M2/M3/L7 assigned. Misconfig: loopback-only pinned; no debug.
+Components: pip-audit CI + M6 assigned (G13). AuthN: n/a
+(single-user; m9 accepted). Integrity: S1 pins hold; seals
+detection-only. Logging: secret-free summaries hold; B1/B2
+assigned. SSRF: llm HTTPS-only holds; F-NET-1–3/M5/L6 assigned.
+
+## Not covered in G01 (owned downstream)
+
+Veritas semantics (G07), lab/arena/adapters research code (G07–G10),
+UI JS + a11y (G08), CI/SBOM/deep supply chain (G13), soak/perf
+(G13), live-model/human surfaces (G11/G12 conditional).

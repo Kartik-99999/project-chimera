@@ -57,7 +57,7 @@ this ledger only.
 | Goal | Status | Evidence / next step |
 |------|--------|----------------------|
 | M4-G00 reconciliation + inventory | VERIFIED | This file + M4-SKILLS-AND-REVIEWS.md @ branch HEAD; remote SHA verified after push (see footer). |
-| M4-G01 code + threat-model review | NOT_STARTED | Next. OWASP ASVS/API Top 10 coverage matrix; severity ledger with repro cases. |
+| M4-G01 code + threat-model review | VERIFIED | Matrix + M4-SECURITY-FINDINGS.md @ HEAD: 2 high (latent, wiring blocked) / 13 med / 15 low / 2 doc; 6 probes reproduced; 3 code + 2 doc fixes with tests; 74 passed + ruff-pin clean. |
 | M4-G02 browser network policy | NOT_STARTED | Depends G01. Controlled two-server tests; redirect-hop closure or fail-closed denial. |
 | M4-G03 process isolation/termination | NOT_STARTED | Depends G01. Noncooperative worker repro; slot recovery; userns-scope review. |
 | M4-G04 DOM target integrity | NOT_STARTED | Depends G02, G03. Adversarial browser tests; capability binding audit. |
@@ -73,8 +73,8 @@ this ledger only.
 | M4-G14 docs + preview packaging | NOT_STARTED | Depends G08–G10, G13 (G11/G12 may stay conditional). README rewrite; preview candidate. |
 | M4-G15 adversarial review + delivery | NOT_STARTED | Depends all actionable. Separate review; FINAL-REPORT; draft PR; no merge/tag. |
 
-Counts: 1 VERIFIED / 0 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
-15 NOT_STARTED.
+Counts: 2 VERIFIED / 0 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
+14 NOT_STARTED.
 
 ## Footer (updated per goal)
 
@@ -82,8 +82,9 @@ Counts: 1 VERIFIED / 0 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
   `eng/chimera-release-assurance`.
 - Remote SHA check: `git ls-remote` returns `c84eb14…` — matches
   local HEAD (2026-12-12).
-- G00 final HEAD: `82a71df5117198b16f2078931a2254f2ba513151`
-  (footer SHA fix; remote verified equal).
+- G00 final HEAD: `2641a2d` (remote verified equal).
+- G01 HEAD: <this commit> — findings + 3 fixes + 3 tests, pushed
+  and remote-verified (see `git log`).
 - Known residual risks carried into G01: origin-policy
   redirect-hop gap; ms check-and-act race; non-browser slot leak;
   same-user reads/session-escape/Linux-write/no-sandbox labels;
