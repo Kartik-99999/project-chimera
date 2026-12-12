@@ -462,19 +462,39 @@ def build_contract(claim: Mapping[str, Any]) -> Dict[str, Any]:
 # -- orchestration -------------------------------------------------------
 
 
+#: Trust declarations for the executed tests. External-agent
+#: claims about repos the operator did not author are
+#: ``"untrusted"`` (the default): without an OS sandbox they are
+#: REFUSED, never run with ambient authority. ``"local"`` is the
+#: operator's explicit statement that the repo is their own
+#: trusted checkout (or the bundled demo): execution proceeds
+#: with its honest sandbox label. There is no third value.
+TRUST_VALUES = ("untrusted", "local")
+
+
 def verify_claim(repo: Any, claim: Mapping[str, Any], *,
                  task: str = "code-claim", run_id: Optional[str] = None,
                  approvals: Optional[Mapping[str, str]] = None,
                  worktree_parent: Any = None,
                  timeout: float = 300.0,
                  keep_worktree: bool = False,
-                 require_sandbox: bool = False) -> Dict[str, Any]:
+                 require_sandbox: bool = False,
+                 trust: str = "untrusted") -> Dict[str, Any]:
     """Verify one claim end to end; return the judged result.
 
     Raises ClaimError for unusable claims/repos (never judged).
     Judging itself never raises: missing evidence abstains per
     check through the Veritas tri-state.
+
+    ``trust`` scopes sandbox-less execution (M5-G01): untrusted
+    work (the default) is refused when no OS sandbox probes
+    alive; only an explicit ``trust="local"`` declaration runs
+    without one, carrying its ``none(...)`` label.
     """
+    if trust not in TRUST_VALUES:
+        raise ClaimError(
+            f"trust must be one of {list(TRUST_VALUES)}, "
+            f"got {trust!r}")
     claim = validate_claim(dict(claim))
     repo_path = str(repo)
     if not Path(repo_path).is_dir():
@@ -510,6 +530,12 @@ def verify_claim(repo: Any, claim: Mapping[str, Any], *,
             raise ClaimError(
                 f"no OS network sandbox on this host "
                 f"({sandbox_label}); refusing to execute tests")
+        if trust == "untrusted" and not _prefix:
+            raise ClaimError(
+                f"no OS network sandbox on this host "
+                f"({sandbox_label}); refusing to execute "
+                f"untrusted tests (declare trust='local' only "
+                f"for repos you authored and trust)")
     worktree_path: Optional[str] = None
     tree = Worktree(repo_path, sha, worktree_parent)
     if exists and test_present:
@@ -730,6 +756,12 @@ def main(argv: Any = None) -> int:
     parser.add_argument("--require-sandbox", action="store_true",
                         help="refuse to run tests unless an OS "
                              "network sandbox probed alive")
+    parser.add_argument("--trust-local", action="store_true",
+                        help="declare the repo is your own trusted "
+                             "checkout: untrusted claims (the "
+                             "default) refuse to run without an OS "
+                             "sandbox; only pass this for repos you "
+                             "authored and trust")
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--demo-repo", default=None,
                         help="build the synthetic demo repo under DIR "
@@ -760,7 +792,8 @@ def main(argv: Any = None) -> int:
             args.repo, claim, approvals=approvals,
             worktree_parent=args.worktree_parent,
             timeout=args.timeout, keep_worktree=args.keep_worktree,
-            require_sandbox=args.require_sandbox)
+            require_sandbox=args.require_sandbox,
+            trust="local" if args.trust_local else "untrusted")
         receipt = build_result_receipt(result)
         if args.receipt_out:
             Path(args.receipt_out).write_text(
@@ -801,7 +834,8 @@ def _server_mode(args: Any, claim: Dict[str, Any],
         client = Client(args.server, timeout=args.timeout + 120)
         record = client.submit_codeclaim(
             args.repo, claim, approval=args.approval,
-            timeout=args.timeout)
+            timeout=args.timeout,
+            trust="local" if args.trust_local else "untrusted")
     except ChimeraError as exc:
         print(f"codecheck: error: {exc.message}", file=sys.stderr)
         return 3
@@ -877,7 +911,8 @@ def _demo_inner(parent: str) -> int:
         if isinstance(want, tuple):
             try:
                 verify_claim(repo, claim,
-                             worktree_parent=parent)
+                             worktree_parent=parent,
+                             trust="local")
             except ClaimError as exc:
                 got: Any = ("refused", str(exc))
             else:
@@ -888,7 +923,8 @@ def _demo_inner(parent: str) -> int:
                 else 300.0
             result = verify_claim(repo, claim,
                                   worktree_parent=parent,
-                                  timeout=timeout)
+                                  timeout=timeout,
+                                  trust="local")
             got = result["status"]
             ok = got == want and _demo_check(
                 result, key_check) is key_value
@@ -912,7 +948,8 @@ def _demo_inner(parent: str) -> int:
         globals()["_preflight_pretest"] = _broken
         try:
             verify_claim(repo, demo_claim(info["fix"]),
-                         worktree_parent=parent)
+                         worktree_parent=parent,
+                         trust="local")
         except ClaimError as exc:
             harness_ok = "harness is broken" in str(exc)
             harness_got: Any = f"refused ({exc})"

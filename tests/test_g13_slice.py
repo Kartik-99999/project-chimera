@@ -66,6 +66,7 @@ def test_slice_success_variant(demo, env):
     claim = codecheck_module.demo_claim(demo["fix"])
     exec_id = codeclaim_module.submit(
         store, authz, demo["repo"], claim,
+        trust="local",
         artifacts_root=tmp_path / "art",
         worktree_parent=tmp_path)
     record = store.get_execution(exec_id)
@@ -97,6 +98,7 @@ def test_slice_false_claim_variant(demo, env):
     claim = codecheck_module.demo_claim(demo["regression"])
     exec_id = codeclaim_module.submit(
         store, authz, demo["repo"], claim,
+        trust="local",
         artifacts_root=tmp_path / "art",
         worktree_parent=tmp_path)
     record = store.get_execution(exec_id)
@@ -117,6 +119,7 @@ def test_slice_missing_evidence_variant_abstains(demo, env):
         demo["fix"], test_file="tests/test_slow.py")
     exec_id = codeclaim_module.submit(
         store, authz, demo["repo"], claim, timeout=5,
+        trust="local",
         artifacts_root=tmp_path / "art",
         worktree_parent=tmp_path)
     record = store.get_execution(exec_id)
@@ -141,6 +144,7 @@ def test_slice_denied_policy_creates_no_run(demo, env):
     with pytest.raises(authz_module.ApprovalDeniedError):
         codeclaim_module.submit(
             store, denied, demo["repo"], claim,
+            trust="local",
             artifacts_root=tmp_path / "art",
             worktree_parent=tmp_path)
     assert store.count() == 0
@@ -159,6 +163,7 @@ def test_slice_approval_loop(demo, env):
     with pytest.raises(authz_module.ApprovalRequiredError):
         codeclaim_module.submit(
             store, gated, demo["repo"], claim,
+            trust="local",
             artifacts_root=tmp_path / "art",
             worktree_parent=tmp_path)
     assert store.count() == 0
@@ -169,6 +174,7 @@ def test_slice_approval_loop(demo, env):
     token = gated.approve(request_id)
     exec_id = codeclaim_module.submit(
         store, gated, demo["repo"], claim, approval=token,
+        trust="local",
         artifacts_root=tmp_path / "art",
         worktree_parent=tmp_path)
     assert store.get_execution(exec_id)["verdict"] == "verified-success"
@@ -185,6 +191,7 @@ def test_slice_bad_claims_rejected_before_any_row(demo, env):
             codeclaim_module.submit(
                 store, authz, demo["repo"] if bad != {"repo": 1}
                 else 123, bad if isinstance(bad, dict) else {},
+                trust="local",
                 artifacts_root=tmp_path / "art",
                 worktree_parent=tmp_path)
     assert store.count() == 0
@@ -198,6 +205,7 @@ def test_slice_broken_repo_marks_error_not_raise(demo, env):
     with pytest.raises(codeclaim_module.CodeclaimError):
         codeclaim_module.submit(
             store, authz, str(tmp_path / "no-such-repo"), claim,
+            trust="local",
             artifacts_root=tmp_path / "art",
             worktree_parent=tmp_path)
     assert store.count() == 0
@@ -207,6 +215,7 @@ def test_slice_broken_repo_marks_error_not_raise(demo, env):
     plain.mkdir()
     exec_id = codeclaim_module.submit(
         store, authz, str(plain), claim,
+        trust="local",
         artifacts_root=tmp_path / "art",
         worktree_parent=tmp_path)
     record = store.get_execution(exec_id)
@@ -227,6 +236,7 @@ def test_slice_concurrent_same_claims_do_not_corrupt(demo, env):
         try:
             results.append(codeclaim_module.submit(
                 store, authz, demo["repo"], dict(claim),
+                trust="local",
                 artifacts_root=tmp_path / "art",
                 worktree_parent=tmp_path))
         except Exception as exc:  # noqa: BLE001 — collected
@@ -257,6 +267,7 @@ def test_slice_busy_lanes_raise_retryable(demo, env):
         with pytest.raises(codeclaim_module.CodecheckBusyError):
             codeclaim_module.submit(
                 store, authz, demo["repo"], dict(claim),
+                trust="local",
                 artifacts_root=tmp_path / "art",
                 worktree_parent=tmp_path)
         assert store.count() == 0
@@ -273,6 +284,7 @@ def test_slice_unexpected_failure_marks_typed_error(demo, env):
     blocker.write_text("not a directory", encoding="utf-8")
     exec_id = codeclaim_module.submit(
         store, authz, demo["repo"], dict(claim),
+        trust="local",
         artifacts_root=tmp_path / "art",
         worktree_parent=blocker)
     record = store.get_execution(exec_id)

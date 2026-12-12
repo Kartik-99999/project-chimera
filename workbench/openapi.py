@@ -953,7 +953,14 @@ def _schemas() -> Dict[str, Any]:
                              "description": "Approval token when "
                                             "policy requires one"},
                 "timeout": {"type": "number", "default": 300.0,
-                            "description": "Test budget, 1..3600s"}}},
+                            "description": "Test budget, 1..3600s"},
+                "trust": {"type": "string", "default": "untrusted",
+                          "enum": ["untrusted", "local"],
+                          "description": "Sandbox-less execution "
+                                       "scope: untrusted claims "
+                                       "refuse without an OS "
+                                       "sandbox; local declares a "
+                                       "repo you authored"}}},
         "CampaignList": {
             "type": "object",
             "properties": {"campaigns": {

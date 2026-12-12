@@ -72,6 +72,17 @@ def cmd_doctor(_args: Any) -> int:
                         "(pip install 'chimera[browser]' or playwright)"}
     except Exception as exc:  # noqa: BLE001 — reported, not fatal
         report["browser"] = {"chromium": f"unavailable: {exc}"}
+    try:
+        from tools import sandbox as sandbox_module
+
+        _prefix, label = sandbox_module.sandbox_prefix()
+        report["sandbox"] = {
+            "label": label,
+            "untrusted_codecheck": "refused" if not _prefix
+            else "sandboxed",
+        }
+    except Exception as exc:  # noqa: BLE001 — reported, not fatal
+        report["sandbox"] = {"label": f"unavailable: {exc}"}
     print(_json(report))
     broken = [k for k, v in report["packages"].items() if v is not True]
     return EXIT_ERROR if broken else EXIT_OK

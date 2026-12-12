@@ -27,7 +27,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any, Dict, Mapping, Optional
+import uuid
+from typing import Any, Dict, List, Mapping, Optional
 
 from guard import authz as authz_module
 from recovery import classes as classes_module
@@ -159,18 +160,21 @@ def recover(store: Any, executor: Any, authz: Any, exec_id: str,
     # attempt instead of launching a duplicate recovery.
     fingerprint = plan_fingerprint(plan)
     key = f"recover:{exec_id}:{strategy}:{fingerprint[:16]}"
+    owner = uuid.uuid4().hex
+    effect = f"{strategy}:{record.get('workflow_id')}"
     held = store.reserve_recovery_key(
-        key, exec_id,
-        f"{strategy}:{record.get('workflow_id')}")
-    if held["duplicate"] and held.get("status") not in (
-            "reserved", "applied"):
-        # A refused/errored plan left this key behind: release it
-        # so an approved resubmission re-drives authz+execution
-        # (the refused attempt row stays as audit).
-        store.release_recovery_key(key)
-        held = store.reserve_recovery_key(
-            key, exec_id,
-            f"{strategy}:{record.get('workflow_id')}")
+        key, exec_id, effect, owner=owner)
+    if held.get("takeover"):
+        # Crash recovery: the prior owner died mid-recovery. Its
+        # attempt is marked (outcome UNKNOWN — never assumed),
+        # and this resubmission re-drives only under the fresh
+        # operator approval checked below. Nothing repeats
+        # automatically: this call IS the explicit resubmission.
+        _mark_orphaned(store, exec_id, fingerprint[:16], key)
+    # Resubmission after a refusal works because every refusal
+    # path releases the key (the refused attempt row stays as
+    # audit); no tombstone branch is needed — key statuses are
+    # only ever reserved/applied (no writer emits "skipped").
     if held["duplicate"]:
         # No Guard re-check here, deliberately: the duplicate
         # path never executes — it replays metadata of an
@@ -194,7 +198,7 @@ def recover(store: Any, executor: Any, authz: Any, exec_id: str,
     def _refuse(reason: str) -> Dict[str, Any]:
         store.update_recovery_attempt(
             attempt_id, {"status": "refused", "detail": reason})
-        store.release_recovery_key(key)
+        store.release_recovery_key(key, owner=owner, fenced=True)
         return {"duplicate": False, "attempt_id": attempt_id,
                 "status": "refused", "detail": reason}
 
@@ -204,44 +208,44 @@ def recover(store: Any, executor: Any, authz: Any, exec_id: str,
         return _refuse(refused)
     if strategy == "retry":
         return _retry(store, executor, record, plan, attempt_id,
-                      key)
+                      key, owner)
     if strategy == "compensate":
         return _compensate(store, executor, record, plan,
-                           attempt_id, key)
+                           attempt_id, key, owner)
     if strategy == "rollback":
         return _rollback(store, executor, record, plan,
-                         attempt_id, key)
-    return _manual(store, attempt_id, key, plan)
+                         attempt_id, key, owner)
+    return _manual(store, attempt_id, key, plan, owner)
 
 
 def _retry(store: Any, executor: Any, record: Mapping[str, Any],
-           plan: Mapping[str, Any], attempt_id: str, key: str
-           ) -> Dict[str, Any]:
+           plan: Mapping[str, Any], attempt_id: str, key: str,
+           owner: str) -> Dict[str, Any]:
     exec_id = str(record.get("id"))
     classification = classes_module.classify(record)
     if not classes_module.retryable(classification):
         return _finish_refused(
-            store, attempt_id, key,
+            store, attempt_id, key, owner,
             f"not retryable: {classification['class']} "
             f"({classification['reason']})")
     if store.count_recovery_retries(exec_id) >= MAX_RETRIES:
         return _finish_refused(
-            store, attempt_id, key,
+            store, attempt_id, key, owner,
             f"retry budget exhausted ({MAX_RETRIES}/run)")
     raw_params = record.get("submit_params_json")
     if not raw_params:
         return _finish_refused(
-            store, attempt_id, key,
+            store, attempt_id, key, owner,
             "no stored submit params; resubmit manually")
     try:
         params = json.loads(raw_params)
     except ValueError:
         return _finish_refused(
-            store, attempt_id, key,
+            store, attempt_id, key, owner,
             "stored submit params corrupt")
     if not isinstance(params, dict):
         return _finish_refused(
-            store, attempt_id, key,
+            store, attempt_id, key, owner,
             "stored submit params corrupt")
     if str(record.get("workflow_id", "")).startswith("studio:"):
         from workbench import studio as studio_module
@@ -254,7 +258,7 @@ def _retry(store: Any, executor: Any, record: Mapping[str, Any],
             # would submit "***" as the credential: refuse instead
             # of running with silently wrong inputs.
             return _finish_refused(
-                store, attempt_id, key,
+                store, attempt_id, key, owner,
                 "run used secret inputs; resubmit manually with "
                 "fresh credentials")
         params = {**params, "approvals": plan["approvals"]}
@@ -264,7 +268,7 @@ def _retry(store: Any, executor: Any, record: Mapping[str, Any],
     if not store.claim_retry_slot(attempt_id, exec_id,
                                   MAX_RETRIES):
         return _finish_refused(
-            store, attempt_id, key,
+            store, attempt_id, key, owner,
             f"retry budget exhausted ({MAX_RETRIES}/run)")
     try:
         new_id = executor.submit(
@@ -274,17 +278,97 @@ def _retry(store: Any, executor: Any, record: Mapping[str, Any],
         store.update_recovery_attempt(
             attempt_id, {"status": "error",
                          "detail": f"resubmit failed: {exc}"})
-        store.release_recovery_key(key)
+        store.release_recovery_key(key, owner=owner, fenced=True)
         return {"duplicate": False, "attempt_id": attempt_id,
                 "status": "error", "detail": f"resubmit failed: {exc}"}
-    store.update_recovery_attempt(
-        attempt_id, {"status": "done", "new_exec_id": new_id,
-                     "detail": f"retrying as {new_id}"})
-    store.complete_recovery_key(
-        key, "applied",
-        {"attempt_id": attempt_id, "new_exec_id": new_id})
+    _finish_applied(
+        store, attempt_id, key, owner,
+        {"attempt_id": attempt_id, "new_exec_id": new_id},
+        f"retrying as {new_id}", exec_id=exec_id,
+        new_exec_id=new_id)
     return {"duplicate": False, "attempt_id": attempt_id,
             "status": "done", "new_exec_id": new_id}
+
+
+def _mark_orphaned(store: Any, exec_id: str, fp_prefix: str,
+                   key: str) -> None:
+    """Mark the attempt orphaned by a crashed recovery owner.
+
+    Outcome UNKNOWN: the owner may have submitted the retry,
+    applied some compensation effects, or died before any
+    effect. The detail says exactly that so the operator
+    checks for orphaned runs before resubmitting. Best effort:
+    a missing attempt row (never created) is not an error.
+    """
+    try:
+        prior = [a for a in store.list_recovery_attempts(exec_id)
+                 if (a.get("detail") or "").startswith(fp_prefix)]
+    except Exception:  # noqa: BLE001 — marking never blocks
+        return
+    for attempt in prior:
+        if attempt.get("status") == "done":
+            # Crash between the attempt update and the key
+            # completion: the effect DID run, so the status
+            # stands — but the resubmission re-drives, so the
+            # done row is annotated with the duplicate risk.
+            note = (" (note: plan key was never completed; a "
+                    "later resubmission re-drove this plan — "
+                    "check for a duplicate effect)")
+            if note not in (attempt.get("detail") or ""):
+                try:
+                    store.update_recovery_attempt(
+                        attempt["id"],
+                        {"detail": (attempt.get("detail") or "")
+                         + note})
+                except Exception:  # noqa: BLE001 — never blocks
+                    pass
+            continue
+        if attempt.get("status") not in ("proposed", "running"):
+            continue
+        try:
+            store.update_recovery_attempt(
+                attempt["id"],
+                {"status": "error",
+                 "detail": f"owner lost mid-recovery (key {key}): "
+                           f"outcome unknown — the retry may or may "
+                           f"not have submitted; check for orphaned "
+                           f"runs before resubmitting"})
+        except Exception:  # noqa: BLE001 — marking never blocks
+            pass
+
+
+def _finish_applied(store: Any, attempt_id: str, key: str,
+                    owner: str, result: Dict[str, Any],
+                    detail: str, exec_id: Optional[str] = None,
+                    new_exec_id: Optional[str] = None
+                    ) -> None:
+    """Record success and complete the plan key (fenced).
+
+    On a lost fencing race (we held past the lease and a taker
+    re-drove while our effect ran) the attempt is flagged and
+    an alert is filed: our effect ran AND a duplicate may
+    exist. Never silently double.
+    """
+    update: Dict[str, Any] = {"status": "done", "detail": detail}
+    if new_exec_id is not None:
+        update["new_exec_id"] = new_exec_id
+    store.update_recovery_attempt(attempt_id, update)
+    if store.complete_recovery_key(
+            key, "applied", result, owner=owner, fenced=True):
+        return
+    store.update_recovery_attempt(attempt_id, {
+        "detail": detail + " WARNING: plan key was taken over "
+                  "mid-flight (slow owner); a duplicate effect "
+                  "may exist — investigate before resubmitting"})
+    try:
+        store.record_alert(
+            "error", "warn",
+            f"recovery key {key} taken over mid-flight: "
+            f"possible duplicate effect (attempt {attempt_id})",
+            ref_kind="run" if exec_id else None,
+            ref_id=exec_id)
+    except Exception:  # noqa: BLE001 — alerting never blocks
+        pass
 
 
 def _prior_attempt(store: Any, exec_id: str, held: Mapping[str, Any],
@@ -310,23 +394,23 @@ def _prior_attempt(store: Any, exec_id: str, held: Mapping[str, Any],
 
 
 def _finish_refused(store: Any, attempt_id: str, key: str,
-                    reason: str) -> Dict[str, Any]:
+                    owner: str, reason: str) -> Dict[str, Any]:
     store.update_recovery_attempt(
         attempt_id, {"status": "refused", "detail": reason})
-    store.release_recovery_key(key)
+    store.release_recovery_key(key, owner=owner, fenced=True)
     return {"duplicate": False, "attempt_id": attempt_id,
             "status": "refused", "detail": reason}
 
 
 def _compensate(store: Any, executor: Any, record: Mapping[str, Any],
-                plan: Mapping[str, Any], attempt_id: str, key: str
-                ) -> Dict[str, Any]:
+                plan: Mapping[str, Any], attempt_id: str, key: str,
+                owner: str) -> Dict[str, Any]:
     from recovery import compensate as compensate_module
 
     workflow_id = str(record.get("workflow_id", ""))
     if workflow_id not in compensate_module.SUPPORTED:
         return _finish_refused(
-            store, attempt_id, key,
+            store, attempt_id, key, owner,
             f"no supported compensation for {workflow_id}")
     store.update_recovery_attempt(attempt_id, {"status": "running"})
     try:
@@ -336,29 +420,29 @@ def _compensate(store: Any, executor: Any, record: Mapping[str, Any],
         store.update_recovery_attempt(
             attempt_id, {"status": "error",
                          "detail": f"compensation failed: {exc}"})
-        store.release_recovery_key(key)
+        store.release_recovery_key(key, owner=owner, fenced=True)
         return {"duplicate": False, "attempt_id": attempt_id,
                 "status": "error", "detail": f"compensation failed: {exc}"}
-    store.update_recovery_attempt(
-        attempt_id, {"status": "done",
-                     "new_exec_id": outcome.get("exec_id"),
-                     "detail": outcome.get("detail", "")})
-    store.complete_recovery_key(
-        key, "applied", {**outcome, "attempt_id": attempt_id})
+    _finish_applied(
+        store, attempt_id, key, owner,
+        {**outcome, "attempt_id": attempt_id},
+        outcome.get("detail", ""),
+        exec_id=str(record.get("id")),
+        new_exec_id=outcome.get("exec_id"))
     return {"duplicate": False, "attempt_id": attempt_id,
             "status": "done",
             "new_exec_id": outcome.get("exec_id"), **outcome}
 
 
 def _rollback(store: Any, executor: Any, record: Mapping[str, Any],
-              plan: Mapping[str, Any], attempt_id: str, key: str
-              ) -> Dict[str, Any]:
+              plan: Mapping[str, Any], attempt_id: str, key: str,
+              owner: str) -> Dict[str, Any]:
     from recovery import rollback as rollback_module
 
     workflow_id = str(record.get("workflow_id", ""))
     if workflow_id not in rollback_module.SUPPORTED:
         return _finish_refused(
-            store, attempt_id, key,
+            store, attempt_id, key, owner,
             f"no disposable checkpoint to roll back for "
             f"{workflow_id}")
     store.update_recovery_attempt(attempt_id, {"status": "running"})
@@ -369,28 +453,27 @@ def _rollback(store: Any, executor: Any, record: Mapping[str, Any],
         store.update_recovery_attempt(
             attempt_id, {"status": "error",
                          "detail": f"rollback failed: {exc}"})
-        store.release_recovery_key(key)
+        store.release_recovery_key(key, owner=owner, fenced=True)
         return {"duplicate": False, "attempt_id": attempt_id,
                 "status": "error", "detail": f"rollback failed: {exc}"}
-    store.update_recovery_attempt(
-        attempt_id, {"status": "done",
-                     "new_exec_id": outcome.get("exec_id"),
-                     "detail": outcome.get("detail", "")})
-    store.complete_recovery_key(
-        key, "applied", {**outcome, "attempt_id": attempt_id})
+    _finish_applied(
+        store, attempt_id, key, owner,
+        {**outcome, "attempt_id": attempt_id},
+        outcome.get("detail", ""),
+        exec_id=str(record.get("id")),
+        new_exec_id=outcome.get("exec_id"))
     return {"duplicate": False, "attempt_id": attempt_id,
             "status": "done",
             "new_exec_id": outcome.get("exec_id"), **outcome}
 
 
 def _manual(store: Any, attempt_id: str, key: str,
-            plan: Mapping[str, Any]) -> Dict[str, Any]:
+            plan: Mapping[str, Any], owner: str) -> Dict[str, Any]:
     detail = f"manual recovery recorded: {plan['reason']}"
-    store.update_recovery_attempt(
-        attempt_id, {"status": "done", "detail": detail})
-    store.complete_recovery_key(
-        key, "applied",
-        {"attempt_id": attempt_id, "manual": plan["reason"]})
+    _finish_applied(
+        store, attempt_id, key, owner,
+        {"attempt_id": attempt_id, "manual": plan["reason"]},
+        detail)
     try:
         store.record_alert(
             "policy", "warn",
@@ -399,3 +482,47 @@ def _manual(store: Any, attempt_id: str, key: str,
         pass
     return {"duplicate": False, "attempt_id": attempt_id,
             "status": "done", "detail": detail}
+
+
+#: Default reap lease — must equal
+#: ``workbench.store.RECOVERY_KEY_LEASE_S`` (pinned by test;
+#: plans takes any store, so the value is copied, not imported).
+REAP_LEASE_S = 600.0
+
+
+def reap_stale_recovery_keys(store: Any,
+                             ttl_s: float = REAP_LEASE_S
+                             ) -> List[str]:
+    """Release abandoned recovery reservations (operator cleanup).
+
+    For each stale ``reserved`` key: take it over through the
+    same single-winner CAS as :func:`recover`, mark the orphaned
+    attempt (outcome unknown), and release the key so the plan
+    may be resubmitted explicitly. Reaping NEVER executes a
+    recovery itself — resubmission needs a fresh operator
+    decision + approval. Returns the reaped key ids. Safe to run
+    concurrently with live recoveries (takeover losers skip).
+    """
+    reaped: List[str] = []
+    for row in store.list_stale_recovery_keys(ttl_s):
+        owner = uuid.uuid4().hex
+        try:
+            held = store.reserve_recovery_key(
+                row["key"], row["exec_id"], row["effect"],
+                owner=owner, ttl_s=ttl_s)
+        except Exception:  # noqa: BLE001 — next candidate
+            continue
+        if not held.get("takeover"):
+            continue
+        parts = str(row["key"]).split(":")
+        fp_prefix = parts[3] if len(parts) == 4 else ""
+        if fp_prefix:
+            _mark_orphaned(store, row["exec_id"], fp_prefix,
+                           row["key"])
+        try:
+            store.release_recovery_key(
+                row["key"], owner=owner, fenced=True)
+        except Exception:  # noqa: BLE001 — next candidate
+            continue
+        reaped.append(row["key"])
+    return reaped

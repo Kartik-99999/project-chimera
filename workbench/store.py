@@ -17,7 +17,7 @@ import sqlite3
 import threading
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -167,7 +167,8 @@ CREATE TABLE IF NOT EXISTS recovery_keys (
     status TEXT NOT NULL,            -- reserved|applied|skipped
     result_json TEXT,                -- outcome of the first applier
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    owner TEXT                      -- fencing token (M5-G01 lease)
 );
 CREATE TABLE IF NOT EXISTS recovery_attempts (
     id TEXT PRIMARY KEY,
@@ -223,6 +224,20 @@ FILTER_COLUMNS = {
 
 def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+#: Recovery-key lease (M5-G01): a "reserved" key untouched for
+#: this long is presumed abandoned (owner crashed) and may be
+#: taken over. Legitimate holds last seconds (one synchronous
+#: recovery call); 600 s is far beyond any honest hold and far
+#: below any operator patience for a wedged plan.
+RECOVERY_KEY_LEASE_S = 600
+
+
+def _lease_cutoff(ttl_s: float = RECOVERY_KEY_LEASE_S) -> str:
+    return (datetime.now(timezone.utc)
+            - timedelta(seconds=ttl_s)).isoformat(
+                timespec="milliseconds")
 
 
 #: Closed chronicle vocabularies (typos fail loudly at record time).
@@ -337,6 +352,16 @@ class Store:
                     "ALTER TABLE executions ADD COLUMN "
                     "submit_params_json TEXT")
                 columns.append("submit_params_json")
+            # Idempotent migration: recovery-key owner (M5-G01).
+            # Crash-fencing token for reservation takeover: rows
+            # predating it stay NULL and are treated as ownerless
+            # (stale reservations heal on next contact).
+            key_columns = [r[1] for r in self._conn.execute(
+                "PRAGMA table_info(recovery_keys)").fetchall()]
+            if "owner" not in key_columns:
+                self._conn.execute(
+                    "ALTER TABLE recovery_keys ADD COLUMN "
+                    "owner TEXT")
             self._conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_exec_campaign "
                 "ON executions(campaign_id)")
@@ -790,27 +815,69 @@ class Store:
 
     @_locked
     def reserve_recovery_key(self, key: str, exec_id: str,
-                             effect: str) -> Dict[str, Any]:
+                             effect: str,
+                             owner: Optional[str] = None,
+                             ttl_s: float = RECOVERY_KEY_LEASE_S
+                             ) -> Dict[str, Any]:
         """Reserve an idempotency key, or return the existing row.
 
         First caller wins (UNIQUE key): repeats get
         ``duplicate: True`` with the first applier's result and
         must NOT re-execute. Returns the row plus ``duplicate``.
+
+        Crash recovery (M5-G01): a ``reserved`` row older than
+        ``ttl_s`` is presumed abandoned (its owner crashed
+        mid-recovery) and may be TAKEN OVER by a caller that
+        passes ``owner``: the takeover is one conditional UPDATE,
+        so concurrent takers single-win (the loser re-reads a
+        duplicate). Takeover returns ``duplicate: False`` plus
+        ``takeover: True`` and the ``prior`` row; the caller
+        marks the orphaned attempt (outcome unknown) and
+        re-drives only under a fresh operator decision — never
+        an automatic repeat. Callers without ``owner`` keep the
+        legacy behavior (stale rows read as duplicates).
         """
         row = self._conn.execute(
             "SELECT * FROM recovery_keys WHERE key=?",
             (key,)).fetchone()
         if row is not None:
             found = dict(row)
+            if owner is not None and found.get("status") == \
+                    "reserved" and str(
+                        found.get("updated_at") or "") <= \
+                    _lease_cutoff(ttl_s):
+                now = utcnow()
+                won = self._conn.execute(
+                    "UPDATE recovery_keys SET exec_id=?, effect=?, "
+                    "result_json=NULL, owner=?, created_at=?, "
+                    "updated_at=? WHERE key=? AND status='reserved' "
+                    "AND updated_at <= ?",
+                    (exec_id, effect, owner, now, now, key,
+                     _lease_cutoff(ttl_s)))
+                self._conn.commit()
+                if won.rowcount == 1:
+                    return {"key": key, "exec_id": exec_id,
+                            "effect": effect, "status": "reserved",
+                            "result_json": None, "owner": owner,
+                            "created_at": now, "updated_at": now,
+                            "duplicate": False, "takeover": True,
+                            "prior": found}
+                row = self._conn.execute(
+                    "SELECT * FROM recovery_keys WHERE key=?",
+                    (key,)).fetchone()
+                if row is None:
+                    raise ValueError(
+                        f"recovery key {key!r} vanished mid-takeover")
+                found = dict(row)
             found["duplicate"] = True
             return found
         now = utcnow()
         try:
             self._conn.execute(
                 "INSERT INTO recovery_keys (key, exec_id, effect, "
-                "status, created_at, updated_at) VALUES (?, ?, ?, "
-                "'reserved', ?, ?)",
-                (key, exec_id, effect, now, now))
+                "status, created_at, updated_at, owner) VALUES "
+                "(?, ?, ?, 'reserved', ?, ?, ?)",
+                (key, exec_id, effect, now, now, owner))
             self._conn.commit()
         except Exception:
             row = self._conn.execute(
@@ -823,33 +890,76 @@ class Store:
             return found
         return {"key": key, "exec_id": exec_id, "effect": effect,
                 "status": "reserved", "result_json": None,
+                "owner": owner,
                 "created_at": now, "updated_at": now,
                 "duplicate": False}
 
     @_locked
     def complete_recovery_key(self, key: str, status: str,
-                              result: Any = None) -> None:
+                              result: Any = None,
+                              owner: Optional[str] = None,
+                              fenced: bool = False) -> bool:
+        """Mark a key applied/skipped. Returns True when this call
+        owned the row.
+
+        With ``fenced=True`` the update is conditional on the
+        fencing token: a wedged owner's late completion after a
+        takeover is a no-op (False), never an overwrite. Legacy
+        callers (no ``fenced``) keep the unconditional update.
+        """
         if status not in ("applied", "skipped"):
             raise ValueError(f"bad key status {status!r}")
-        self._conn.execute(
+        blob = json.dumps(result) if result is not None else None
+        if not fenced:
+            self._conn.execute(
+                "UPDATE recovery_keys SET status=?, result_json=?, "
+                "updated_at=? WHERE key=?",
+                (status, blob, utcnow(), key))
+            self._conn.commit()
+            return True
+        won = self._conn.execute(
             "UPDATE recovery_keys SET status=?, result_json=?, "
-            "updated_at=? WHERE key=?",
-            (status,
-             json.dumps(result) if result is not None else None,
-             utcnow(), key))
+            "updated_at=? WHERE key=? AND status='reserved' AND "
+            "owner IS ?",
+            (status, blob, utcnow(), key, owner))
         self._conn.commit()
+        return won.rowcount == 1
 
     @_locked
-    def release_recovery_key(self, key: str) -> None:
+    def release_recovery_key(self, key: str,
+                             owner: Optional[str] = None,
+                             fenced: bool = False) -> bool:
         """Drop a key so a refused/errored plan may be retried.
 
         Refusals and errors are recorded on the attempt row (kept
         as audit); the key itself must not tombstone the plan, or
-        an approved resubmission could never execute.
+        an approved resubmission could never execute. With
+        ``fenced=True`` the delete is conditional on the fencing
+        token (a stale holder never releases a new owner's key);
+        returns True when this call owned the row.
         """
-        self._conn.execute(
-            "DELETE FROM recovery_keys WHERE key=?", (key,))
+        if not fenced:
+            self._conn.execute(
+                "DELETE FROM recovery_keys WHERE key=?", (key,))
+            self._conn.commit()
+            return True
+        won = self._conn.execute(
+            "DELETE FROM recovery_keys WHERE key=? AND "
+            "status='reserved' AND owner IS ?",
+            (key, owner))
         self._conn.commit()
+        return won.rowcount == 1
+
+    @_locked
+    def list_stale_recovery_keys(
+            self, ttl_s: float = RECOVERY_KEY_LEASE_S
+            ) -> List[Dict[str, Any]]:
+        """Reserved keys older than the lease (cleanup candidates)."""
+        rows = self._conn.execute(
+            "SELECT * FROM recovery_keys WHERE status='reserved' "
+            "AND updated_at <= ? ORDER BY updated_at",
+            (_lease_cutoff(ttl_s),)).fetchall()
+        return [dict(row) for row in rows]
 
     @_locked
     def create_recovery_attempt(

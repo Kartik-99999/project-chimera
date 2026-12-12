@@ -672,3 +672,22 @@ locator-direct acts in shipped code. New residuals (inherent):
 same-node event-handler swaps and shadow-DOM retargeting are
 invisible to any DOM snapshot. Battery:
 `tests/test_m4g04_targets.py` (20 tests, real Chromium).
+
+## 14. M5-G01 addendum (2026-12-12) — trust scoping + lease + DNS pin
+
+Codecheck execution is now trust-scoped: untrusted claims
+(the default, e.g. external-agent claims about repos the
+operator did not author) are REFUSED when no OS sandbox
+probes alive, before any checkout; only an explicit
+`trust="local"` declaration (CLI `--trust-local`, HTTP/SDK
+field, bundled demo) runs sandbox-less, carrying its
+`none(...)` label. Recovery reservations carry an owner +
+600 s lease: stale keys are taken over single-winner, the
+orphaned attempt is marked (outcome unknown), and re-drive
+needs explicit resubmission plus a fresh single-use
+approval — nothing repeats automatically. The proxy DNS
+decide/connect race (F10) is closed: names resolve once
+and connections open to the vetted address. Dormant paths
+(tools/Nexus/MCP) remain unwired; aggregate scratch stays
+operator-managed (per-run caps + retention). Battery:
+`tests/test_m5g01_trust.py` (23 tests).

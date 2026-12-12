@@ -262,7 +262,7 @@ def test_demo_cli_denied_tool_and_receipt_out(demo, tmp_path):
     done = _chimera(
         "codecheck", "--repo", demo["repo"], "--claim",
         str(good_path), "--worktree-parent", str(tmp_path),
-        "--receipt-out", str(receipt_path))
+        "--receipt-out", str(receipt_path), "--trust-local")
     assert done.returncode == 0, done.stderr
     receipt = json.loads(receipt_path.read_text(
         encoding="utf-8"))
@@ -280,7 +280,7 @@ def test_demo_cli_missing_evidence_abstains(demo, tmp_path):
     done = _chimera("codecheck", "--repo", demo["repo"],
                     "--claim", str(claim_path),
                     "--worktree-parent", str(tmp_path),
-                    "--timeout", "5")
+                    "--timeout", "5", "--trust-local")
     assert done.returncode == 1, done.stderr
     assert json.loads(done.stdout)["status"] == "unavailable"
 
@@ -295,7 +295,8 @@ def test_demo_sdk_true_and_false_claims(server, tmp_path):
     try:
         record = client.submit_codeclaim(
             info["repo"],
-            codecheck_module.demo_claim(info["fix"]))
+            codecheck_module.demo_claim(info["fix"]),
+            trust="local")
         assert record.workflow_id == "code-claim"
         assert record.verdict == "verified-success"
         assert record.receipt is not None
@@ -304,7 +305,8 @@ def test_demo_sdk_true_and_false_claims(server, tmp_path):
         assert [c.satisfied for c in record.checks]
         record = client.submit_codeclaim(
             info["repo"],
-            codecheck_module.demo_claim(info["regression"]))
+            codecheck_module.demo_claim(info["regression"]),
+            trust="local")
         assert record.verdict == "verified-failure"
         assert any(c.satisfied is False for c in record.checks)
     finally:

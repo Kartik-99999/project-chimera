@@ -22,11 +22,13 @@ only, dies with the episode), no MITM (CONNECT tunnels bytes;
 origin-level enforcement only), no caching. Response headers pass
 a small allowlist; hop-by-hop headers are stripped.
 
-Known residual (F10): the rebinding guard resolves at decide
-time while the forward/connect resolves again — a hostile DNS
-that wins that race could steer an allowlisted NAME at a
-private IP. Fixtures use literals (no race); public-name
-episodes accept this narrow window, documented here.
+Closed (M5-G01, was F10): the guard used to resolve at
+decide time while the forward/connect resolved again — a
+hostile DNS winning that race could steer an allowlisted NAME
+at a private IP. Names now resolve EXACTLY ONCE
+(:func:`resolve_vetted`) and both the plain-HTTP forward and
+the CONNECT tunnel open to the vetted address. Fixtures use
+literals (never touched this path).
 """
 
 from __future__ import annotations
@@ -37,7 +39,7 @@ import select
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 from benchmarks import netguard
@@ -86,22 +88,26 @@ def _origin_allowed(policy: netguard.NetworkPolicy,
         policy, f"{scheme}://{host}:{port}/", "GET") is None)
 
 
-def rebinding_violation(host: str) -> Optional[str]:
-    """Refuse DNS names that resolve to non-public IPs.
+def resolve_vetted(host: str) -> Tuple[Optional[str], Optional[str]]:
+    """Resolve once; return ``(ip, None)`` or ``(None, reason)``.
 
-    ``None`` allows: literal IPs are the operator's explicit
-    choice (loopback fixtures included); public DNS is fine.
-    A string denies with the reason.
+    Literal IPs pass through untouched (the operator's explicit
+    choice, loopback fixtures included). DNS names resolve
+    EXACTLY ONCE here; any non-public answer refuses the whole
+    name. Callers connect to the returned IP — never re-resolve
+    — so a flapping hostile DNS cannot steer the connection
+    after the guard ran (M5-G01 closes the F10 decide/connect
+    race; fixtures use literals and never touch this path).
     """
     try:
         ipaddress.ip_address(host.strip("[]"))
-        return None
+        return host, None
     except ValueError:
         pass
     try:
         infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
     except OSError as exc:
-        return f"unresolvable proxy target {host!r}: {exc}"
+        return None, f"unresolvable proxy target {host!r}: {exc}"
     ips = sorted({info[4][0] for info in infos})
     bad = []
     for text in ips:
@@ -111,9 +117,22 @@ def rebinding_violation(host: str) -> Optional[str]:
         except ValueError:
             bad.append(text)
     if bad:
-        return (f"dns-rebinding guard: {host!r} resolves to "
-                f"non-public {','.join(bad)}")
-    return None
+        return None, (f"dns-rebinding guard: {host!r} resolves to "
+                      f"non-public {','.join(bad)}")
+    if not ips:
+        return None, f"unresolvable proxy target {host!r}: no answers"
+    return ips[0], None
+
+
+def rebinding_violation(host: str) -> Optional[str]:
+    """Refuse DNS names that resolve to non-public IPs.
+
+    ``None`` allows: literal IPs are the operator's explicit
+    choice (loopback fixtures included); public DNS is fine.
+    A string denies with the reason.
+    """
+    _, reason = resolve_vetted(host)
+    return reason
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -178,9 +197,9 @@ class _Handler(BaseHTTPRequestHandler):
             return
         host = (parts.hostname or "").lower()
         port = parts.port or 80
-        guard = rebinding_violation(host)
-        if guard is not None:
-            self._deny(guard)
+        vetted, guard = resolve_vetted(host)
+        if guard is not None or vetted is None:
+            self._deny(guard or "unresolvable proxy target")
             return
         path = parts.path or "/"
         if parts.query:
@@ -191,8 +210,12 @@ class _Handler(BaseHTTPRequestHandler):
             self._deny("transfer-encoding unsupported")
             return
         try:
+            # Connect to the VETTED address, not the name: the
+            # guard's answer is the connection's answer (no
+            # re-resolution, no race). The Host header below still
+            # carries the original name for virtual hosting.
             upstream = http.client.HTTPConnection(
-                host, port, timeout=FORWARD_TIMEOUT_S)
+                vetted, port, timeout=FORWARD_TIMEOUT_S)
             body_len = 0
             body = None
             try:
@@ -298,13 +321,16 @@ class _Handler(BaseHTTPRequestHandler):
         if not allowed:
             self._deny(f"CONNECT target not allowlisted: {host}:{port}")
             return
-        guard = rebinding_violation(host)
-        if guard is not None:
-            self._deny(guard)
+        vetted, guard = resolve_vetted(host)
+        if guard is not None or vetted is None:
+            self._deny(guard or "unresolvable proxy target")
             return
         try:
+            # The tunnel opens to the vetted address; the TLS
+            # handshake inside still addresses the original name
+            # (SNI), so origin semantics are unchanged.
             upstream = socket.create_connection(
-                (host, port), timeout=FORWARD_TIMEOUT_S)
+                (vetted, port), timeout=FORWARD_TIMEOUT_S)
         except OSError as exc:
             self._deny(f"CONNECT failed: {exc}")
             return
@@ -435,4 +461,5 @@ __all__ = [
     "FilteringProxy",
     "ProxyError",
     "rebinding_violation",
+    "resolve_vetted",
 ]

@@ -336,7 +336,8 @@ class Client:
 
     def submit_codeclaim(self, repo: str, claim: Dict[str, Any], *,
                          approval: Optional[str] = None,
-                         timeout: float = 300.0) -> Execution:
+                         timeout: float = 300.0,
+                         trust: str = "untrusted") -> Execution:
         """Verify a code claim as a workbench run (synchronous).
 
         Returns the terminal execution: Guard authorized it,
@@ -344,9 +345,13 @@ class Client:
         receipt seals it — inspectable via get()/events()/graph().
         Reviews attest from the server owner's approvals file;
         callers cannot supply their own.
+        ``trust`` scopes sandbox-less execution: untrusted
+        claims (the default) are refused without an OS
+        sandbox; pass ``"local"`` only for repos you authored
+        and trust.
         """
         body: Dict[str, Any] = {"repo": repo, "claim": claim,
-                                "timeout": timeout}
+                                "timeout": timeout, "trust": trust}
         if approval is not None:
             body["approval"] = approval
         exec_id = self._call("POST", "/codeclaims", body)["id"]

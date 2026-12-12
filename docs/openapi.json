@@ -245,6 +245,15 @@
             "default": 300.0,
             "description": "Test budget, 1..3600s",
             "type": "number"
+          },
+          "trust": {
+            "default": "untrusted",
+            "description": "Sandbox-less execution scope: untrusted claims refuse without an OS sandbox; local declares a repo you authored",
+            "enum": [
+              "untrusted",
+              "local"
+            ],
+            "type": "string"
           }
         },
         "required": [

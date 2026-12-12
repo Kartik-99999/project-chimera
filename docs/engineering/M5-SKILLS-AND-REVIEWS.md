@@ -61,3 +61,5 @@ with the task it served and the artifact it changed.
 | Date | Specialist task | Agent/skill | Revision | Result |
 |---|---|---|---|---|
 | 2026-12-12 | M5-G00 reconciliation (refs, CI logs, frozen manifest, record reads) | primary agent, no subagent | tree `30db9fb` | All evidence from direct command output; no separate review needed for this docs-only reconciliation (recorded choice, not a waived gate) |
+| 2026-12-12 | security-hardening skill: OWASP checklist + trust boundaries for M5-G01 | skill `security-hardening` (user catalog) | SKILL.md verbatim this session | Applied: Steps 1–7 shaped the boundary challenge, entry-point sweep, and M5-SECURITY-FINDINGS.md |
+| 2026-12-12 | Adversarial review: G01 trust/lease/DNS diff (read-only) + executed suites | general-purpose subagent `m5g01-trust-review` | uncommitted G01 work @ `d32be0c` base | Verdict SHIP: all 5 fixes held (no bypass/race/contract break); ran 23 + 80 + 31 + 93 + 5 tests + ruff + openapi byte-check, all green. 3 LOW + 3 INFO: 1/2/4 fixed+tested, 3/5 declined with rationale, 6 n/a (ignored build dir). Machine review, not human sign-off |

@@ -1016,7 +1016,8 @@ def test_codeclaims_success_false_and_missing(server, tmp_path):
     info = codecheck_module.build_demo_repo(tmp_path)
     try:
         def post(claim, **extra):
-            body = {"repo": info["repo"], "claim": claim}
+            body = {"repo": info["repo"], "claim": claim,
+                    "trust": "local"}
             body.update(extra)
             return call("POST", "/api/workbench/codeclaims", body)
 
@@ -1117,7 +1118,8 @@ def test_codeclaims_owner_file_attests_reviews(server, tmp_path):
         claim = codecheck_module.demo_claim(
             info["fix"], require_review=True, reviewer="owner")
         status, body = call("POST", "/api/workbench/codeclaims",
-                            {"repo": info["repo"], "claim": claim})
+                            {"repo": info["repo"], "claim": claim,
+                             "trust": "local"})
         assert status == 201, body
         status, record = call(
             "GET", f"/api/workbench/executions/{body['id']}")
@@ -1145,7 +1147,7 @@ def test_codecheck_cli_server_mode_and_sdk(server, tmp_path):
         done = subprocess.run(
             [sys.executable, "-m", "veritas.codecheck",
              "--repo", info["repo"], "--claim", str(claim_path),
-             "--server", call.base],
+             "--server", call.base, "--trust-local"],
             capture_output=True, text=True, timeout=300,
             cwd=str(Path(__file__).resolve().parent.parent))
         assert done.returncode == 0, done.stderr
@@ -1153,7 +1155,8 @@ def test_codecheck_cli_server_mode_and_sdk(server, tmp_path):
         client = Client(call.base)
         record = client.submit_codeclaim(
             info["repo"],
-            codecheck_module.demo_claim(info["regression"]))
+            codecheck_module.demo_claim(info["regression"]),
+            trust="local")
         assert record.verdict == "verified-failure"
         assert record.terminal is True
     finally:

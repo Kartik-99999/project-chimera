@@ -101,7 +101,8 @@ def submit(store: Any, authz: Any, repo: str, claim: Any, *,
            approval: Optional[str] = None,
            timeout: float = 300.0,
            artifacts_root: Any = None,
-           worktree_parent: Any = None) -> str:
+           worktree_parent: Any = None,
+           trust: str = "untrusted") -> str:
     """Authorize, execute, judge, record, and receipt one code claim.
 
     Synchronous: the run leaves queued/running before this returns
@@ -128,6 +129,11 @@ def submit(store: Any, authz: Any, repo: str, claim: Any, *,
         raise CodeclaimError("timeout must be a number") from None
     if not 1.0 <= timeout_f <= 3600.0:
         raise CodeclaimError("timeout must be within 1..3600s")
+    if trust not in codecheck_module.TRUST_VALUES:
+        raise CodeclaimError(
+            f"trust must be one of "
+            f"{list(codecheck_module.TRUST_VALUES)}, "
+            f"got {trust!r}")
     # Authorization LAST among validations: a 400 for a bad timeout
     # or repo must not burn the operator's single-use token.
     policy_log = [require_policy(authz, repo, clean["sha"], raw,
@@ -139,7 +145,7 @@ def submit(store: Any, authz: Any, repo: str, claim: Any, *,
     try:
         return _execute(store, repo, clean, approvals,
                         worktree_parent, timeout_f, policy_log,
-                        artifacts_root, started)
+                        artifacts_root, started, trust)
     finally:
         _lanes().release()
 
@@ -147,7 +153,8 @@ def submit(store: Any, authz: Any, repo: str, claim: Any, *,
 def _execute(store: Any, repo: str, clean: Dict[str, Any],
              approvals: Any, worktree_parent: Any,
              timeout_f: float, policy_log: Any,
-             artifacts_root: Any, started: str) -> str:
+             artifacts_root: Any, started: str,
+             trust: str = "untrusted") -> str:
     """Create the row, run codecheck, record everything."""
     exec_id = store.create_execution({
         "workflow_id": WORKFLOW_ID, "driver": DRIVER,
@@ -157,8 +164,10 @@ def _execute(store: Any, repo: str, clean: Dict[str, Any],
         "status": "queued",
         "progress_json": json.dumps({
             "phase": "queued", "started_at": started,
-            "params": {"repo": repo, "claim": clean},
-            "submitted": {"repo": repo, "claim": clean}}),
+            "params": {"repo": repo, "claim": clean,
+                       "trust": trust},
+            "submitted": {"repo": repo, "claim": clean,
+                          "trust": trust}}),
     })
     _emit(store, exec_id, "goal", "executor",
           f"submitted {WORKFLOW_ID} ({DRIVER})",
@@ -175,7 +184,7 @@ def _execute(store: Any, repo: str, clean: Dict[str, Any],
         result = codecheck_module.verify_claim(
             repo, clean, task=WORKFLOW_ID, run_id=exec_id,
             approvals=approvals, worktree_parent=worktree_parent,
-            timeout=timeout_f)
+            timeout=timeout_f, trust=trust)
     except Exception as exc:  # noqa: BLE001 — every failure lands typed
         # Any mid-run surprise (bad worktree parent, harness skew,
         # DB hiccup) marks the row error — never judged, never

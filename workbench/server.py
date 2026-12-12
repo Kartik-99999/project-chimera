@@ -950,7 +950,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     approval=body.get("approval"),
                     timeout=body.get("timeout", 300.0),
                     artifacts_root=Path(self.state.root) / "codeclaims",
-                    worktree_parent=Path(self.state.root) / "worktrees")
+                    worktree_parent=Path(self.state.root) / "worktrees",
+                    trust=body.get("trust", "untrusted"))
             except codeclaim_module.CodecheckBusyError as exc:
                 return self._send(503, {"error": str(exc)})
             except codeclaim_module.CodeclaimError as exc:

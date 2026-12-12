@@ -288,8 +288,9 @@ def verify_receipt(receipt: Any,
                            f"signer without signature; {scope}",
                            None)
         return _report(False, "unsigned",
-                       "unsigned receipt: evidence digests check, "
-                       f"origin unauthenticated; {scope}",
+                       "unsigned receipt: structure sound, origin "
+                       f"unauthenticated (no signature was checked, "
+                       f"because none exists); {scope}",
                        dict(receipt))
     if not isinstance(signer, Mapping):
         return _report(False, "malformed",

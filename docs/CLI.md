@@ -180,8 +180,13 @@ exact params: any substitution refuses.
 
 `--require-sandbox` refuses to run unless an OS network sandbox
 probed alive (macOS `sandbox-exec` with file-write containment,
-or a Linux network namespace); without it the run proceeds with
-an explicit `sandbox` label (`none(...)` where neither exists).
+or a Linux network namespace). Trust scoping (M5-G01): claims
+are `untrusted` by default and are refused without an OS
+sandbox; pass `--trust-local` only for repos you authored and
+trust — the run then proceeds with an explicit `sandbox`
+label (`none(...)` where no sandbox exists). The server and
+SDK take the same declaration as the `trust` field
+(`untrusted`/`local`).
 
 ## Benchmarks
 
