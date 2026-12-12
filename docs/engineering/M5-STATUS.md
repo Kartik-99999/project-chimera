@@ -35,3 +35,4 @@ Counts: 5 VERIFIED / 0 IN_PROGRESS / 0 PARTIAL / 1 BLOCKED /
 - M5-G02 HEAD: `35ccd55` (remote verified equal).
 - M5-G03 HEAD: `5ccca93` (remote verified equal).
 - M5-G04 HEAD: `c7946d7` (remote verified equal).
+- M5-G05 HEAD: `a1eab27` (remote verified equal; status BLOCKED).
