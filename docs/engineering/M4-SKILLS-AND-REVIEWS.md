@@ -81,6 +81,8 @@ the task it served and the artifact it changed.
 
 | 2026-12-12 | Adversarial review: G13 supply chain + CI (read-only) | general-purpose subagent `m4g13-review` | G13 record @ `68015b5` base | Verdict SHIP: drift diagnosis corroborated (unconstrained venv vs pinned outer; 3.9-green explained by constraints ceiling); fix user-faithful per README/QUICKSTART/CLI.md; pins 4/4 match; waiver 3.9-leg-only + documented; stress numbers match RESULTS.json, bounded, no network/models; 3.9-keep justified vs shipped contract; test diff purely additive (+11/-0). 2 nits fixed: ci.yml header date, REPEATS/docstring mismatch. Machine review, not human sign-off |
 
+| 2026-12-12 | Adversarial review: G14 docs + preview claims (read-only) | general-purpose subagent `m4g14-review` | G14 package @ `0953359` base | Verdict FIX→all fixed+verified: F1 frozen-manifest stale (425 added/0 changed — extended additive-only, script green); F2 doctor package count six→ten; F3 dangling planner pointer (README note added); F4 smoke-table surface/caveat corrected. All README commands executed by reviewer; counts exact (14 CLI, 1718 pytest, 106 node, 7 demo); research numbers match REPORT; history untouched; SaaS-unsupported stated; SECURITY path resolves. Machine review, not human sign-off |
+
 ## Review disposition
 
 Findings from every review land in `M4-SECURITY-FINDINGS.md`

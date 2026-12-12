@@ -129,6 +129,9 @@ no reviewers — owner nomination pending.
 Verified in G13: supply chain reviewed (pins, SBOM, waiver,
 secrets); only CI failure fixed and proven green remotely;
 0 findings. 3.9-EOL risk accepted with triggers, documented.
+Verified in G14: docs rewritten with executed commands; 0
+findings. Frozen manifest extended additive-only after proving
+zero modifications; SECURITY reporting path added.
 New residuals:
 H1 `--` insertion is registry-owned (no blind insertion);
 a process crash mid-recovery wedges that plan's key

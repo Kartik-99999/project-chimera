@@ -70,11 +70,11 @@ this ledger only.
 | M4-G11 live-model eval | BLOCKED | Prep complete: verified rate card + estimator + ceiling gate + approval runner + PREREG + template; 25 gate tests green; review SHIP. Zero trials (no approval/creds/budget); owner action in M4-G11-BLOCKED.md; `923d982` remote-verified. |
 | M4-G12 human adjudication | PARTIAL | Tooling verified: resolution recorder + resolve CLI + 11 synthetic tests; packet rechecked byte-stable 0/184, key hash-preserved; reviewer guide + replication doc; review SHIP (2 nits fixed). No reviewers assigned — owner action pending; `9dac515` remote-verified. |
 | M4-G13 supply chain + CI | VERIFIED | Fixed the only CI failure (venv-local browser install); run 48985378184 all 10 jobs green on `68015b5` (1718×3 passed, 0 fail/skip; userns OK; ruff/audit/SBOM/gitleaks/smoke green); pins 4/4 re-verified; waiver scoped; 3.9 kept with EOL triggers; 5-scenario stress raw numbers; review SHIP (2 nits fixed); `68015b5` remote-verified. |
-| M4-G14 docs + preview packaging | NOT_STARTED | Depends G08–G10, G13 (G11/G12 may stay conditional). README rewrite; preview candidate. |
+| M4-G14 docs + preview packaging | VERIFIED | README rewritten (all commands executed); CHANGELOG + SECURITY + RELEASE current; preview built with checksums (wheel d479d897, SBOM 39 pkgs); clean-venv install verified; frozen manifest extended additive-only, script green; review FIX→4 fixed+verified; ruff clean; `cc972b1` remote-verified. |
 | M4-G15 adversarial review + delivery | NOT_STARTED | Depends all actionable. Separate review; FINAL-REPORT; draft PR; no merge/tag. |
 
-Counts: 12 VERIFIED / 0 IN_PROGRESS / 1 PARTIAL / 1 BLOCKED /
-2 NOT_STARTED.
+Counts: 13 VERIFIED / 0 IN_PROGRESS / 1 PARTIAL / 1 BLOCKED /
+1 NOT_STARTED.
 
 ## Footer (updated per goal)
 
@@ -96,6 +96,7 @@ Counts: 12 VERIFIED / 0 IN_PROGRESS / 1 PARTIAL / 1 BLOCKED /
 - G11 HEAD: `923d982` (remote verified equal; BLOCKED, keyless prep only).
 - G12 HEAD: `9dac515` (remote verified equal; PARTIAL, 0/184, tooling verified).
 - G13 HEAD: `68015b5` (remote verified equal; CI 10/10 green on this SHA).
+- G14 HEAD: `cc972b1` (remote verified equal).
 - Known residual risks carried into G01: origin-policy
   redirect-hop gap; ms check-and-act race; non-browser slot leak;
   same-user reads/session-escape/Linux-write/no-sandbox labels;
