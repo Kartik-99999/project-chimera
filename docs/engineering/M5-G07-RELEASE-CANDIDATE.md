@@ -149,8 +149,20 @@ python3 -m venv /tmp/chimera-min && /tmp/chimera-min/bin/pip install <wheel>
 
 ## 9. Gate evidence (filled at gate)
 
-- Exact candidate SHA + remote equality: TBD (gate commit).
+- Exact candidate SHA + remote equality: TBD (hardening commit).
 - Candidate CI run (10/10 required): TBD.
+- Flake on prior gate SHA `7b313a5`: push run 49012554673
+  failed 1 test on leg 3.9 only
+  (`test_noncooperative_wedge_recovers_slot_and_next_runs`,
+  `slots_held == 1`, log retained in `/tmp`). Same-SHA PR run
+  49012559799 went 10/10 (incl. leg 3.9). Root cause: TEST
+  race — the worker settles the store row before releasing
+  its slot in `finally` (`workbench/executor.py`), and the
+  test asserted `slots_held == 0` with no wait after the
+  store-poll returned. Product releases exactly once
+  (abandoned-aware + `max(0, ...)` guard); no leak. Fixed
+  test-only with a bounded wait mirroring the test's own
+  reclaim loop; new commit is the candidate.
 - Local ruff 0.8.6: clean. Node (CI-exact command): 106/106.
   Full pytest: 1744 passed + 5 skipped in 482 s (0 failures;
   skips: 4 no-container-runtime, 1 macOS rlimit — each

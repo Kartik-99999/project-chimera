@@ -17,7 +17,7 @@ reconcile from this ledger only and must total nine goals.
 | M5-G04 research recompute + benchmark feasibility | G00 | VERIFIED | recompute OK, replication 42/42, BrowserGym feasibility done; `c7946d7` remote-verified | new-dep audit + env lock for any adapter build | p=0.125 stands; no new study (judged unjustified) |
 | M5-G05 live-model eval | G01, G04 + approval | BLOCKED | M4 prep intact (25/25, $1.512/$25 quote); first-party rate card confirmed; key absent | approval + creds + ceiling + rate-card confirm | zero trials until then |
 | M5-G06 human review + 184 audit | G02, G04 + nominations | PARTIAL | packet byte-stable (fd846db6/edfc55ea), tooling 65/65, M5 kit written; review BLOCKED on nominations | reviewer nominations + consent + scope | 0/184 until then |
-| M5-G07 release candidate + supply chain | G01–G03 | IN_PROGRESS | local green (1744+5, 106 node, ruff, frozen); gate commit pending; candidate CI pending | Python 3.9 policy; no tag/release/merge at this goal | EOL risk until decided |
+| M5-G07 release candidate + supply chain | G01–G03 | IN_PROGRESS | 3.9-leg test flake (race, analyzed); hardened test-only; new candidate CI pending | Python 3.9 policy; no tag/release/merge at this goal | EOL risk until decided |
 | M5-G08 final challenge + release decision | G01–G04, G07 | NOT_STARTED | — | merge/tag/publication authorization (expect publication BLOCKED) | pre-release until human-approved |
 
 Counts: 5 VERIFIED / 1 IN_PROGRESS / 1 PARTIAL / 1 BLOCKED /

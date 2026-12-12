@@ -75,6 +75,19 @@ def test_noncooperative_wedge_recovers_slot_and_next_runs(
         assert _wait_terminal(store, nxt, timeout=30)["status"] == \
             "succeeded"
         # Exactly-once accounting: nothing minted, nothing negative.
+        # The worker releases its slot in a finally AFTER settling
+        # the row _wait_terminal just observed, so wait (bounded)
+        # for the release instead of asserting inside that race
+        # window (flaked once on a loaded CI runner, run
+        # 49012554673 leg 3.9; same-SHA sibling run green).
+        deadline = time.time() + 15
+        while time.time() < deadline:
+            if ex.workers()["slots_held"] == 0:
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError(
+                f"slot never released: {ex.workers()}")
         assert ex.workers()["slots_held"] == 0
         assert store.count_open_executions() == 0
         # M4: the ghost's live registries are dropped (token, tree,
