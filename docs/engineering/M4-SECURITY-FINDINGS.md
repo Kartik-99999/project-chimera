@@ -71,9 +71,15 @@ explicit residual before G15.
 | L7 | LOW | latent | No quoting helper for planner-bound text | nexus/orchestrator.py:152 | source (T-1 PARTIAL stands) | FIXED G05: `quote_planner_text` helper (fenced + escaped + capped) used by `build_context`; goal newlines can no longer forge framing lines + test |
 | DOC-1 | — | — | Netguard docstring contradicts coverage notes | benchmarks/netguard.py:8 | text | FIXED G01 (doc) |
 | DOC-2 | — | — | Scope-subset semantics undocumented | guard/authz.py:76 | design note | FIXED G01 (doc) |
+| F-G15-1 | LOW | live | `episode_origin_policy` raises on bad port vs documented None | benchmarks/netguard.py:90 | `episode_origin_policy("http://h:badport/")` → ValueError | FIXED G15: port access guarded, returns None (refuse-to-run) + test |
+| F-G15-2 | LOW | live | Sandbox teardown overrun via setsid-escaped pipe holder | tools/sandbox.py:399 | timeout=10 → elapsed 25.09 (review probe) | FIXED G15: 5s total cleanup budget + close-only-finished (close-under-read hung the caller, +8s); bounded at wall+5s + test |
+| F-G15-3 | LOW | live | Denial alerts lack endpoint context; throttle collapses | workbench/server.py:427 | `"denied: capability rejected"`, ref=None | FIXED G15: alert carries `[path]`; finer throttle buckets + test |
+| F-G15-4 | MED | live | Self-consistent manifest rewrite forges a verifying bundle | benchmarks/bundles.py:138 | rewrite snapshot + digests → verified True (review demo) | FIXED G15: trust-boundary disclaimer + `verify_bundle_against_receipt` (`bundles bind` CLI) cross-checking the signed receipt's pinned manifest_root + digests + 3 tests; threat_model T-12 corrected |
+| F-G15-5 | LOW | — | T-12 "no key-signed provenance" stale since G09 | docs/threat_model.md:511 | text | FIXED G15 (doc): receipts HMAC-signed; tamper scope corrected |
+| F-G15-6 | LOW | — | Pooled McNemar p over-leanable (pseudo-replicated) | experiments/verifier-benchmark-v1/REPORT.md | p=1.19e-07 vs collapsed p=0.125 | FIXED G15 (doc): additive REVIEW-NOTE-G15.md states p=0.125; REPORT bytes untouched |
 
-Counts: 2 high (latent) / 13 medium (8 live, 5 latent) /
-15 low (11 live, 4 latent) / 2 doc. Fixed in G01: 3 code + 2 doc.
+Counts: 2 high (latent) / 14 medium (9 live, 5 latent) /
+20 low (14 live, 4 latent, 2 doc) / 2 doc. Fixed in G01: 3 code + 2 doc.
 Fixed in G02: 2 med (F-NET-1/2) + redirect-hop closure on owned
 origin contexts; F-NET-3 partial (residuals documented).
 Fixed in G03: B4/B5 + slot-reclaim + H1 (CAS transitions) +
@@ -180,6 +186,14 @@ Components: pip-audit CI + M6 assigned (G13). AuthN: n/a
 (single-user; m9 accepted). Integrity: S1 pins hold; seals
 detection-only. Logging: secret-free summaries hold; B1/B2
 assigned. SSRF: llm HTTPS-only holds; F-NET-1–3/M5/L6 assigned.
+
+Fixed in G15: F-G15-4 (MED, live manifest-rewrite forgery) +
+F-G15-1/2/3 (LOW, live) + F-G15-5/6 (doc). Final commissioned
+review verdict SHIP-WITH-NOTES; all 6 fixed with tests, 197
+affected-suite tests re-run green. Residual: unsigned bundles
+remain writer-unsigned by design (binding is opt-in via the
+signed receipt); lingering daemon drainers after escape are
+memory-bounded.
 
 ## Not covered in G01 (owned downstream)
 

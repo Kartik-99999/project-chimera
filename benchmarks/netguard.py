@@ -87,7 +87,13 @@ def episode_origin_policy(episode_url: str, name: str = "episode-origin"
     if not host or host.endswith(".") or "@" in episode_url.split(
             "://", 1)[-1].split("/")[0]:
         return None
-    port = parts.port or (443 if parts.scheme == "https" else 80)
+    try:
+        port = parts.port or (
+            443 if parts.scheme == "https" else 80)
+    except ValueError:
+        # Malformed port (e.g. "http://h:badport/"): not a usable
+        # origin — refuse to run rather than invent a policy.
+        return None
     return NetworkPolicy(
         name=name,
         allow_origins=frozenset({f"{parts.scheme}://{host}:{port}"}))

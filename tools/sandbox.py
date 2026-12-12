@@ -391,21 +391,36 @@ def run_isolated(argv: List[str], workdir: str, *,
         record["timed_out"] = True
     finally:
         kill_group(proc)
+    # Bounded teardown: a setsid-escaped grandchild holding a pipe
+    # must not stretch cleanup without limit (observed +15s with
+    # fixed per-join timeouts). Total budget 5s past the kill;
+    # each step spends what remains. Normal path unaffected:
+    # joins return at once once the drainers finish.
+    deadline = time.monotonic() + 5.0
+
+    def _remaining() -> float:
+        return max(0.1, deadline - time.monotonic())
+
     for worker in drainers:
-        worker.join(timeout=2.0)
-    # Unblock any reader pinned by a setsid-escaped grandchild
-    # holding a pipe: closing our copies forces its read to fail
-    # so the daemon thread exits instead of lingering.
-    for stream in (proc.stdout, proc.stderr):
+        worker.join(timeout=_remaining())
+    # Close only pipes whose drainer already finished: closing a
+    # pipe out from under a blocked read hangs THIS thread
+    # instead of unblocking the reader (observed +8s). A drainer
+    # still pinned by a setsid-escaped grandchild is left to its
+    # daemon thread — output stays memory-bounded (DRAIN_CAP)
+    # and the thread dies with the process.
+    for worker, stream in zip(drainers,
+                              (proc.stdout, proc.stderr)):
+        if worker.is_alive() or stream is None:
+            continue
         try:
-            if stream is not None:
-                stream.close()
+            stream.close()
         except (OSError, ValueError):
             pass
     for worker in drainers:
-        worker.join(timeout=2.0)
+        worker.join(timeout=_remaining())
     try:
-        proc.wait(timeout=10.0)
+        proc.wait(timeout=_remaining())
     except subprocess.SubprocessError:
         pass
     out = "".join(out_box) if drainers else ""

@@ -427,7 +427,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def _deny(self, exc: BaseException, *,
               ref_kind: Optional[str] = None,
               ref_id: Optional[str] = None) -> None:
-        self._alert("denial", "warn", f"denied: {exc}",
+        where = urllib.parse.urlparse(
+            self.path or "/").path or "/"
+        self._alert("denial", "warn",
+                    f"denied: {exc} [{where}]",
                     ref_kind=ref_kind, ref_id=ref_id)
         return self._send(403, {"error": str(exc)})
 

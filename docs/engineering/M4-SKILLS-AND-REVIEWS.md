@@ -83,6 +83,8 @@ the task it served and the artifact it changed.
 
 | 2026-12-12 | Adversarial review: G14 docs + preview claims (read-only) | general-purpose subagent `m4g14-review` | G14 package @ `0953359` base | Verdict FIX→all fixed+verified: F1 frozen-manifest stale (425 added/0 changed — extended additive-only, script green); F2 doctor package count six→ten; F3 dangling planner pointer (README note added); F4 smoke-table surface/caveat corrected. All README commands executed by reviewer; counts exact (14 CLI, 1718 pytest, 106 node, 7 demo); research numbers match REPORT; history untouched; SaaS-unsupported stated; SECURITY path resolves. Machine review, not human sign-off |
 
+| 2026-12-12 | FINAL adversarial review: isolation/policy/evidence/research/supply (probes executed) | general-purpose subagent `m4g15-final-review` | final tree @ `3e38214` | Verdict SHIP-WITH-NOTES: isolation SOUND (26/26 smuggling, proxy 403s, sandbox contained), policy SOUND (20 edges refused live), evidence WEAK (MAJOR manifest-rewrite forgery demonstrated + stale T-12), research SOUND (prereg exact, recompute 26/26, p challenged → p=0.125 note), supply SOUND (pins live-verified, gitleaks clean). 6 findings (1 MAJOR/5 MINOR) all fixed with tests in G15. Machine review, not human sign-off; no score targeted or given |
+
 ## Review disposition
 
 Findings from every review land in `M4-SECURITY-FINDINGS.md`

@@ -1,6 +1,6 @@
 # Frozen evidence manifest — G00 baseline, extended M4-G14 (additive only)
-# HEAD: 095335908b5e524f75b56b1cbc6913282ba8c6cf
-# UTC: 2026-12-12T14:45:23Z
+# HEAD: 3e382141736a12111ff79394b9cabc8385c83381
+# UTC: 2026-12-12T15:03:50Z
 # Paths: experiments/ artifacts/ research/ (git blob SHA per path)
 806dd51d4b3ccd48def831a9b3b05c06060ff520 artifacts/audit-full-v1/review/PACKET.md
 530edee2d0d577cc065bfe5cc8a9c130320bdf04 artifacts/audit-full-v1/review/answer-key.json
@@ -2512,6 +2512,7 @@ a6068e14b412e9c08e85bb8a81b16aec0a797c52 experiments/verifier-accuracy-v1/runs/2
 92816c58ca62bc0fe46b54c09f24896500fc61ef experiments/verifier-accuracy-v1/runs/20261212T130525Z/run.json
 063b46e1406521603a67ea99f8e779bdacde6b83 experiments/verifier-benchmark-v1/PREREG.md
 85022de3a1537dbd61792633837f5ec315844ae2 experiments/verifier-benchmark-v1/REPORT.md
+5f3e0f84b0daf5197410f62a1f24b3b313fa7b84 experiments/verifier-benchmark-v1/REVIEW-NOTE-G15.md
 f85dad6786edc0952a15dbd13fc52540d7538abf experiments/verifier-benchmark-v1/make_manifests.py
 7839f6a6fa517a3a3c3eb191c365cab29f8a5270 experiments/verifier-benchmark-v1/manifest-confirmatory.json
 5fecf6b97b96fa8874b8c661ff987e7e42462d5a experiments/verifier-benchmark-v1/manifest-dev.json
