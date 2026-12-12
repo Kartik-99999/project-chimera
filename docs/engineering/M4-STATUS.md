@@ -78,8 +78,10 @@ Counts: 1 VERIFIED / 0 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
 
 ## Footer (updated per goal)
 
-- G00 commit: <pending push> — branch `eng/chimera-release-assurance`.
-- Remote SHA check: <pending `git ls-remote` after push>.
+- G00 commit: `c84eb145cfc75701939a7f992d25654d001a31a8` — branch
+  `eng/chimera-release-assurance`.
+- Remote SHA check: `git ls-remote` returns `c84eb14…` — matches
+  local HEAD (2026-12-12).
 - Known residual risks carried into G01: origin-policy
   redirect-hop gap; ms check-and-act race; non-browser slot leak;
   same-user reads/session-escape/Linux-write/no-sandbox labels;
