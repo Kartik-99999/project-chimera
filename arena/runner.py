@@ -26,6 +26,39 @@ from benchmarks.verifier import (
 )
 
 
+def _attach_audit(context: Any, policy: Any,
+                  denials_log: List[str]) -> None:
+    """Context-wide finished-response audit (detection layer).
+
+    Same contract as Baseline B's audit: completed responses that
+    the policy forbids are recorded (file episodes should never
+    produce one). Contexts without ``on`` (test doubles) get none.
+    """
+    from benchmarks import netguard as netguard_module
+
+    if not hasattr(context, "on"):
+        return
+    seen: set = set()
+
+    def _audit(response: Any) -> None:
+        try:
+            url = response.url
+        except Exception:  # noqa: BLE001 — unreadable response
+            return
+        if not isinstance(url, str) or url in seen:
+            return
+        seen.add(url)
+        reason = netguard_module.audit_url(policy, url)
+        if reason is not None:
+            denials_log.append(
+                f"completed forbidden request {url}: {reason}")
+
+    try:
+        context.on("response", _audit)
+    except Exception:  # noqa: BLE001 — best effort
+        pass
+
+
 def run_cell(playwright: Any, task: ArenaTask, fault: str,
              trial: int, trace_dir: Path,
              run_id: str) -> adapters_module.EpisodeResult:
@@ -51,10 +84,21 @@ def run_cell(playwright: Any, task: ArenaTask, fault: str,
                 raise RuntimeError(
                     "browser context cannot route requests; "
                     "refusing to run ungoverned")
+            _attach_audit(context, policy, denials_log)
             page = context.new_page()
             page.goto(adapters_module.fixture_url(task, fault))
+            shield_issue = netguard_module.verify_shield(page)
+            if shield_issue is not None:
+                denials_log.append(shield_issue)
+                raise RuntimeError(
+                    "constructor shield missing; refusing to run "
+                    "ungoverned")
             claim = agents_module.run(
                 task.kind, page, dict(task.agent_sees))
+            sw_issue = netguard_module.service_worker_violation(
+                context)
+            if sw_issue is not None:
+                denials_log.append(sw_issue)
             snapshot = adapters_module.capture_snapshot(
                 page, task.kind)
             truth = adapters_module.read_oracle_state(page)

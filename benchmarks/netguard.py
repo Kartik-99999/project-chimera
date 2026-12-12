@@ -25,9 +25,13 @@ What this is NOT: a complete firewall. Verified coverage notes
 * Redirects: every chain starts with a routable first hop. Under a
   file-only policy that hop is either in-task (file URLs do not
   redirect) or aborted, so chains cannot smuggle — airtight by
-  construction. Under an origin policy, an allowed first hop COULD
-  redirect into a forbidden origin unseen: documented residual,
-  no current episodes affected (all episodes are file-based).
+  construction. Under an origin policy, an allowed first hop WOULD
+  redirect into a forbidden origin unseen by the route (proven by
+  probe 2026-12-12) — so origin-policy episodes MUST run behind
+  the filtering proxy (``benchmarks.netproxy``), where every hop
+  re-arrives for a decision, plus the ``audit_url`` detection
+  layer. Origin browsing without the proxy is unsupported and
+  refused where the harness owns the context.
 * Service workers: registration is monitored for presence
   (a violation if any appear); `data:`/`about:` pseudo-URLs never
   hit the network. Model-driven navigation stays confined by the
@@ -150,6 +154,57 @@ def decide(policy: NetworkPolicy, url: str, method: str
     return f"scheme not allowlisted: {scheme or '(none)'}"
 
 
+def audit_url(policy: NetworkPolicy, url: str,
+              method: str = "GET") -> Optional[str]:
+    """Post-hoc audit for a completed request (detection layer).
+
+    Redirect-followed hops bypass the route but still surface via
+    ``requestfinished``/``response`` events. Callers audit those URLs
+    here: a non-None reason means forbidden bytes may already have
+    flowed — record a violation and fail the episode, never silently
+    continue. Prevention (not just detection) needs the filtering
+    proxy on origin policies (see ``benchmarks.netproxy``).
+    """
+    return decide(policy, url, method)
+
+
+_SHIELD_JS = (
+    "() => [typeof WebSocket, typeof Worker, "
+    "typeof SharedWorker, typeof WebTransport, "
+    "typeof RTCPeerConnection].join(',')")
+
+
+def verify_shield(page: Any) -> Optional[str]:
+    """Prove the constructor shield took effect on a live page.
+
+    ``install()`` registers constructor removal best-effort; this
+    check runs AFTER the first load and returns a violation string
+    when any unroutable channel is still constructible. Callers must
+    abandon the episode on a violation (fail closed). Pages without
+    ``evaluate`` (test doubles, which issue no requests) yield None.
+    """
+    evaluate = getattr(page, "evaluate", None)
+    if not callable(evaluate):
+        return None
+    try:
+        seen = evaluate(_SHIELD_JS)
+    except Exception as exc:  # noqa: BLE001 — fail closed
+        return f"constructor shield unreadable: {exc}"
+    if not isinstance(seen, str):
+        return f"constructor shield unreadable: {seen!r}"
+    kinds = seen.split(",")
+    if len(kinds) != len(_DISABLED_CONSTRUCTORS):
+        return ("constructor shield unreadable: "
+                f"want {len(_DISABLED_CONSTRUCTORS)} probes, "
+                f"got {len(kinds)}")
+    present = [name for name, kind in zip(
+        _DISABLED_CONSTRUCTORS, kinds) if kind != "undefined"]
+    if present:
+        return ("constructor shield missing: constructible "
+                f"{','.join(present)}")
+    return None
+
+
 def service_worker_violation(context: Any) -> Optional[str]:
     """Report unexpected service workers (routers cannot see them)."""
     try:
@@ -184,7 +239,11 @@ _DISABLE_SCRIPT = (
 def install(context: Any, policy: NetworkPolicy,
             on_violation: Callable[[str], None]) -> bool:
     """Route every context request through ``decide``. False if the
-    object cannot route (test fakes) — callers must fail closed."""
+    object cannot route — callers must fail closed (test doubles
+    that issue no requests are the only exception, and they carry
+    their own ``route`` stub). The constructor-removal init script
+    registers best-effort: callers MUST call :func:`verify_shield`
+    after the first load and abandon on violation."""
     route = getattr(context, "route", None)
     if not callable(route):
         return False
@@ -214,9 +273,11 @@ def install(context: Any, policy: NetworkPolicy,
 
 __all__ = [
     "NetworkPolicy",
+    "audit_url",
     "decide",
     "episode_file_policy",
     "episode_origin_policy",
     "install",
     "service_worker_violation",
+    "verify_shield",
 ]

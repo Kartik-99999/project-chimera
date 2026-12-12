@@ -38,9 +38,9 @@ explicit residual before G15.
 |---|---|---|---|---|---|---|
 | H1 | HIGH | latent | Shell slot option injection; `--` promise false | tools/shell.py:18 | P1: `--version` → exit 0 `Python 3.9.6` | G05: refuse dash-slots + insert `--` (mirror codecheck) |
 | H2 | HIGH | latent | Browser tools bypass G03 capabilities | tools/browser.py:59 | source + G03 battery contrast | G04/G05: act via `targets.act`; BLOCKS wiring |
-| F-NET-3 | MED | live | 14 external agent drivers + studio/tools browse unmediated | chimera/agent.py, studio.py, tools/browser.py | 23 `new_context` sites; netguard only in baseline_b + arena | G02: compatible controls per surface or fail-closed denial |
-| F-NET-1 | MED | live | baseline_b ignores `install()` result | benchmarks/baseline_b.py:611 | source (arena checks; baseline_b doesn't) | G02: fail closed |
-| F-NET-2 | MED | live | `install()` True when init-script fails | benchmarks/netguard.py:205 | source (WS/Worker shield silently droppable) | G02: verify or fail closed |
+| F-NET-3 | MED | live | 14 external agent drivers + studio/tools browse unmediated | chimera/agent.py, studio.py, tools/browser.py | 23 `new_context` sites; netguard only in baseline_b + arena | PARTIAL G02: owned origin closed via proxy; factory+origin REFUSED (F1); agent.py drivers residual documented (operator research only); tools/browser M5 → G05 |
+| F-NET-1 | MED | live | baseline_b ignores `install()` result | benchmarks/baseline_b.py | source (arena checked; baseline_b didn't) | FIXED G02: refuse ungoverned + `test_run_model_refuses_unroutable_context` |
+| F-NET-2 | MED | live | `install()` True when init-script fails | benchmarks/netguard.py | source (WS/Worker shield silently droppable) | FIXED G02: `verify_shield` + abandon; unit + browser tests |
 | F-TGT-1 | MED | live | Target capabilities multi-use in TTL | guard/targets.py:272 | P3: double `perform` → 2 clicks | G04: single-use for consequential actions |
 | F-TGT-2 | MED | live | Fill/select/press values unbound | guard/targets.py:272 | P4: no value field on capability | G04: bind exact params |
 | B1 | MED | live | Schedule secrets persist verbatim + API-readable | workbench/schedules.py:151 | P5: `SUPER-SECRET-99` in row + GET | G06: refuse/redact secret vars in schedules |
@@ -71,6 +71,8 @@ explicit residual before G15.
 
 Counts: 2 high (latent) / 13 medium (8 live, 5 latent) /
 15 low (11 live, 4 latent) / 2 doc. Fixed in G01: 3 code + 2 doc.
+Fixed in G02: 2 med (F-NET-1/2) + redirect-hop closure on owned
+origin contexts; F-NET-3 partial (residuals documented).
 
 ## Verified strong controls (spot-check of prior claims)
 

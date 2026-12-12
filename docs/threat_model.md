@@ -615,3 +615,27 @@ New surfaces since G13, each with its enforced control and proof.
   OS packages are recorded by version string only.
 - pip-audit is one scanner: "no other known advisories in the
   pinned closure" is the claim, not "no vulnerabilities."
+
+## 11. M4-G02 addendum (2026-12-12) — network closure
+
+The G01-era "origin-policy redirect-hop gap" was reproduced by
+probe (302 hop reached the forbidden server unseen by the route)
+and is now closed on owned origin-policy contexts by the
+filtering loopback proxy (`benchmarks/netproxy.py`): every hop is
+decided pre-forward, CONNECT targets are allowlisted, and
+allowlisted DNS resolving non-publicly is refused. `baseline_b`
+owned origin episodes start the proxy automatically; routing +
+finished-response audit + verified constructor shield remain as
+further layers. `install()` False and shield failure now refuse
+the episode (F-NET-1/2 fixed, tested).
+
+Remaining network boundaries (not regressions, stated
+explicitly): factory-provided contexts on origin URLs are
+refused outright (unsupported combination — the proxy cannot be
+retrofitted, so the episode fails closed instead of running
+half-guarded); the 14 live-site `chimera/agent.py` drivers run
+without request mediation (operator-initiated research only; no
+page-script exfil barrier); CONNECT enforcement is
+origin-level (no MITM); DNS decide-vs-connect race is a narrow
+documented residual. Full ledger: M4-SECURITY-FINDINGS
+F-NET-1–3; battery: `tests/test_g02_netclosure.py` (21 tests).

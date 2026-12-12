@@ -686,17 +686,26 @@ def _safe_record(log: ActionLog, action_type: str, target: Mapping[str, Any],
         log.mark_incomplete()
 
 
-def recording_browser_factory(log: ActionLog) -> Callable[[Any], tuple]:
+def recording_browser_factory(
+        log: ActionLog,
+        proxy_server: Optional[str] = None) -> Callable[[Any], tuple]:
     """Build the agent's ``browser_factory`` hook around an action log.
 
     Launches a real Chromium with a real context, but hands the agent a
     :class:`RecordingPage`. Returns ``(browser, context, page)`` exactly
-    as the agent's default path would.
+    as the agent's default path would. ``proxy_server`` (a filtering
+    proxy URL) forces ALL context traffic — including redirect hops
+    and WebSocket handshakes the route cannot see — through the
+    enforcement boundary; origin-policy episodes require it.
     """
 
     def _factory(playwright: Any) -> tuple:
         browser = playwright.chromium.launch(headless=True)
-        context = browser.new_context()
+        if proxy_server is None:
+            context = browser.new_context()
+        else:
+            context = browser.new_context(
+                proxy={"server": proxy_server})
         page = RecordingPage(context.new_page(), log)
         return browser, context, page
 

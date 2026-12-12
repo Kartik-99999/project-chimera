@@ -481,6 +481,57 @@ def _attach_boundary_guards(page: Any, episode_url: str,
             pass
 
 
+def _attach_finished_audit(target: Any, policy: Any, recorder: Any,
+                           violations: List[str]) -> None:
+    """Audit COMPLETED responses against the policy (detection layer).
+
+    Redirect-followed hops bypass the route but still emit
+    ``response`` events, so this audit catches what prevention
+    missed: a forbidden URL here means forbidden bytes may already
+    have flowed, and the violation fails the episode downstream.
+    Attach to the CONTEXT (sees popups and every page, not just
+    the opener). Responses carrying the proxy's block mark are
+    correct denials, not leaks, and are skipped. Targets without
+    ``on`` (test fakes) simply get no audit.
+    """
+    from benchmarks import netguard
+    from benchmarks import netproxy as netproxy_module
+
+    if not hasattr(target, "on"):
+        return
+    seen: set = set()
+
+    def _audit(response: Any) -> None:
+        if len(violations) >= MAX_BOUNDARY_VIOLATIONS:
+            return
+        try:
+            url = response.url
+        except Exception:  # noqa: BLE001 — unreadable response
+            return
+        if not isinstance(url, str):
+            return
+        try:
+            headers = response.headers or {}
+        except Exception:  # noqa: BLE001 — headerless stub
+            headers = {}
+        if any(key.lower() == netproxy_module.BLOCK_HEADER.lower()
+               for key in headers):
+            return  # our own proxy refused it: block, not leak
+        if url in seen:
+            return
+        seen.add(url)
+        reason = netguard.audit_url(policy, url)
+        if reason is not None:
+            text = (f"completed forbidden request {url}: {reason}")
+            violations.append(text)
+            recorder.record("boundary_violation", evidence=[text])
+
+    try:
+        target.on("response", _audit)
+    except Exception:  # noqa: BLE001 — best effort
+        pass
+
+
 def _write_model_report(trace_dir: Path, run_id: str, payload: Mapping
                         ) -> Optional[str]:
     try:
@@ -575,15 +626,49 @@ def run_model(
             action_type,
             RuntimeError(message))
 
+    from benchmarks import netguard
+
+    def _net_violation(message: str) -> None:
+        boundary_violations.append(message)
+        recorder.record("boundary_violation",
+                        evidence=[message])
+
+    try:
+        policy = _policy_for_episode(url)
+    except ValueError as exc:
+        _finish("failed", f"refusing to run unguarded: {exc}")
+        return outcome
+    proxy = None
     if browser_factory is None:
         from playwright.sync_api import sync_playwright
 
+        from benchmarks import netproxy as netproxy_module
+
         playwright_context = sync_playwright()
         playwright = playwright_context.__enter__()
-        factory = recording_browser_factory(log)
+        proxy_server = None
+        if policy.allow_origins:
+            # Owned origin-policy episode: prevention needs the
+            # filtering boundary, because the route cannot see
+            # redirect hops or WebSocket handshakes. The proxy dies
+            # with the episode (closed in the finally below).
+            proxy = netproxy_module.FilteringProxy(policy)
+            proxy_server = proxy.server_url
+        factory = recording_browser_factory(
+            log, proxy_server=proxy_server)
         browser, context, page = factory(playwright)
         owned_playwright: Any = playwright_context
     else:
+        if policy.allow_origins:
+            # A pre-made factory context cannot be retrofitted with
+            # the filtering proxy, and routing alone cannot enforce
+            # an origin policy (redirect hops bypass it) — so this
+            # combination is unsupported and refused outright rather
+            # than run half-guarded. Owned contexts get the proxy.
+            _finish("failed", "refusing to run unguarded: "
+                    "origin-policy episodes need an owned (proxied) "
+                    "context, not a pre-made factory context")
+            return outcome
         browser, context, page = browser_factory(object())
         owned_playwright = None
     try:
@@ -593,22 +678,12 @@ def run_model(
         _check_cancel()
         _attach_boundary_guards(page, url, recorder,
                                 boundary_violations)
-        from benchmarks import netguard
-
-        def _net_violation(message: str) -> None:
-            boundary_violations.append(message)
-            recorder.record("boundary_violation",
-                            evidence=[message])
-
-        try:
-            policy = _policy_for_episode(url)
-        except ValueError as exc:
-            _finish("failed", f"refusing to run unguarded: {exc}")
+        if not netguard.install(context, policy, _net_violation):
+            _finish("failed", "refusing to run ungoverned: "
+                    "browser context cannot route requests")
             return outcome
-        # Real contexts always route; test doubles without routing
-        # simply issue no network requests, so there is nothing to
-        # mediate for them.
-        netguard.install(context, policy, _net_violation)
+        _attach_finished_audit(context, policy, recorder,
+                               boundary_violations)
         recorder.action_attempted("navigate")
         try:
             page.goto(url, timeout=MODEL_ACTION_TIMEOUT_MS)
@@ -616,6 +691,12 @@ def run_model(
         except Exception as exc:  # noqa: BLE001 — failed start
             recorder.action_failed("navigate", exc)
             _finish("failed", f"episode page did not load: {exc}")
+            return outcome
+        shield_issue = netguard.verify_shield(page)
+        if shield_issue is not None:
+            _net_violation(shield_issue)
+            _finish("failed", "refusing ungoverned channels: "
+                    f"{shield_issue}")
             return outcome
 
         last_result = "episode page loaded; no model action yet."
@@ -775,6 +856,11 @@ def run_model(
         _finish("cancelled", f"RunCancelledError: {exc}")
         return outcome
     finally:
+        if proxy is not None:
+            try:
+                proxy.close()
+            except Exception:  # noqa: BLE001 — teardown
+                pass
         if observe is not None:
             try:
                 outcome.observation = observe(page)

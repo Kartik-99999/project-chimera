@@ -20,6 +20,31 @@ shared state with other contexts or runs. Proven by
 - A browser context is not a general host sandbox. Never claim
   otherwise.
 
+## Browser network boundary (`benchmarks/netguard.py` + `netproxy.py`)
+
+Playwright routing cannot see redirect-followed hops or WebSocket
+handshakes in this stack (proven by probe 2026-12-12). Two layers
+close the gap:
+
+- File-policy episodes: routing is airtight (file URLs never
+  redirect; the first hop is in-task or aborted).
+- Owned origin-policy episodes: ALL context traffic runs through
+  the filtering loopback proxy — every redirect hop re-arrives
+  for a decision, CONNECT host:ports are allowlisted before any
+  tunnel opens, and allowlisted DNS names resolving to
+  non-public IPs are refused (rebinding guard). Finished-response
+  audit + in-page constructor-shield verification add detection.
+  Proven by `tests/test_g02_netclosure.py`: the forbidden server
+  sees zero hits/bytes while listed tasks load.
+
+Boundaries (honest): no MITM (CONNECT is origin-level only);
+factory-provided contexts on origin URLs are REFUSED outright
+(unsupported: no retrofitted proxy possible); the 14 live-site
+`chimera/agent.py` drivers navigate without mediation
+(page-script exfil residual — see M4-SECURITY-FINDINGS F-NET-3);
+the proxy binds loopback only and dies with the episode. DNS
+decide-vs-connect race is a documented residual (see netproxy).
+
 ## Container workers (`sandbox/workers.py`, where supported)
 
 `docker run` with: explicit non-root user, read-only base
