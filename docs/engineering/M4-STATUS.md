@@ -62,7 +62,7 @@ this ledger only.
 | M4-G03 process isolation/termination | VERIFIED | Slot reclaim (exactly-once) + CAS transitions + fenced writes + artifact/CSV caps + rlimits + concurrent drain; 16-test battery green; review H1–H2/M1–M8/L1–L8 dispositioned (H1/H2/M2–M8 fixed+tested, M1/L1–L8 documented); userns CI scope verified from remote log (run 47565091874: "userns OK", 1429 passed 0 skipped); 194 related green; ruff-pin clean. |
 | M4-G04 DOM target integrity | VERIFIED | Single-use + type-tagged value binding + 11-field purpose binding + TTL ceiling + H2 routing + tripwire; 20-test battery green; review findings 1–9 all fixed+tested (canonicalization, form identity/method, name, registry fail-closed, anchor attrs, SVG, TTL, tripwire); 166 related green; ruff-pin clean. |
 | M4-G05 tool/MCP/workflow security | VERIFIED | Dash-slot refusal + MCP drift gate + wall-time/None budgets + bounded fs + file roots + db bound + schema validation + atomic retry budget + proxy pin + planner quoting + studio caps; M2 narrowed; L4 partial (documented); 32-test battery + trace battery + malicious fixtures green; review FIX→all fixed+tested (3 crash sites, FIFO, registry, semantics); 156 related green; ruff clean; `9f32ae2` remote-verified. |
-| M4-G06 evidence integrity/privacy | IN_PROGRESS | B1/B2/B3/B10 fixed+tested; 16-test battery + mutation battery green; HMAC statement verified executable; review SHIP (F4/F5/F6 addressed); commit pending. |
+| M4-G06 evidence integrity/privacy | VERIFIED | Secret refusal+redaction + contained DELETE + sidecar sweep + key cap/atomic writes; 16-test battery + mutation battery green; review SHIP (F4/F5/F6 addressed); 201 related green; ruff clean; `805d720` remote-verified. |
 | M4-G07 Veritas semantic validation | NOT_STARTED | Depends G04–G06. Contract semantic tests; keyless codecheck demo via CLI+SDK. |
 | M4-G08 installed product + UX | NOT_STARTED | Depends G05–G07. Clean-venv wheel; CLI/SDK/OpenAPI parity; Command Center walkthroughs; no-key demo. |
 | M4-G09 reproduce browser research | NOT_STARTED | Depends G02, G03, G06, G07. Independent recompute + fresh Chromium runs; relocated-bundle replay. |
@@ -73,7 +73,7 @@ this ledger only.
 | M4-G14 docs + preview packaging | NOT_STARTED | Depends G08–G10, G13 (G11/G12 may stay conditional). README rewrite; preview candidate. |
 | M4-G15 adversarial review + delivery | NOT_STARTED | Depends all actionable. Separate review; FINAL-REPORT; draft PR; no merge/tag. |
 
-Counts: 6 VERIFIED / 1 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
+Counts: 7 VERIFIED / 0 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
 9 NOT_STARTED.
 
 ## Footer (updated per goal)
@@ -88,6 +88,7 @@ Counts: 6 VERIFIED / 1 IN_PROGRESS / 0 PARTIAL / 0 BLOCKED /
 - G03 HEAD: `f5efc8b` (remote verified equal).
 - G04 HEAD: `823df26` (remote verified equal).
 - G05 HEAD: `9f32ae2` (remote verified equal).
+- G06 HEAD: `805d720` (remote verified equal).
 - Known residual risks carried into G01: origin-policy
   redirect-hop gap; ms check-and-act race; non-browser slot leak;
   same-user reads/session-escape/Linux-write/no-sandbox labels;
