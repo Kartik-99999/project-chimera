@@ -921,6 +921,12 @@
       },
       "Workers": {
         "properties": {
+          "abandoned": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "frozen": {
             "type": "boolean"
           },

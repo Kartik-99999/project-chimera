@@ -639,3 +639,21 @@ page-script exfil barrier); CONNECT enforcement is
 origin-level (no MITM); DNS decide-vs-connect race is a narrow
 documented residual. Full ledger: M4-SECURITY-FINDINGS
 F-NET-1–3; battery: `tests/test_g02_netclosure.py` (21 tests).
+
+## 12. M4-G03 addendum (2026-12-12) — termination + containment
+
+Noncooperative workers no longer leak run slots: the watchdog
+reclaims the slot exactly once, fences late row/child/event
+writes (CAS settle + conditional child writes + won-CAS-only
+judge emits + abandoned set), and reports the lingering thread
+via `workers()["abandoned"]`. Pause/resume/expiry step through
+atomic conditional transitions (no terminal resurrection).
+Isolated runs carry CPU/file-size/process-count (+Linux AS)
+ceilings, concurrent bounded pipe draining, and validated
+overrides. Artifact reads are FD-pinned + capped; CSV exports
+stream with a row cap and count header. New/kept residuals:
+aggregate scratch unbounded (per-file caps only); pre-exec fork
+in a threaded server is bounded-loud on failure; setsid escapees
+keep running but cannot wedge the run; lingering wedged threads
+are observable, not hidden. Battery:
+`tests/test_m4g03_isolation.py` (16 tests + 1 Linux-only).

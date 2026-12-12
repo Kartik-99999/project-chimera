@@ -62,6 +62,31 @@ probes must all fail closed) and `test_container_*`.
 - Commands come from a reviewed allowlist; arbitrary execution
   stays disabled even though the container could hold it.
 
+## Isolated subprocesses (`tools/sandbox.py:run_isolated`)
+
+Every untrusted test/shell run gets: its own process group
+(SIGKILLed whole after pass/fail/timeout), a scrubbed
+environment (no creds/home/proxy), the OS network sandbox where
+one probes alive (negative control: a sandboxed child MUST fail
+a loopback connect), per-process ceilings (CPU = wall+60 floor
+120 s, 512 MB file writes, live-count+64 processes, 2 GB
+address space on Linux; macOS AS recorded unsupported), core
+dumps off (disk safety over crash forensics), concurrent pipe
+draining into bounded buffers (chatty children truncate, never
+wedge; undecodable bytes surface as escapes), and a 1 MB capped
+log. The record carries the sandbox label + applied limits —
+never a silent unsandboxed run presented as contained. File
+ceilings are per-file (aggregate scratch unbounded); fork+rlimit
+pre-exec in a threaded server is bounded-loud on failure
+(wall timeout + SIGKILL), never silent.
+
+Noncooperative executor workers (M4-G03): the watchdog ladder
+settles the row, kills the browser tree, and — when the thread
+itself will not unwind — reclaims the RUN SLOT exactly once
+while fencing late writes (CAS row + abandoned set +
+conditional child writes). The lingering thread is observable
+via `workers()["abandoned"]`; subsequent jobs run.
+
 ## Platform matrix
 
 | Host | Browser contexts | Containers | Notes |

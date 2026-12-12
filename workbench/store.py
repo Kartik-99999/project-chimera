@@ -488,6 +488,82 @@ class Store:
                 hooks = self._terminal_hooks = []
             hooks.append(hook)
 
+    def _row_open(self, exec_id: str) -> bool:
+        """Whether the row can still move (call under @_locked)."""
+        row = self._conn.execute(
+            "SELECT status FROM executions WHERE id=?",
+            (exec_id,)).fetchone()
+        return row is not None and row[0] in (
+            "queued", "running", "paused")
+
+    @_locked
+    def replace_actions_if_open(
+            self, exec_id: str,
+            actions: Sequence[Mapping[str, Any]]) -> bool:
+        """Fenced child write: False (no write) on terminal rows.
+
+        The timeout monitor and the worker race at finish: the
+        row settle is CAS-guarded, and this extends the fence to
+        the child tables so a late worker cannot rewrite
+        checks/actions after the settle. Worker paths must use
+        the fenced variants; the unfenced primitives below are
+        for imports and fixtures only.
+        """
+        if not self._row_open(exec_id):
+            return False
+        self.replace_actions(exec_id, actions)
+        return True
+
+    @_locked
+    def replace_verification_if_open(
+            self, exec_id: str,
+            checks: Sequence[Mapping[str, Any]]) -> bool:
+        """Fenced child write: False (no write) on terminal rows."""
+        if not self._row_open(exec_id):
+            return False
+        self.replace_verification(exec_id, checks)
+        return True
+
+    @_locked
+    def touch_progress_if_open(self, exec_id: str,
+                               progress_json: str) -> bool:
+        """Guarded progress write: False on terminal/missing rows."""
+        cursor = self._conn.execute(
+            "UPDATE executions SET progress_json=? "
+            "WHERE id=? AND status IN ('queued', 'running', "
+            "'paused')",
+            [progress_json, exec_id],
+        )
+        self._conn.commit()
+        return cursor.rowcount > 0
+
+    @_locked
+    def transition_execution(
+            self, exec_id: str, from_statuses: Sequence[str],
+            to_status: str) -> bool:
+        """Atomic status step: False unless the row is IN from_*.
+
+        Pause/resume/expiry race the timeout monitor: read-then-
+        write would resurrect a just-settled terminal row (M4-G03
+        review H1). The conditional UPDATE makes the loser fail
+        instead of flipping a verdict back to open.
+        """
+        allowed = {"queued", "running", "paused",
+                   "succeeded", "failed", "error", "cancelled"}
+        if to_status not in allowed or not from_statuses:
+            return False
+        wanted = [s for s in from_statuses if s in allowed]
+        if not wanted:
+            return False
+        placeholders = ",".join("?" for _ in wanted)
+        cursor = self._conn.execute(
+            f"UPDATE executions SET status=? WHERE id=? AND "
+            f"status IN ({placeholders})",
+            [to_status, exec_id, *wanted],
+        )
+        self._conn.commit()
+        return cursor.rowcount > 0
+
     @_locked
     def replace_actions(self, exec_id: str,
                         actions: Sequence[Mapping[str, Any]]) -> None:

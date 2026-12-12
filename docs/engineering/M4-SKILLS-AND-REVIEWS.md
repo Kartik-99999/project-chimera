@@ -66,6 +66,7 @@ the task it served and the artifact it changed.
 | 2026-12-12 | Bounded review: HTTP/store/executor/studio/retention/seals/bundles/SDK/OpenAPI (read-only) | general-purpose subagent `m4g01-server-edge-review` | tree `2641a2d` | 10 findings (B1–B10) + 5 verified controls; ran test_g27_ops (4✓) + 2 executed probes; machine review, not human sign-off |
 | 2026-12-12 | browser-automation skill: controlled-test methodology for G02 | skill `browser-automation` (user catalog) | SKILL.md verbatim this session | Applied: fresh state per test, network-request verification, no external leaks → tests/test_g02_netclosure.py design |
 | 2026-12-12 | Adversarial review: netproxy + G02 wiring (read-only) | general-purpose subagent `m4g02-netclosure-review` | worktree over `5490c82` | Verdict: closure holds, 0 bytes leaked in all probes. F1–F14: F1/F2/F3/F4/F5/F6/F7/F8/F9/F12 fixed + tested; F10 residual documented; F11/F14 accepted (fail-closed); F13 dead code removed. Machine review, not human sign-off |
+| 2026-12-12 | Adversarial review: G03 isolation diff (read-only) | general-purpose subagent `m4g03-isolation-review` | worktree over `588272c` | Found H1 (pause/resume resurrection) + H2 (preexec fork) + M1–M8 + L1–L8 with 6 executed probes. H1/H2/M2–M8 fixed + tested; M1 pinned + documented; L1–L8 accepted with rationale. Machine review, not human sign-off |
 
 ## Review disposition
 

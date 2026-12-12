@@ -233,6 +233,65 @@ def test_export_csv_neutralizes_formulas(server):
             assert cell.lstrip(" \t")[:1] not in ("=", "+", "-", "@")
 
 
+def test_artifact_refuses_oversized_reads(server):
+    # M4-G03/B5: a 40 MB logical file fails 413 instead of loading
+    # whole into a handler slot (sparse: ~0 bytes on disk).
+    call, store = server
+    big = store.path.parent / "big.json"
+    with open(big, "wb") as fh:
+        fh.seek(40 * 1024 * 1024)
+        fh.write(b"x")
+    wid = store.create_execution({
+        "workflow_id": "create-project", "driver": "chimera",
+        "scenario_id": "S-NORM", "status": "succeeded"})
+    store.update_execution(wid, {"trace_path": str(big)})
+    status, body = call(
+        "GET", f"/api/workbench/executions/{wid}/artifact?kind=trace")
+    assert status == 413, body
+    assert "too large" in body["error"]
+
+
+def test_export_csv_row_cap_and_streaming(server, monkeypatch):
+    # M4-G03/B5: exports stream (no full-table buffer) and refuse
+    # past the row cap; sanitizing survives the rewrite.
+    import workbench.server as server_module
+
+    call, store = server
+    for name in ("=1+1", "B"):
+        store.create_execution({
+            "workflow_id": "create-project", "driver": "chimera",
+            "scenario_id": "S-NORM", "project_name": name,
+            "status": "succeeded"})
+    status, raw = call("GET", "/api/workbench/export.csv")
+    assert status == 200
+    text = raw.decode()
+    assert "'=1+1" in text and ",B" in text
+    monkeypatch.setattr(server_module, "_EXPORT_ROW_CAP", 1)
+    status, body = call("GET", "/api/workbench/export.csv")
+    assert status == 413, body
+    assert "too large" in body["error"]
+
+
+def test_export_csv_carries_row_count_header(server):
+    # M4-G03/M3: the streamed body is close-delimited, so the
+    # row-count header lets clients detect truncation.
+    import urllib.request
+
+    call, store = server
+    for name in ("H1", "H2", "H3"):
+        store.create_execution({
+            "workflow_id": "create-project", "driver": "chimera",
+            "scenario_id": "S-NORM", "project_name": name,
+            "status": "succeeded"})
+    with urllib.request.urlopen(
+            call.base + "/api/workbench/export.csv",
+            timeout=10) as res:
+        assert res.status == 200
+        assert res.headers.get("X-Chimera-Row-Count") == "3"
+        body = res.read().decode()
+    assert body.count("\r\n") == 4  # header + 3 rows
+
+
 def test_artifacts_and_delete_rules(server):
     call, store = server
     shot = store.path.parent / "s.png"

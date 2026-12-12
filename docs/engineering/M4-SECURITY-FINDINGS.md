@@ -56,8 +56,8 @@ explicit residual before G15.
 | L4 | LOW | live | Recovery dup path skips authz (metadata); budget race | recovery/plans.py:149,206 | source (no unapproved execution) | G05: authorize dup path; atomic budget |
 | L6 | LOW | live | Proxy env honored in-process, scrubbed for children | tools/http.py:50, chimera/llm.py:348 | ProxyHandler active iff configured | G05/G13: pin + document |
 | B3 | LOW | live | Retention misses sidecars; orphans attempts | workbench/retention.py:31 | capture PNGs survive sweep | G06: close sweep scope |
-| B4 | LOW | live | Late writes bypass CAS on child tables | workbench/executor.py:1437,1478,1193 | slow fake → post-settle checks | G03: fence or document |
-| B5 | LOW | live | Unbounded artifact/CSV reads | workbench/server.py:1329,1339 | `read_bytes()` no cap | G03: caps |
+| B4 | LOW | live | Late writes bypass CAS on child tables | workbench/executor.py | slow fake → post-settle checks | FIXED G03: `*_if_open` + `touch_progress_if_open` + abandoned fence |
+| B5 | LOW | live | Unbounded artifact/CSV reads | workbench/server.py | `read_bytes()` no cap | FIXED G03: FD-pinned 32 MB cap + streamed capped CSV + row-count header |
 | B6 | LOW | live | CSV formula injection | workbench/server.py:1356 | `project_name` `=1+1` → raw cell | FIXED G01 + `test_export_csv_neutralizes_formulas` |
 | B7 | LOW | live | SDK raw id/query interpolation | chimera/sdk.py:244,295 | `get("a/b?x=1")` wrong route | FIXED G01 + `test_sdk_quotes_ids_and_queries` |
 | B8 | LOW | live | OpenAPI drift ×3 (validate/errors, approval bodies, max_runs) | openapi.py vs server.py/schedules.py | spec text vs handler | G08: fix spec or handler + parity |
@@ -73,6 +73,14 @@ Counts: 2 high (latent) / 13 medium (8 live, 5 latent) /
 15 low (11 live, 4 latent) / 2 doc. Fixed in G01: 3 code + 2 doc.
 Fixed in G02: 2 med (F-NET-1/2) + redirect-hop closure on owned
 origin contexts; F-NET-3 partial (residuals documented).
+Fixed in G03: B4/B5 + slot-reclaim + H1 (CAS transitions) +
+H2 (unrolled preexec + contention proof) + M2 (deferred emits) +
+M3 (CSV header + disconnect handling) + M4 (ghost registries) +
+M5 (FD-pinned reads) + M6 (override validation) + M7 (binary
+escapes) + M8 (setsid-pipe unblock); M1/L1–L8 documented
+(per-file pin test; pre-settle evidence kept by design; CPU
+backstop; char units; point-in-time cap; mirror transient).
+New residual: aggregate scratch unbounded (documented).
 
 ## Verified strong controls (spot-check of prior claims)
 

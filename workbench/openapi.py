@@ -908,6 +908,8 @@ def _schemas() -> Dict[str, Any]:
                 "open_executions": {"type": "integer"},
                 "inflight_limit": {"type": "integer"},
                 "frozen": {"type": "boolean"},
+                "abandoned": {"type": "array",
+                              "items": {"type": "string"}},
                 "workers": {"type": "array",
                            "items": {"type": "object"}}}},
         "AlertList": {
