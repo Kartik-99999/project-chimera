@@ -395,13 +395,13 @@ def test_require_sandbox_refuses_without_mechanism(
 
 
 @needs_harness
-def test_cli_demo_runs_all_four_scenarios():
+def test_cli_demo_runs_all_seven_scenarios():
     done = subprocess.run(
         [sys.executable, "-m", "veritas.codecheck", "--demo"],
         capture_output=True, text=True, timeout=300,
         cwd=str(Path(__file__).resolve().parent.parent))
     assert done.returncode == 0, done.stderr
-    assert done.stdout.count("[ok]") == 4
+    assert done.stdout.count("[ok]") == 7
 
 
 @needs_harness

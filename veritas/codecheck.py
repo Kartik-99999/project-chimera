@@ -823,39 +823,114 @@ def _server_mode(args: Any, claim: Dict[str, Any],
     return 0 if status == "verified-success" else 1
 
 
+def _demo_check(result: Mapping[str, Any],
+                check_id: str) -> Any:
+    for check in result.get("checks", []):
+        if check.get("check_id") == check_id:
+            return check.get("satisfied")
+    raise AssertionError(f"demo: no check {check_id!r}")
+
+
 def _demo() -> int:
     parent = tempfile.mkdtemp(prefix="codecheck-demo-")
+    try:
+        return _demo_inner(parent)
+    finally:
+        shutil.rmtree(parent, ignore_errors=True)
+
+
+def _demo_inner(parent: str) -> int:
     info = build_demo_repo(parent)
     repo = info["repo"]
+    # (name, claim, want-status, discriminating check, its
+    # value): the demo pins the exact check each label names,
+    # so a failure from the wrong cause still mismatches. The
+    # refused entries pin the refusal fragment instead.
     scenarios = [
         ("true claim (fix commit)",
-         demo_claim(info["fix"]), "verified-success"),
-        ("false claim (missing commit)",
-         demo_claim("0" * 40), "verified-failure"),
+         demo_claim(info["fix"]), "verified-success",
+         "tests-pass", True),
         ("false claim (regression: change exists, tests fail)",
-         demo_claim(info["regression"]), "verified-failure"),
+         demo_claim(info["regression"]), "verified-failure",
+         "tests-pass", False),
+        ("wrong SHA (missing commit)",
+         demo_claim("0" * 40), "verified-failure",
+         "commit-exists", False),
         ("false claim (stale CI names the base commit)",
          demo_claim(info["fix"], ci={
              "sha": info["base"], "conclusion": "success",
              "url": "https://ci.example/jobs/1"}),
-         "verified-failure"),
+         "verified-failure", "ci-bound-to-sha", False),
+        ("missing evidence (wedged test run abstains)",
+         demo_claim(info["fix"],
+                    test_file="tests/test_slow.py"),
+         "unavailable", "tests-pass", None),
+        ("denied tool (unapproved test command)",
+         {"sha": info["fix"], "expected_paths": ["calc.py"],
+          "test_file": "tests/test_calc.py",
+          "test_command": "bash"},
+         ("refused", "must be one of"), "", None),
     ]
-    width = max(len(name) for name, _, _ in scenarios)
+    width = max(len(name) for name, _, _, _, _ in scenarios)
     failed = 0
-    for name, claim, want in scenarios:
-        result = verify_claim(repo, claim,
-                              worktree_parent=parent)
-        got = result["status"]
-        mark = "ok" if got == want else "MISMATCH"
-        if got != want:
+    for name, claim, want, key_check, key_value in scenarios:
+        if isinstance(want, tuple):
+            try:
+                verify_claim(repo, claim,
+                             worktree_parent=parent)
+            except ClaimError as exc:
+                got: Any = ("refused", str(exc))
+            else:
+                got = "JUDGED (must refuse)"
+            ok = isinstance(got, tuple) and want[1] in got[1]
+        else:
+            timeout = 5 if name.startswith("missing evidence") \
+                else 300.0
+            result = verify_claim(repo, claim,
+                                  worktree_parent=parent,
+                                  timeout=timeout)
+            got = result["status"]
+            ok = got == want and _demo_check(
+                result, key_check) is key_value
+            got = f"{got} ({key_check}=" \
+                f"{_demo_check(result, key_check)!r})"
+        mark = "ok" if ok else "MISMATCH"
+        if not ok:
             failed += 1
         print(f"{name:<{width}} -> {got} [{mark}]")
-    shutil.rmtree(parent, ignore_errors=True)
+    # Harness failure: simulate a broken preflight (no pytest)
+    # and prove the claim is refused, never misjudged. This
+    # proves verify_claim SURFACES preflight breakage loudly;
+    # the real preflight's cwd-poisoning defense is proven by
+    # test_preflight_ignores_planted_tmp_modules.
+    real_preflight = _preflight_pretest
+    try:
+        def _broken() -> None:
+            raise ClaimError(
+                "test harness is broken: simulated for demo")
+
+        globals()["_preflight_pretest"] = _broken
+        try:
+            verify_claim(repo, demo_claim(info["fix"]),
+                         worktree_parent=parent)
+        except ClaimError as exc:
+            harness_ok = "harness is broken" in str(exc)
+            harness_got: Any = f"refused ({exc})"
+        else:
+            harness_ok = False
+            harness_got = "JUDGED (must refuse)"
+    finally:
+        globals()["_preflight_pretest"] = real_preflight
+    name = "harness failure (simulated preflight breakage)"
+    mark = "ok" if harness_ok else "MISMATCH"
+    if not harness_ok:
+        failed += 1
+    print(f"{name:<{width}} -> {harness_got} [{mark}]")
     if failed:
         print(f"codecheck: error: {failed} demo scenarios mismatched",
               file=sys.stderr)
         return 3
-    print("demo: all four scenarios behaved as specified")
+    print("demo: all seven scenarios behaved as specified")
     return 0
 
 
