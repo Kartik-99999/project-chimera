@@ -384,8 +384,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if record["status"] in ("queued", "running", "paused"):
                 return self._send(409, {"error":
                     "cannot delete a running execution"})
+            from workbench.retention import delete_run_artifacts
+
+            # Files first (contained, best-effort), then rows:
+            # deleting rows first would orphan artifacts the row
+            # no longer points at.
+            files = delete_run_artifacts(
+                self.state.store,
+                self.state.executor.artifacts_root, parts[1])
             self.state.store.delete_execution(parts[1])
-            return self._send(200, {"deleted": parts[1]})
+            return self._send(200, {"deleted": parts[1],
+                                   "files_deleted": files})
         self._send(404, {"error": "unknown endpoint"})
 
     def _alert(self, kind: str, severity: str, summary: str, *,
@@ -713,14 +722,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except studio_module.StudioError as exc:
                 return self._send(400, {"error": str(exc)})
         if parts == ["studio", "schedules"]:
-            return self._send(200, {"schedules":
-                                    store.list_studio_schedules()})
+            from workbench.schedules import redact_schedule_for_read
+
+            return self._send(200, {"schedules": [
+                redact_schedule_for_read(store, record)
+                for record in store.list_studio_schedules()]})
         if len(parts) == 3 and parts[0] == "studio" \
                 and parts[1] == "schedules":
+            from workbench.schedules import redact_schedule_for_read
+
             record = store.get_studio_schedule(parts[2])
             if record is None:
                 return self._send(404, {"error": "unknown schedule"})
-            return self._send(200, {"schedule": record})
+            return self._send(200, {"schedule":
+                                   redact_schedule_for_read(
+                                       store, record)})
         if len(parts) == 3 and parts[0] == "studio" \
                 and parts[1] == "workflows":
             version = query.get("version", [None])[0]
@@ -1136,7 +1152,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 record = self.state.schedules.stop(parts[2])
             except ScheduleError as exc:
                 return self._send(404, {"error": str(exc)})
-            return self._send(200, {"schedule": record})
+            from workbench.schedules import redact_schedule_for_read
+
+            return self._send(200, {"schedule":
+                                   redact_schedule_for_read(
+                                       self.state.store, record)})
         if parts == ["studio", "validate"]:
             from workbench import studio as studio_module
 

@@ -46,8 +46,8 @@ explicit residual before G15.
 | F-NET-2 | MED | live | `install()` True when init-script fails | benchmarks/netguard.py | source (WS/Worker shield silently droppable) | FIXED G02: `verify_shield` + abandon; unit + browser tests |
 | F-TGT-1 | MED | live | Target capabilities multi-use in TTL | guard/targets.py | P3: double `perform` → 2 clicks | FIXED G04: witness single-use registry + `test_double_perform_refused_and_acted_once` |
 | F-TGT-2 | MED | live | Fill/select/press values unbound | guard/targets.py | P4: no value field on capability | FIXED G04: sha256 value binding (plaintext never stored) + substitution tests |
-| B1 | MED | live | Schedule secrets persist verbatim + API-readable | workbench/schedules.py:151 | P5: `SUPER-SECRET-99` in row + GET | G06: refuse/redact secret vars in schedules |
-| B2 | MED | live | DELETE orphans artifact files | workbench/store.py:524 | P6: row gone, file remains | G06: contained file cleanup on delete |
+| B1 | MED | live | Schedule secrets persist verbatim + API-readable | workbench/schedules.py:151 | P5: `SUPER-SECRET-99` in row + GET | FIXED G06: creation refuses secret-carrying variables (secret workflows run manually, per-run); list/get/stop redact secret-declared values (covers pre-fix rows; corrupt rows redact-all) + 3 tests |
+| B2 | MED | live | DELETE orphans artifact files | workbench/store.py:524 | P6: row gone, file remains | FIXED G06: DELETE removes contained row files + sidecars first (shared `delete_run_artifacts` under the executor artifact root), then rows; response reports `files_deleted`; hostile/out-of-root paths untouched + 2 tests |
 | M1 | MED | latent | MCP 2nd `connect()` re-freezes, skips drift gate | mcp/gateway.py:76 | register→connect→mutate→connect accepted | FIXED G05: every connect diffs vs frozen, refuses drift (added/removed/altered), old client stays live + malicious drift-fixture test |
 | M2 | MED | latent | ParallelRunner conflicts record-only; both effects run | nexus/orchestrator.py:328 | two fakes → racy state + record | NARROWED G05 (disposition allowed fix-or-narrow): contract now states effects apply immediately to shared state, conflicts are post-hoc audit (winner advisory), verifier judges as-executed; disjoint CredentialScopes documented as the isolation mechanism + contract test |
 | M3 | MED | latent | Budgets ignore execute/verify time; None usage free | nexus/orchestrator.py:274, policy.py:57 | sleep past `max_time_s`, no error | FIXED G05: execute/verify wall time counted via `add_elapsed` + enforced after each section (trail appended first); None-usage policy (`unknown_usage` capped by `max_unknown_usage_calls`, default 0, failed calls exempt); per-proposal timeout clamped to remaining budget + 3 tests |
@@ -58,14 +58,14 @@ explicit residual before G15.
 | L1 | LOW | live | Non-mapping scope → AttributeError | guard/authz.py:291 | P2: `'list' object has no attribute 'get'` | FIXED G01 + `test_authorize_malformed_scope_fails_closed` |
 | L4 | LOW | live | Recovery dup path skips authz (metadata); budget race | recovery/plans.py:149,206 | source (no unapproved execution) | PARTIAL G05: atomic budget FIXED (`claim_retry_slot` under store lock + contention test); dup-path re-authz DECLINED with rationale (dup never executes; replays already-authorized attempt metadata to the same loopback operator; same metadata on approval-free GET recoveries; re-approval would defeat idempotent retries pinned by `test_retry_duplicate_returns_first_attempt`); G05-found THREE `_finish_refused` missing-key TypeErrors (no-params + corrupt-JSON + non-dict) FIXED + regression test incl. key-release proof |
 | L6 | LOW | live | Proxy env honored in-process, scrubbed for children | tools/http.py:50, chimera/llm.py:348 | ProxyHandler active iff configured | FIXED G05: proxy env bypassed by default in both transports (pinned direct, matching scrubbed children); explicit `CHIMERA_TRUST_PROXY_ENV=1` opt-in; documented in both docstrings + 3 tests |
-| B3 | LOW | live | Retention misses sidecars; orphans attempts | workbench/retention.py:31 | capture PNGs survive sweep | G06: close sweep scope |
+| B3 | LOW | live | Retention misses sidecars; orphans attempts | workbench/retention.py:31 | capture PNGs survive sweep | FIXED G06: sweep collects sidecars (`{id}.png`, `{id}_sNN`/`{id}_failNN`, `{id}.teardown.json` via validated-id listdir, files only); dir-valued row paths skipped (review F4: pre-existing rmtree reach closed); `delete_execution` also drops recovery attempts+keys; live runs, foreign files, subdirs untouched; sweep removes exactly the collected list (no re-collection races) + 3 tests |
 | B4 | LOW | live | Late writes bypass CAS on child tables | workbench/executor.py | slow fake → post-settle checks | FIXED G03: `*_if_open` + `touch_progress_if_open` + abandoned fence |
 | B5 | LOW | live | Unbounded artifact/CSV reads | workbench/server.py | `read_bytes()` no cap | FIXED G03: FD-pinned 32 MB cap + streamed capped CSV + row-count header |
 | B6 | LOW | live | CSV formula injection | workbench/server.py:1356 | `project_name` `=1+1` → raw cell | FIXED G01 + `test_export_csv_neutralizes_formulas` |
 | B7 | LOW | live | SDK raw id/query interpolation | chimera/sdk.py:244,295 | `get("a/b?x=1")` wrong route | FIXED G01 + `test_sdk_quotes_ids_and_queries` |
 | B8 | LOW | live | OpenAPI drift ×3 (validate/errors, approval bodies, max_runs) | openapi.py vs server.py/schedules.py | spec text vs handler | G08: fix spec or handler + parity |
 | B9 | LOW | live | MAX_TEXT unenforced; labels unbounded | workbench/studio.py:85 | 900 KB label validates | FIXED G05: step labels capped at MAX_LABEL (120), value/text fields at MAX_TEXT (2000); boundary values pass + 2 tests |
-| B10 | LOW | live | `load_key` uncapped; sign output non-atomic | benchmarks/receipts.py:323 | `--key @/huge/file` | G06: cap + atomic write |
+| B10 | LOW | live | `load_key` uncapped; sign output non-atomic | benchmarks/receipts.py:323 | `--key @/huge/file` | FIXED G06: key files capped at 8 KB (binary read + UTF-8 decode); sign AND redact outputs atomic (tmp + os.replace); no `.tmp` residue + 2 tests |
 | L2 | LOW | latent | `db_query` ignores budget | tools/db.py:23 | source | FIXED G05: sqlite progress-handler statement bound from the call budget (cartesian runaway aborts with typed refusal) + 2 tests |
 | L3 | LOW | latent | MCP non-dict schema → raw AttributeError | mcp/client.py:88,243 | `properties:{x:42}` crash (fail-closed) | FIXED G05: `_check_schema` requires dict property values (typed MCPClientError at connect; closes both crash sites: client `call` + gateway `_expose`) + unit and malicious-fixture tests |
 | L7 | LOW | latent | No quoting helper for planner-bound text | nexus/orchestrator.py:152 | source (T-1 PARTIAL stands) | FIXED G05: `quote_planner_text` helper (fenced + escaped + capped) used by `build_context`; goal newlines can no longer forge framing lines + test |
@@ -99,6 +99,13 @@ dup-path re-authz declined with rationale (no unapproved
 execution; idempotent-retry contract pinned). G05-found bugs
 fixed: THREE `_finish_refused` missing-key TypeErrors + FIFO
 hang (O_NONBLOCK) + registry pollution cleanup + step-key cap.
+Fixed in G06: B1/B2 (MED) + B3/B10 (LOW) + receipt/bundle/seal
+mutation battery (flipped signature, redacted re-sign, unknown
+kid, truncated snapshot, seal replacement + pointer swap) + HMAC
+trust statement verified executable. Review F1–F6: F4 (row-dir
+rmtree) fixed; F5 gaps tested; F6 accounting fixed; F1 (empty
+secrets, redacted on read) + F2 (undeclared keys inert) + F3
+(prefix collision, uuid4 ids) accepted as documented residuals.
 New residuals:
 H1 `--` insertion is registry-owned (no blind insertion);
 a process crash mid-recovery wedges that plan's key

@@ -42,9 +42,25 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple
+
+_KEY_FILE_CAP = 8192
+
+
+def _atomic_write_text(path: str, text: str) -> None:
+    """Write a receipt file atomically (tmp + rename).
+
+    A crash mid-write must never leave a truncated receipt that
+    verifies: readers see the old file or the new file, nothing
+    in between.
+    """
+    target = Path(path)
+    tmp = target.parent / (target.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, target)
 
 #: Receipt schema version. Readers reject anything else.
 RECEIPT_VERSION = 1
@@ -322,11 +338,18 @@ def load_key(source: str) -> Tuple[str, bytes]:
     """
     if source.startswith("@"):
         try:
-            text = Path(source[1:]).read_text(
-                encoding="utf-8").strip()
+            with open(source[1:], "rb") as handle:
+                blob = handle.read(_KEY_FILE_CAP + 1)
         except OSError as exc:
             raise ReceiptError(
                 f"cannot read key file: {exc}") from exc
+        if len(blob) > _KEY_FILE_CAP:
+            raise ReceiptError("key file exceeds size cap")
+        try:
+            text = blob.decode("utf-8").strip()
+        except ValueError as exc:
+            raise ReceiptError(
+                "key file is not UTF-8 text") from exc
         if ":" not in text:
             raise ReceiptError("key file must contain kid:hex")
         kid, _, hexkey = text.partition(":")
@@ -408,7 +431,7 @@ def main(argv: Any = None) -> int:
             return 3
         text = json.dumps(out, indent=2, sort_keys=True)
         if args.output:
-            Path(args.output).write_text(text, encoding="utf-8")
+            _atomic_write_text(args.output, text)
         else:
             print(text)
         return 0
@@ -422,7 +445,7 @@ def main(argv: Any = None) -> int:
             return 3
         out = json.dumps(signed, indent=2, sort_keys=True)
         if args.output:
-            Path(args.output).write_text(out, encoding="utf-8")
+            _atomic_write_text(args.output, out)
         else:
             print(out)
         return 0

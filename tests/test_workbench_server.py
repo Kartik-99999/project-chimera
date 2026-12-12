@@ -316,7 +316,11 @@ def test_artifacts_and_delete_rules(server):
     status, body = call("DELETE", f"/api/workbench/executions/{bid}")
     assert status == 403
     status, body = call("DELETE", f"/api/workbench/executions/{wid}")
-    assert body == {"deleted": wid}
+    assert body["deleted"] == wid
+    # The row's screenshot sits outside the artifact root:
+    # containment refuses it (0 deleted, file survives).
+    assert body["files_deleted"] == 0
+    assert shot.exists()
     status, _ = call("GET", f"/api/workbench/executions/{wid}")
     assert status == 404
 

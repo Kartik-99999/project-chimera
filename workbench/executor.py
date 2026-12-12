@@ -239,6 +239,9 @@ class Executor:
         self._traces.mkdir(parents=True, exist_ok=True)
         self._shots.mkdir(parents=True, exist_ok=True)
         self.shots_dir = self._shots
+        # Public artifact root (traces/, screenshots/): retention
+        # and single-run DELETE resolve sidecars under it.
+        self.artifacts_root = self._root
         self._chimera_factory = chimera_factory or real_chimera_factory
         self._custom_chimera_factory = chimera_factory is not None
         self._baseline_factory = baseline_factory or real_baseline_factory

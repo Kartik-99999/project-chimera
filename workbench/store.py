@@ -605,6 +605,10 @@ class Store:
             "DELETE FROM verification WHERE exec_id=?", (exec_id,))
         self._conn.execute("DELETE FROM events WHERE exec_id=?",
                            (exec_id,))
+        self._conn.execute("DELETE FROM recovery_attempts WHERE exec_id=?",
+                           (exec_id,))
+        self._conn.execute("DELETE FROM recovery_keys WHERE exec_id=?",
+                           (exec_id,))
         self._conn.commit()
         return cur.rowcount > 0
 
