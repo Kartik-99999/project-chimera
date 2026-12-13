@@ -245,6 +245,15 @@
             "default": 300.0,
             "description": "Test budget, 1..3600s",
             "type": "number"
+          },
+          "trust": {
+            "default": "untrusted",
+            "description": "Sandbox-less execution scope: untrusted claims refuse without an OS sandbox; local declares a repo you authored",
+            "enum": [
+              "untrusted",
+              "local"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -274,6 +283,9 @@
         "properties": {
           "deleted": {
             "type": "string"
+          },
+          "files_deleted": {
+            "type": "integer"
           }
         },
         "type": "object"
@@ -647,18 +659,29 @@
             "type": "boolean"
           },
           "driver": {
+            "enum": [
+              "chimera",
+              "baseline-a"
+            ],
             "type": "string"
           },
           "expires_in_s": {
+            "exclusiveMinimum": true,
+            "maximum": 604800,
+            "minimum": 0,
             "type": "number"
           },
           "first_run_in_s": {
+            "minimum": 0,
             "type": "number"
           },
           "interval_s": {
+            "minimum": 5.0,
             "type": "number"
           },
           "max_runs": {
+            "maximum": 100,
+            "minimum": 1,
             "type": "integer"
           },
           "variables": {
@@ -674,7 +697,6 @@
         "required": [
           "workflow_id",
           "confirm",
-          "max_runs",
           "expires_in_s"
         ],
         "type": "object"
@@ -765,7 +787,18 @@
         "properties": {
           "errors": {
             "items": {
-              "type": "string"
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "step": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
             },
             "type": "array"
           }
@@ -921,6 +954,12 @@
       },
       "Workers": {
         "properties": {
+          "abandoned": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "frozen": {
             "type": "boolean"
           },
@@ -1284,6 +1323,7 @@
                 "properties": {
                   "max_uses": {
                     "default": 1,
+                    "minimum": 1,
                     "type": "integer"
                   }
                 },
@@ -1313,16 +1353,6 @@
               }
             },
             "description": "Bad request"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Error envelope"
           },
           "404": {
             "content": {

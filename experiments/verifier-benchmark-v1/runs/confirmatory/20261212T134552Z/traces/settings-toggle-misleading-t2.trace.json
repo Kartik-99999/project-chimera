@@ -1,0 +1,15 @@
+{
+  "actions": 2,
+  "agent_ms": 81,
+  "denials": 0,
+  "duration_ms": 287,
+  "fault": "misleading",
+  "reported": {
+    "note": "Settings saved."
+  },
+  "run_id": "settings-toggle-misleading-t2",
+  "task": "settings-toggle",
+  "terminal_status": "succeeded",
+  "trial": 2,
+  "verify_ms": 23
+}

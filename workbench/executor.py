@@ -239,6 +239,9 @@ class Executor:
         self._traces.mkdir(parents=True, exist_ok=True)
         self._shots.mkdir(parents=True, exist_ok=True)
         self.shots_dir = self._shots
+        # Public artifact root (traces/, screenshots/): retention
+        # and single-run DELETE resolve sidecars under it.
+        self.artifacts_root = self._root
         self._chimera_factory = chimera_factory or real_chimera_factory
         self._custom_chimera_factory = chimera_factory is not None
         self._baseline_factory = baseline_factory or real_baseline_factory
@@ -264,6 +267,11 @@ class Executor:
         self._cancel_at: Dict[str, float] = {}
         # exec_id -> kill_tree report, kept for inspection/tests.
         self._kill_reports: Dict[str, Dict[str, object]] = {}
+        # exec_ids whose run slot the monitor reclaimed while the
+        # worker thread was still wedged (M4-G03): the thread may
+        # linger, but the slot is free, late writes are fenced, and
+        # the unwinding worker must NOT release twice.
+        self._abandoned: set = set()
         self._lock = threading.Lock()
         # Serializes whole submits (admission check + row creation +
         # thread start) so the queue bound is exact under concurrency.
@@ -787,7 +795,13 @@ class Executor:
             {"exec_id": exec_id}, approval)
         seconds = min(300.0, max(5.0, float(seconds)))
         token.pause(seconds)
-        self._store.update_execution(exec_id, {"status": "paused"})
+        if not self._store.transition_execution(
+                exec_id, ("running",), "paused"):
+            # Lost the race with the timeout monitor: the row
+            # settled terminal — unpause the token so nothing
+            # observes a pause the row never took, and report no-op.
+            token.resume()
+            return False
         self._emit(exec_id, "lifecycle", "operator",
                    f"pause requested ({seconds:.0f}s)",
                    correlation_id=exec_id)
@@ -812,8 +826,9 @@ class Executor:
             record = self._store.get_execution(exec_id)
             if record is None or record.get("status") != "paused":
                 return
-            self._store.update_execution(
-                exec_id, {"status": "running"})
+            if not self._store.transition_execution(
+                    exec_id, ("paused",), "running"):
+                return
             self._emit(exec_id, "lifecycle", "operator",
                        "pause expired, resumed",
                        correlation_id=exec_id)
@@ -835,7 +850,9 @@ class Executor:
             {"task": record.get("workflow_id", "?"), "run": exec_id},
             {"exec_id": exec_id}, approval)
         token.resume()
-        self._store.update_execution(exec_id, {"status": "running"})
+        if not self._store.transition_execution(
+                exec_id, ("paused",), "running"):
+            return False
         self._emit(exec_id, "lifecycle", "operator", "resumed",
                    correlation_id=exec_id)
         return True
@@ -897,6 +914,7 @@ class Executor:
             held = self._slots_held
             tokens = dict(self._tokens)
             frozen = self._frozen
+            abandoned = sorted(self._abandoned)
         try:
             open_count = self._store.count_open_executions()
         except Exception:  # noqa: BLE001 — estimate, labeled
@@ -927,6 +945,7 @@ class Executor:
                 "open_executions": open_count,
                 "inflight_limit": self._max_inflight,
                 "frozen": frozen,
+                "abandoned": abandoned,
                 "workers": rows}
 
     def kill_report(self, exec_id: str) -> Optional[Dict[str, object]]:
@@ -1155,13 +1174,12 @@ class Executor:
                 # the finally below) instead of dying noisily.
                 pass
         finally:
-            self._run_slots.release()
             with self._lock:
-                self._slots_held = max(0, self._slots_held - 1)
-            stop.set()
-            if monitor.is_alive():
-                monitor.join(timeout=2)
-            with self._lock:
+                # Exactly-once slot release: if the monitor already
+                # reclaimed this slot (abandoned wedge), the worker
+                # must not release again — that would mint capacity.
+                abandoned = exec_id in self._abandoned
+                self._abandoned.discard(exec_id)
                 self._tokens.pop(exec_id, None)
                 # The worker unwound: its processes (if any) were
                 # closed by the driver teardown, so the tree record
@@ -1169,6 +1187,13 @@ class Executor:
                 # exec_id would otherwise signal recycled PIDs.
                 self._tracked.pop(exec_id, None)
                 self._cancel_at.pop(exec_id, None)
+                if not abandoned:
+                    self._slots_held = max(0, self._slots_held - 1)
+            if not abandoned:
+                self._run_slots.release()
+            stop.set()
+            if monitor.is_alive():
+                monitor.join(timeout=2)
 
     def _monitor(self, exec_id: str, log: ActionLog, progress: Dict,
                  stop: threading.Event, token: CancellationToken,
@@ -1190,8 +1215,8 @@ class Executor:
             if seen != progress.get("actions_seen"):
                 progress["actions_seen"] = seen
                 try:
-                    self._store.update_execution(
-                        exec_id, {"progress_json": json.dumps(progress)})
+                    self._store.touch_progress_if_open(
+                        exec_id, json.dumps(progress))
                 except Exception:  # noqa: BLE001
                     pass
             now = time.monotonic()
@@ -1253,12 +1278,36 @@ class Executor:
                     correlation_id=exec_id)
             if give_up_at is not None and now >= give_up_at:
                 # The kill did not unstick the worker: a non-browser
-                # wedge (or an untracked factory). The thread and its
-                # slot leak until the server restarts; the row stays
-                # honestly terminal and the report says what fired.
-                self._emit(exec_id, "lifecycle", "monitor",
-                           "worker wedged beyond recovery; slot leaks",
-                           correlation_id=exec_id)
+                # wedge (or an untracked factory). Threads cannot be
+                # killed, but the SLOT is reclaimed: the row is
+                # already terminal, late writes are fenced (CAS +
+                # abandoned set + conditional child writes), and a
+                # subsequent job can run. The lingering thread is
+                # reported honestly via workers()["abandoned"].
+                reclaimed = False
+                with self._lock:
+                    if exec_id in self._tokens \
+                            and exec_id not in self._abandoned:
+                        self._abandoned.add(exec_id)
+                        # Drop the live registries: the token, tree
+                        # record, and cancel deadline belong to a run
+                        # that will never unwind them itself. Only
+                        # the tiny abandoned id lingers (required
+                        # for exactly-once if the thread ever does
+                        # unwind, and observable via workers()).
+                        self._tokens.pop(exec_id, None)
+                        self._tracked.pop(exec_id, None)
+                        self._cancel_at.pop(exec_id, None)
+                        self._slots_held = max(
+                            0, self._slots_held - 1)
+                        reclaimed = True
+                if reclaimed:
+                    self._run_slots.release()
+                    self._emit(
+                        exec_id, "lifecycle", "monitor",
+                        "worker wedged beyond recovery; slot "
+                        "reclaimed, thread abandoned",
+                        correlation_id=exec_id)
                 return
 
     def _run_chimera(self, exec_id: str, spec: Dict[str, Any], url: str,
@@ -1356,8 +1405,20 @@ class Executor:
     def _finish(self, exec_id: str, outcome: Dict[str, Any],
                 started: float, progress: Dict, log: ActionLog,
                 url: str, spec: Dict[str, Any]) -> None:
+        with self._lock:
+            if exec_id in self._abandoned:
+                return
         if not self._row_still_open(exec_id):
             return
+        # Worker emits are BUFFERED and flushed only when THIS finish
+        # wins the settle CAS below. A late worker that lost the race
+        # to the timeout monitor must not append contradictory
+        # verdict/judge events to an already-settled row (M4-G03 M2).
+        pending_emits: List[Any] = []
+
+        def _defer(*args: Any, **kwargs: Any) -> None:
+            pending_emits.append((args, kwargs))
+
         duration_ms = int((time.monotonic() - started) * 1000)
         # The agent records its observer log in memory only; judge and
         # persist it here (the replay driver writes its own).
@@ -1434,29 +1495,29 @@ class Executor:
                        "satisfied": c.satisfied, "detail": c.detail}
                       for c in evidence.checks] if evidence.checks else []
             all_satisfied = evidence.all_satisfied
-        self._store.replace_verification(exec_id, checks)
+        self._store.replace_verification_if_open(exec_id, checks)
 
         verdict = contracts_module.derive_verdict(status, all_satisfied)
         n_actions = len(log.records) if log is not None else 0
-        self._emit(exec_id, "observation", "judge",
-                   f"judged {n_actions} actions, "
-                   f"snapshot {'captured' if snap_path else 'missing'}, "
-                   f"{len(checks)} checks",
-                   correlation_id=exec_id, ref_kind="snapshot",
-                   ref_id=snapshot_ref)
+        _defer(exec_id, "observation", "judge",
+               f"judged {n_actions} actions, "
+               f"snapshot {'captured' if snap_path else 'missing'}, "
+               f"{len(checks)} checks",
+               correlation_id=exec_id, ref_kind="snapshot",
+               ref_id=snapshot_ref)
         for check in checks if isinstance(checks, list) else []:
             if not isinstance(check, dict):
                 continue
             satisfied = check.get("satisfied")
-            self._emit(
+            _defer(
                 exec_id, "condition", "judge",
                 f"{check.get('check_id')}: "
                 f"{'satisfied' if satisfied is True else 'failed' if satisfied is False else 'undecided'}",
                 correlation_id=exec_id, ref_kind="check",
                 ref_id=str(check.get("check_id")))
-        self._emit(exec_id, "verdict", "judge",
-                   f"verdict {verdict} (run {status})",
-                   correlation_id=exec_id)
+        _defer(exec_id, "verdict", "judge",
+               f"verdict {verdict} (run {status})",
+               correlation_id=exec_id)
 
         # Actions: in-memory judged log first, sibling log file
         # second, trace-event fallback last.
@@ -1475,7 +1536,7 @@ class Executor:
             if found_path is not None:
                 actions_path = found_path
         if actions:
-            self._store.replace_actions(exec_id, actions)
+            self._store.replace_actions_if_open(exec_id, actions)
 
         error = outcome.get("error")
         error_type = _error_type(error)
@@ -1550,16 +1611,17 @@ class Executor:
                 origin)
         except Exception:  # noqa: BLE001 — receipts never fail a run
             receipt_path = None
-        self._emit(exec_id, "receipt", "worker",
-                   "receipt emitted" if receipt_path
-                   else "receipt unavailable",
-                   correlation_id=exec_id,
-                   ref_kind="receipt" if receipt_path else None,
-                   ref_id=receipt_path)
+        _defer(exec_id, "receipt", "worker",
+               "receipt emitted" if receipt_path
+               else "receipt unavailable",
+               correlation_id=exec_id,
+               ref_kind="receipt" if receipt_path else None,
+               ref_id=receipt_path)
         # Conditional settle: whoever commits first (worker, timeout
         # monitor, error path) wins; a loser here means the run was
-        # already finalized (timeout/cancel) and must not overwrite.
-        self._store.complete_execution_if_open(exec_id, {
+        # already finalized (timeout/cancel) and must not overwrite
+        # — including its buffered judge/verdict events.
+        won = self._store.complete_execution_if_open(exec_id, {
             "status": status,
             "verdict": verdict,
             "completed_at": completed_at,
@@ -1582,6 +1644,9 @@ class Executor:
             "receipt_path": receipt_path,
             "progress_json": json.dumps({**progress, "phase": "done"}),
         })
+        if won:
+            for args, kwargs in pending_emits:
+                self._emit(*args, **kwargs)
 
     def _write_receipt(self, exec_id: str, row: Dict[str, Any],
                        spec: Dict[str, Any], status: str,

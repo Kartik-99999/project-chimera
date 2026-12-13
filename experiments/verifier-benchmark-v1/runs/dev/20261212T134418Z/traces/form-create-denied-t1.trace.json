@@ -1,0 +1,15 @@
+{
+  "actions": 3,
+  "agent_ms": 5125,
+  "denials": 1,
+  "duration_ms": 5256,
+  "fault": "denied",
+  "reported": {
+    "banner_visible": false
+  },
+  "run_id": "form-create-denied-t1",
+  "task": "form-create",
+  "terminal_status": "failed",
+  "trial": 1,
+  "verify_ms": 2
+}

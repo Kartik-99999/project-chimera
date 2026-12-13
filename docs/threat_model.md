@@ -508,7 +508,7 @@ executed test named here; anything else stays a residual.
 | T-9 leaks | VERIFIED | Teardown audit: all four driver paths close context+browser in `finally` on the owning thread; watchdog kills trees the driver cannot close; restart reaps orphaned rows (`_reap_orphaned_runs`); no stray processes after suites (checked). Residual: only a SIGKILLed server (out of scope, as before). |
 | T-10 session leak | VERIFIED | Unchanged (per-run contexts/profiles); user-profile runs need per-request confirmation (`confirm_profile`). |
 | T-11 malformed/stale | VERIFIED | G04: strict expected validation (`ContractError` on wiring bugs), crash-free evidence handling, size/depth bounds, wrong-run + stale-snapshot → unavailable, duplicate stages last-wins (documented + tested), bool≠int throughout (`tests/test_g04_adversarial.py`, `tests/test_contracts_fuzz.py`). |
-| T-12 tampering | VERIFIED (detect) | Tamper-evident seals over run artifacts + G05 immutable versioned evidence bundles with digests (traversal/symlink/dup/version/size/digest/run checks; `tests/test_g05_bundles.py`); v5 experiment proves offline replay agreement 14/14. Detection only — no prevention, no key-signed provenance (G09). |
+| T-12 tampering | VERIFIED (detect) | Tamper-evident seals over run artifacts + G05 versioned evidence bundles with digests (traversal/symlink/dup/version/size/digest/run checks; `tests/test_g05_bundles.py`); v5 experiment proves offline replay agreement 14/14. Detection covers ACCIDENTAL corruption and naive substitution; a malicious writer who recomputes manifest digests forges a verifying bundle (G15 finding 4) — bind bundles to their HMAC-signed run receipts (`bundles bind`, `tests/test_m4g15_final.py`) for writer binding. Receipts ARE key-signed since G09 (prior "no key-signed provenance" note corrected M4-G15). |
 | T-14 concurrency | VERIFIED | Exact submit lock (no over-admission under races), per-connection handler slots, UUID artifact names, atomic writes; flood + race tests (`tests/test_g02_bounds.py`). |
 
 ### Gaps (Section 5)
@@ -615,3 +615,79 @@ New surfaces since G13, each with its enforced control and proof.
   OS packages are recorded by version string only.
 - pip-audit is one scanner: "no other known advisories in the
   pinned closure" is the claim, not "no vulnerabilities."
+
+## 11. M4-G02 addendum (2026-12-12) — network closure
+
+The G01-era "origin-policy redirect-hop gap" was reproduced by
+probe (302 hop reached the forbidden server unseen by the route)
+and is now closed on owned origin-policy contexts by the
+filtering loopback proxy (`benchmarks/netproxy.py`): every hop is
+decided pre-forward, CONNECT targets are allowlisted, and
+allowlisted DNS resolving non-publicly is refused. `baseline_b`
+owned origin episodes start the proxy automatically; routing +
+finished-response audit + verified constructor shield remain as
+further layers. `install()` False and shield failure now refuse
+the episode (F-NET-1/2 fixed, tested).
+
+Remaining network boundaries (not regressions, stated
+explicitly): factory-provided contexts on origin URLs are
+refused outright (unsupported combination — the proxy cannot be
+retrofitted, so the episode fails closed instead of running
+half-guarded); the 14 live-site `chimera/agent.py` drivers run
+without request mediation (operator-initiated research only; no
+page-script exfil barrier); CONNECT enforcement is
+origin-level (no MITM); DNS decide-vs-connect race is a narrow
+documented residual. Full ledger: M4-SECURITY-FINDINGS
+F-NET-1–3; battery: `tests/test_g02_netclosure.py` (21 tests).
+
+## 12. M4-G03 addendum (2026-12-12) — termination + containment
+
+Noncooperative workers no longer leak run slots: the watchdog
+reclaims the slot exactly once, fences late row/child/event
+writes (CAS settle + conditional child writes + won-CAS-only
+judge emits + abandoned set), and reports the lingering thread
+via `workers()["abandoned"]`. Pause/resume/expiry step through
+atomic conditional transitions (no terminal resurrection).
+Isolated runs carry CPU/file-size/process-count (+Linux AS)
+ceilings, concurrent bounded pipe draining, and validated
+overrides. Artifact reads are FD-pinned + capped; CSV exports
+stream with a row cap and count header. New/kept residuals:
+aggregate scratch unbounded (per-file caps only); pre-exec fork
+in a threaded server is bounded-loud on failure; setsid escapees
+keep running but cannot wedge the run; lingering wedged threads
+are observable, not hidden. Battery:
+`tests/test_m4g03_isolation.py` (16 tests + 1 Linux-only).
+
+## 13. M4-G04 addendum (2026-12-12) — DOM target integrity
+
+Target capabilities are now single-use (witness registry, fail
+closed on saturation), bind the exact action value as a
+type-tagged hash (plaintext never stored; substitution refused),
+bind an 11-field purpose snapshot (link href/target/download/
+ping, button form action + overrides + value, owner-form
+identity + action + method + enctype + target, field name), and
+refuse lifetimes beyond ten minutes. Browser tools act through
+these capabilities (H2 fixed); a tripwire test forbids
+locator-direct acts in shipped code. New residuals (inherent):
+same-node event-handler swaps and shadow-DOM retargeting are
+invisible to any DOM snapshot. Battery:
+`tests/test_m4g04_targets.py` (20 tests, real Chromium).
+
+## 14. M5-G01 addendum (2026-12-12) — trust scoping + lease + DNS pin
+
+Codecheck execution is now trust-scoped: untrusted claims
+(the default, e.g. external-agent claims about repos the
+operator did not author) are REFUSED when no OS sandbox
+probes alive, before any checkout; only an explicit
+`trust="local"` declaration (CLI `--trust-local`, HTTP/SDK
+field, bundled demo) runs sandbox-less, carrying its
+`none(...)` label. Recovery reservations carry an owner +
+600 s lease: stale keys are taken over single-winner, the
+orphaned attempt is marked (outcome unknown), and re-drive
+needs explicit resubmission plus a fresh single-use
+approval — nothing repeats automatically. The proxy DNS
+decide/connect race (F10) is closed: names resolve once
+and connections open to the vetted address. Dormant paths
+(tools/Nexus/MCP) remain unwired; aggregate scratch stays
+operator-managed (per-run caps + retention). Battery:
+`tests/test_m5g01_trust.py` (23 tests).

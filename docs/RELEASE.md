@@ -1,9 +1,23 @@
 # Release candidate: Chimera Supertool (pre-release)
 
-Branch: `eng/chimera-supertool`. Status: **pre-release** — all
+Branch: `eng/chimera-release-assurance` (v0.1.0 developer
+preview candidate, unpublished). Status: **pre-release** — all
 gates below are machine-verified; independent HUMAN review and
 owner decisions are still outstanding (see Blockers). Do not
 merge, tag, or deploy without owner authorization.
+
+Mission-4 status: M4-G00–G10 + G13–G15 VERIFIED, G11
+BLOCKED (live-model: no approval/creds/budget), G12 PARTIAL
+(0/184, tooling verified) — see
+`docs/engineering/M4-STATUS.md`.
+
+Mission-5 status (this candidate): G00–G04 VERIFIED, G05
+BLOCKED (live-model pilot planned, no key), G06 PARTIAL
+(0/184, kit ready), G07/G08 in progress — see
+`docs/engineering/M5-STATUS.md`. Trust-boundary fixes,
+clean-install matrix, usability fixes, and independent
+recompute are in; live trials and human adjudication remain
+outstanding by owner action.
 
 ## Feature matrix (implemented + tested only)
 
@@ -24,9 +38,9 @@ merge, tag, or deploy without owner authorization.
 | Backup/restore, retention, loopback binding | yes | G27 suite + drill |
 | Pinned CI, SBOM, research-smoke | yes | G28 suite + workflow |
 | Perf record + stress pins | yes | G29 suite + PERF.md |
-| Live-model evaluation | **no** (G23 BLOCKED: no creds/budget) | — |
-| Human adjudication results | **no** (G25: 0/184, no reviewers) | — |
-| External benchmark integrations | **no** (reported unavailable) | `arena/ENVIRONMENTS.md` |
+| Live-model evaluation | **no** (M5-G05 BLOCKED: pilot planned, $1.51/$25 quote, no key; first-party card confirmed) | `docs/engineering/M5-G05-PILOT-PLAN.md` |
+| Human adjudication results | **no** (M5-G06 PARTIAL: 0/184, no reviewers; kit + guide ready) | `docs/engineering/M5-G06-REVIEW-KIT.md` |
+| External benchmark integrations | **no** (M5-G04: BrowserGym MiniWoB feasible-isolated, blockers documented; no adapter built) | `docs/engineering/M5-VALIDATION.md` §3 |
 | Multi-tenant/public SaaS | **no** (explicitly unsupported) | `docs/DEPLOYMENT.md` |
 
 Quickstart: `docs/QUICKSTART.md`. SDK example:
@@ -46,16 +60,17 @@ Threat model: `docs/threat_model.md` (§10 covers G20–G28).
 
 ## Release checklist
 
-- [x] Full suite green LOCALLY on the delivered SHA (1407 passed +
-      26 skipped, macOS py3.9; see ledger for counts)
+- [x] Full suite green LOCALLY on the delivered SHA (M5-G02:
+      1744 passed + 5 platform-skipped, macOS py3.9; full
+      re-run on the candidate SHA before release — see M5
+      ledger for counts)
 - [x] Full CI matrix green on the delivered SHA (REMOTE, REQUIRED:
       py3.9/3.11/3.12 + js + lint + packaging + pip-audit +
-      gitleaks + research-smoke). At 8ea619f the python-tests legs
-      failed (runs 47558435361/47558461726): missing PyYAML,
-      restricted userns sandbox, pytest-9 `--version` boundary.
-      Recovered at 8fdf4f9 (runs 47563125257 push + 47563131200
-      PR, 10/10 jobs each; 1429 passed, 0 skipped per leg).
-      Local green MUST NOT be read as remote green.
+      gitleaks + research-smoke). M5 candidate `9a7e3ac`:
+      push run 49013979059 10/10; PR run 49013983520 10/10
+      after same-SHA rerun of one 3.9-leg browser flake.
+      Per-leg 1749 passed × 3 + 38 subtests (3.11/3.12),
+      106 node. Local green was not read as remote green.
 - [x] `ruff check` clean; node tests green (local + CI lint/js legs)
 - [x] Frozen evidence bytes unchanged (`verify-frozen.sh`)
 - [x] Wheel builds + installs + serves from a clean checkout
@@ -70,11 +85,16 @@ Threat model: `docs/threat_model.md` (§10 covers G20–G28).
 
 - All browser evidence is from controlled local fixtures and
   deterministic drivers — no live-agent or live-model behavior
-  measured (G23 BLOCKED).
+  measured (M4-G11 BLOCKED).
 - Arena pilot: 36 episodes, one machine, scripted agents; the
   McNemar pools heterogeneous cells (stated in the report).
-- Human audit stands at 0/184 (G25 PARTIAL); verifier accuracy
-  claims rest on constructed ground truth, not adjudication.
+- Human audit stands at 0/184 (M5-G06 PARTIAL, kit ready);
+  verifier accuracy claims rest on constructed ground truth,
+  not adjudication.
+- Research statistics re-verified by independent recompute
+  (M5-G04): H-numbers, gap CIs, and task-level shuffle
+  p=0.125 reproduced. The p-value is weak evidence — no
+  generality claim. DOM-spoof blind spot stands (6/6 missed).
 - No production, multi-tenant, or formal-correctness claims.
 
 ## Security findings summary
@@ -90,20 +110,23 @@ loopback operator trust. Single scoped waiver: PYSEC-2026-1845
 
 ```sh
 git clone https://github.com/Kartik-99999/project-chimera
-cd project-chimera && git checkout eng/chimera-supertool
+cd project-chimera && git checkout eng/chimera-release-assurance
 git rev-parse HEAD  # compare with the PR's exact SHA
 python3 -m pytest -q            # full suite incl. real Chromium
 python3 -m ruff check .
-node --test "workbench/web/js/**/*.test.mjs" "research/js/**/*.test.mjs"
+node --test research/js/*.test.mjs research/js/viz/*.test.mjs research/js/pages/*.render.test.mjs research/sigil/*.test.mjs workbench/web/js/*.test.mjs
 bash docs/engineering/verify-frozen.sh
 python3 -m tools.mini_review status --packet artifacts/audit-full-v1/review
 ```
 
-Flagship demo (installed wheel, clean venv):
+Flagship demos (installed wheel, clean venv):
 
 ```sh
-python3 -m venv /tmp/chimera-demo && /tmp/chimera-demo/bin/pip install .
+python3 -m venv /tmp/chimera-demo
+/tmp/chimera-demo/bin/pip install . ".[dev]"  # dev extras: pytest for the demo
+/tmp/chimera-demo/bin/python -m playwright install chromium
 /tmp/chimera-demo/bin/chimera doctor
+/tmp/chimera-demo/bin/chimera codecheck --demo  # 7 scenarios, all [ok]
 /tmp/chimera-demo/bin/chimera serve --port 8130  # then open the Workbench URL:
 # run create-project, inspect the verdict, download the receipt
 ```
@@ -111,7 +134,11 @@ python3 -m venv /tmp/chimera-demo && /tmp/chimera-demo/bin/pip install .
 ## Blockers and owner decisions
 
 1. Merge/tag/deploy approval (owner).
-2. Human adjudicators for the 184 audit (owner nominates).
-3. Live-model credentials + spend ceiling for G23 (owner).
-4. Any production use requires multi-user auth + tenant
+2. Human adjudicators for the 184 audit (owner nominates;
+   M5-G06 kit ready).
+3. Live-model approval + credentials + spend ceiling (M5-G05
+   pilot plan ready; first-party rate card confirmed).
+4. Python 3.9 support policy: retire-vs-keep decision (owner;
+   recommendation in M5-G07 record, matrix retained pending).
+5. Any production use requires multi-user auth + tenant
    isolation that does not exist (G27 documents as unsupported).

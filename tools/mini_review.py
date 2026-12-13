@@ -1493,6 +1493,94 @@ def cmd_consensus(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_resolve(args: argparse.Namespace) -> int:
+    from tools.adjudication import (
+        RESOLUTIONS_SCHEMA,
+        merge_resolutions,
+        reviewer_consensus,
+        validate_resolutions,
+    )
+
+    packet_dir = PROJECT_DIR / args.packet
+    try:
+        packet_bytes = (packet_dir / "packet.json").read_bytes()
+        packet = json.loads(packet_bytes.decode("utf-8"))
+        decisions_list = []
+        for name in args.decisions:
+            path = Path(name) if Path(name).is_absolute() \
+                else PROJECT_DIR / name
+            decisions_list.append(json.loads(
+                path.read_text(encoding="utf-8")))
+        resolutions_path = Path(args.input)
+        if not resolutions_path.is_absolute():
+            resolutions_path = PROJECT_DIR / resolutions_path
+        new_doc = json.loads(
+            resolutions_path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        print(f"mini_review: cannot read input: {exc}", file=sys.stderr)
+        return 1
+    except json.JSONDecodeError as exc:
+        print(f"mini_review: invalid JSON: {exc}", file=sys.stderr)
+        return 1
+    outcome = reviewer_consensus(packet, decisions_list)
+    if outcome["consensus"] is None:
+        print(f"mini_review: no consensus to resolve against: "
+              f"{outcome['note']}", file=sys.stderr)
+        return 1
+    keys = [r["key"]
+            for r in outcome["consensus"]["disagreements"]]
+    packet_sha = hashlib.sha256(packet_bytes).hexdigest()
+    errors = validate_resolutions(packet_sha, keys, new_doc)
+    if errors:
+        print("INVALID — refusing to resolve:")
+        for err in errors:
+            print(f"  - {err}")
+        return 1
+    out_path = Path(args.out)
+    if not out_path.is_absolute():
+        out_path = PROJECT_DIR / out_path
+    if out_path.exists():
+        try:
+            existing = json.loads(
+                out_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"mini_review: cannot read {out_path}: {exc}",
+                  file=sys.stderr)
+            return 1
+        prior_errors = validate_resolutions(
+            packet_sha, keys, existing)
+        if prior_errors:
+            print(f"mini_review: existing {out_path} is invalid — "
+                  f"refusing to merge into it:")
+            for err in prior_errors:
+                print(f"  - {err}")
+            return 1
+        try:
+            merged = merge_resolutions(existing, new_doc)
+        except ValueError as exc:
+            print(f"mini_review: {exc}", file=sys.stderr)
+            return 1
+    else:
+        merged = {
+            "schema": RESOLUTIONS_SCHEMA,
+            "packet": (packet_dir / "packet.json").name,
+            "packet_sha256": packet_sha,
+            "resolutions": new_doc.get("resolutions") or {},
+        }
+    n = len(new_doc.get("resolutions") or {})
+    if not args.write:
+        print(f"dry run: {n} resolution(s) valid against "
+              f"{len(keys)} disagreement(s) — no files written. "
+              f"Re-run with --write to merge into {out_path}.")
+        return 0
+    out_path.write_text(
+        json.dumps(merged, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8")
+    print(f"merged {n} resolution(s) into {out_path} "
+          f"({len(merged['resolutions'])} total)")
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="mini_review.py",
@@ -1565,6 +1653,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     consensus.add_argument("decisions", nargs="+")
     consensus.add_argument("--packet", default=DEFAULT_OUT)
     consensus.set_defaults(func=cmd_consensus)
+    resolve = sub.add_parser(
+        "resolve",
+        help="validate/merge disagreement resolutions")
+    resolve.add_argument("decisions", nargs="+")
+    resolve.add_argument("--packet", default=DEFAULT_OUT)
+    resolve.add_argument("--input", required=True,
+                         help="new resolutions file to validate")
+    resolve.add_argument("--out", required=True,
+                         help="resolutions file to merge into")
+    resolve.add_argument("--write", action="store_true",
+                         help="merge (default is a dry run)")
+    resolve.set_defaults(func=cmd_resolve)
     args = parser.parse_args(argv)
     return args.func(args)
 

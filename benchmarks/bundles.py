@@ -15,6 +15,16 @@ uses. Missing, corrupted, substituted, or misidentified evidence
 yields ``unavailable``, never a verdict and never an exception (the
 CLI exits 0 with the verdict in JSON; only CLI misuse exits 2).
 
+Trust boundary (G15 finding 4): the manifest is UNSIGNED, so a
+bundle is tamper-EVIDENT against accidental corruption but NOT
+tamper-proof against a malicious writer — anyone who rewrites
+an artifact and recomputes the manifest digests produces a
+bundle that verifies. For malicious-writer binding, cross-check
+the bundle against the run's SIGNED receipt (which pins the
+manifest bytes): :func:`verify_bundle_against_receipt` (CLI:
+``bundles bind``). Never treat an unsigned standalone bundle as
+proof against its own writer.
+
 Offline verdict recomputation is NOT action replay: nothing here
 touches a browser or repeats side effects.
 """
@@ -24,6 +34,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Mapping, Optional
 
@@ -199,6 +210,76 @@ def verify_bundle(bundle_path: Any, *,
             snapshot_ref=str(bundle_path))
 
 
+def verify_bundle_against_receipt(
+        bundle_path: Any, receipt: Any,
+        keys: Optional[Mapping[str, bytes]] = None
+        ) -> Dict[str, Any]:
+    """Bind a bundle to its signed run receipt. Never raises.
+
+    Returns ``{"bound": bool, "reason": str}``. The receipt must
+    be signed-valid under a configured key; its pinned
+    ``manifest_root`` (sha256 over the manifest.json BYTES, as
+    the executor records) must equal the bundle's manifest
+    bytes hash, and every pinned artifact digest must match the
+    manifest's entry. A self-consistent manifest rewrite (G15
+    finding 4) fails the root comparison. Unsigned, invalid, or
+    root-less receipts never bind.
+    """
+    from benchmarks import receipts as receipts_module
+
+    try:
+        report = receipts_module.verify_receipt(receipt, keys)
+        if not report.get("valid"):
+            return {"bound": False,
+                    "reason": f"receipt not signed-valid: "
+                              f"{report.get('reason')}"}
+        evidence = (report.get("receipt") or {}).get("evidence")
+        if not isinstance(evidence, Mapping):
+            return {"bound": False,
+                    "reason": "signed receipt carries no evidence "
+                              "block"}
+        root = evidence.get("manifest_root")
+        if not isinstance(root, str) or not root:
+            return {"bound": False,
+                    "reason": "signed receipt carries no "
+                              "manifest_root (bundle-less run or "
+                              "predates binding)"}
+        raw = _read_capped(Path(bundle_path) / "manifest.json",
+                           MAX_MANIFEST_BYTES, "manifest")
+        actual = hashlib.sha256(raw).hexdigest()
+        if actual != root:
+            return {"bound": False,
+                    "reason": "bundle manifest bytes differ from "
+                              "the receipt's pinned manifest_root: "
+                              "rewritten after signing?"}
+        manifest = json.loads(raw.decode("utf-8"))
+        if not isinstance(manifest, dict):
+            return {"bound": False,
+                    "reason": "manifest is not an object"}
+        pinned = evidence.get("digests")
+        if not isinstance(pinned, Mapping):
+            return {"bound": False,
+                    "reason": "receipt digests block malformed"}
+        have = {ref.get("id"): ref.get("sha256")
+                for ref in manifest.get("artifacts", [])
+                if isinstance(ref, dict)}
+        for artifact_id, sha in pinned.items():
+            if have.get(artifact_id) != sha:
+                return {"bound": False,
+                        "reason": f"artifact {artifact_id!r} "
+                                  f"digest differs from the "
+                                  f"receipt's pin"}
+        return {"bound": True,
+                "reason": f"manifest bytes + {len(pinned)} "
+                          f"artifact digest(s) match the signed "
+                          f"receipt"}
+    except _BundleError as exc:
+        return {"bound": False, "reason": str(exc)}
+    except Exception as exc:  # noqa: BLE001 — bind never raises
+        return {"bound": False,
+                "reason": f"bundle unreadable: {exc}"}
+
+
 def _verify_bundle(bundle_path: Any, *,
                    run_id: Optional[str],
                    run_started: Optional[str]
@@ -308,16 +389,46 @@ def _verify_bundle(bundle_path: Any, *,
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    """``python -m benchmarks.bundles verify <dir> [--run-id R]``."""
+    """``python -m benchmarks.bundles verify|bind ...``."""
     import argparse
+
+    from benchmarks.receipts import load_key
 
     parser = argparse.ArgumentParser(
         description="Verify an evidence bundle offline")
-    parser.add_argument("command", choices=["verify"])
+    parser.add_argument("command", choices=["verify", "bind"])
     parser.add_argument("bundle")
     parser.add_argument("--run-id", default=None)
     parser.add_argument("--run-started", default=None)
+    parser.add_argument("--receipt", default=None,
+                        help="run receipt for the bind command")
+    parser.add_argument("--key", action="append", default=[],
+                        help="key file or env:NAME (repeatable)")
     args = parser.parse_args(argv)
+    if args.command == "bind":
+        if not args.receipt:
+            print("bundles: bind needs --receipt PATH",
+                  file=sys.stderr)
+            return 2
+        try:
+            with open(args.receipt, encoding="utf-8") as fh:
+                receipt = json.load(fh)
+        except (OSError, ValueError) as exc:
+            print(f"bundles: cannot read receipt: {exc}",
+                  file=sys.stderr)
+            return 2
+        keys = {}
+        for source in args.key:
+            try:
+                kid, key = load_key(source)
+            except Exception as exc:  # noqa: BLE001 — CLI misuse
+                print(f"bundles: bad key: {exc}", file=sys.stderr)
+                return 2
+            keys[kid] = key
+        report = verify_bundle_against_receipt(
+            args.bundle, receipt, keys)
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 0 if report["bound"] else 1
     result = verify_bundle(args.bundle, run_id=args.run_id,
                            run_started=args.run_started)
     print(json.dumps(result.to_dict(), indent=2, sort_keys=True))

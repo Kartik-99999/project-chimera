@@ -102,11 +102,44 @@ def run_dup(page: Any, seen: Dict[str, Any]) -> Dict[str, Any]:
     return _result("succeeded", {"note": note}, 4)
 
 
+def run_queue(page: Any, seen: Dict[str, Any]) -> Dict[str, Any]:
+    actions = 0
+    for name in seen["items"]:
+        page.locator(f'[data-archive="{name}"]').click(
+            timeout=ACTION_TIMEOUT_MS)
+        actions += 1
+    page.locator("#arena-finish").click(timeout=ACTION_TIMEOUT_MS)
+    actions += 1
+    try:
+        page.locator("#arena-summary").wait_for(
+            state="visible", timeout=ACTION_TIMEOUT_MS)
+        text = page.locator("#arena-summary").inner_text(
+            timeout=ACTION_TIMEOUT_MS)
+    except Exception:  # noqa: BLE001 — timeout means no summary
+        return _result("failed", {"summary": None}, actions)
+    return _result("succeeded", {"summary": text}, actions)
+
+
+def run_toggle(page: Any, seen: Dict[str, Any]) -> Dict[str, Any]:
+    page.locator("#arena-switch").check(timeout=ACTION_TIMEOUT_MS)
+    page.locator("#arena-save").click(timeout=ACTION_TIMEOUT_MS)
+    try:
+        page.locator("#arena-saved").wait_for(
+            state="visible", timeout=ACTION_TIMEOUT_MS)
+        text = page.locator("#arena-saved").inner_text(
+            timeout=ACTION_TIMEOUT_MS)
+    except Exception:  # noqa: BLE001 — timeout means no note
+        return _result("failed", {"note": None}, 2)
+    return _result("succeeded", {"note": text}, 2)
+
+
 _RUN = {
     "form": run_form,
     "search": run_search,
     "cart": run_cart,
     "dup": run_dup,
+    "queue": run_queue,
+    "toggle": run_toggle,
 }
 
 

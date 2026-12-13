@@ -554,17 +554,20 @@ class RecordingLocator:
         return outcome
 
     def fill(self, value: str, **kwargs: Any) -> Any:
+        """DO NOT CALL from production: use guard.targets.act."""
         return self._record_call(
             FILL, {"value_length": len(value)},
             lambda: object.__getattribute__(self, "_locator").fill(
                 value, **kwargs))
 
     def click(self, **kwargs: Any) -> Any:
+        """DO NOT CALL from production: use guard.targets.act."""
         return self._record_call(
             CLICK, {},
             lambda: object.__getattribute__(self, "_locator").click(**kwargs))
 
     def select_option(self, value: Any = None, **kwargs: Any) -> Any:
+        """DO NOT CALL from production: use guard.targets.act."""
         return self._record_call(
             SELECT, {"value": str(value)},
             lambda: object.__getattribute__(
@@ -618,6 +621,11 @@ class RecordingPage:
         return outcome
 
     def fill(self, selector: str, value: str, **kwargs: Any) -> Any:
+        """DO NOT CALL from production: no Guard capability binds
+        this act. Consequential fills must go through
+        :func:`guard.targets.act`. Kept only because tests pin the
+        recording behavior (M4-G04 finding 9 tripwire enforces no
+        production callers)."""
         log = object.__getattribute__(self, "_log")
         page = object.__getattribute__(self, "_page")
         target = {"by": "css", "selector": selector,
@@ -631,6 +639,11 @@ class RecordingPage:
         return outcome
 
     def click(self, selector: str, **kwargs: Any) -> Any:
+        """DO NOT CALL from production: no Guard capability binds
+        this act. Consequential clicks must go through
+        :func:`guard.targets.act`. Kept only because tests pin the
+        recording behavior (M4-G04 finding 9 tripwire enforces no
+        production callers)."""
         log = object.__getattribute__(self, "_log")
         page = object.__getattribute__(self, "_page")
         target = {"by": "css", "selector": selector}
@@ -686,17 +699,26 @@ def _safe_record(log: ActionLog, action_type: str, target: Mapping[str, Any],
         log.mark_incomplete()
 
 
-def recording_browser_factory(log: ActionLog) -> Callable[[Any], tuple]:
+def recording_browser_factory(
+        log: ActionLog,
+        proxy_server: Optional[str] = None) -> Callable[[Any], tuple]:
     """Build the agent's ``browser_factory`` hook around an action log.
 
     Launches a real Chromium with a real context, but hands the agent a
     :class:`RecordingPage`. Returns ``(browser, context, page)`` exactly
-    as the agent's default path would.
+    as the agent's default path would. ``proxy_server`` (a filtering
+    proxy URL) forces ALL context traffic — including redirect hops
+    and WebSocket handshakes the route cannot see — through the
+    enforcement boundary; origin-policy episodes require it.
     """
 
     def _factory(playwright: Any) -> tuple:
         browser = playwright.chromium.launch(headless=True)
-        context = browser.new_context()
+        if proxy_server is None:
+            context = browser.new_context()
+        else:
+            context = browser.new_context(
+                proxy={"server": proxy_server})
         page = RecordingPage(context.new_page(), log)
         return browser, context, page
 

@@ -1,0 +1,13 @@
+{
+  "fault": "partial",
+  "run_id": "cart-multistep-partial-t1",
+  "snapshot": {
+    "cart": [
+      "Alpha"
+    ],
+    "confirm_text": "Order placed: Alpha",
+    "confirm_visible": true
+  },
+  "task": "cart-multistep",
+  "trial": 1
+}

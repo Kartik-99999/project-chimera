@@ -172,7 +172,7 @@ async function viewList(el) {
       }
       box.innerHTML = `<div class="table-wrap"><table class="data"><thead><tr>`
         + `<th>Claim</th><th>Type</th><th>Status</th></tr></thead><tbody>`
-        + claims.map((c) => `<tr><td><a href="#" data-claim="${esc(c.id)}">${esc(c.text.slice(0, 90))}</a>`
+        + claims.map((c) => `<tr><td><button type="button" class="linklike" data-claim="${esc(c.id)}">${esc(c.text.slice(0, 90))}</button>`
           + (c.example ? ` <span class="dim">(example)</span>` : '') + `</td>`
           + `<td><code>${esc(c.type)}</code></td>`
           + `<td>${claimPill(c.status)}</td></tr>`).join('')

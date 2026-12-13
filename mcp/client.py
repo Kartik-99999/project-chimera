@@ -81,6 +81,14 @@ def _check_schema(tool: Any) -> Dict[str, Any]:
     props = schema.get("properties", {})
     if not isinstance(props, dict):
         raise MCPClientError(f"tool {name}: bad properties")
+    for prop_key, prop_val in props.items():
+        # Every downstream reader does (declared or {}).get(...):
+        # a non-dict value (properties:{x:42}) would crash with a
+        # raw AttributeError instead of a typed refusal.
+        if not isinstance(prop_key, str) or not isinstance(
+                prop_val, dict):
+            raise MCPClientError(
+                f"tool {name}: bad property {prop_key!r}")
     required = schema.get("required", [])
     if not isinstance(required, list) or not all(
             isinstance(r, str) for r in required):

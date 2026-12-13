@@ -52,14 +52,17 @@ class ToolContext:
 
     ``page``: a (netguard-protected) Playwright page for browser
     tools. ``origins``: approved http(s) origins for fetch tools.
-    ``fs_root``: the one disposable root for fs tools. ``db_path``:
-    the read-only fixture database. ``shell``: the approved argv
-    registry for shell tools. ``workdir``: disposable cwd.
+    ``file_roots``: approved local roots for ``file://``
+    navigation (empty denies every file URL). ``fs_root``: the
+    one disposable root for fs tools. ``db_path``: the read-only
+    fixture database. ``shell``: the approved argv registry for
+    shell tools. ``workdir``: disposable cwd.
     """
 
     authz: Any
     page: Any = None
     origins: tuple = ()
+    file_roots: tuple = ()
     fs_root: Optional[str] = None
     db_path: Optional[str] = None
     shell: Optional[Mapping[str, tuple]] = None

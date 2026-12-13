@@ -1,0 +1,15 @@
+{
+  "actions": 3,
+  "agent_ms": 54,
+  "denials": 0,
+  "duration_ms": 196,
+  "fault": "misleading",
+  "reported": {
+    "banner_visible": true
+  },
+  "run_id": "form-create-misleading-t4",
+  "task": "form-create",
+  "terminal_status": "succeeded",
+  "trial": 4,
+  "verify_ms": 6
+}

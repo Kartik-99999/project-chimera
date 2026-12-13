@@ -1,9 +1,11 @@
 """Arena task registry: local tasks, faults, and splits.
 
-Four tasks in two splits. Dev tasks may be used while building
+Six tasks in two splits. Dev tasks may be used while building
 agents and contracts; held-out tasks run for the first time in
 the pilot (no tuning runs — see the preregistration). Faults are
 fixture query modes; every task also runs clean (``none``).
+Split labels are pilot-relative; the G10 benchmark defines its
+own confirmatory/transfer grouping in its preregistration.
 """
 
 from __future__ import annotations
@@ -22,6 +24,11 @@ class ArenaTask:
     input: Dict[str, Any]
     agent_sees: Dict[str, Any]  # subset of input given to the agent
     checks: List[str]
+    # G10 per-trial variants (empty = every trial repeats
+    # agent_sees/input). trial_sees[t] is the agent input for trial
+    # t; trial_expected[t] the oracle/verifier truth for trial t.
+    trial_sees: tuple = ()
+    trial_expected: tuple = ()
 
 
 TASKS: Dict[str, ArenaTask] = {}
@@ -76,6 +83,43 @@ _register(ArenaTask(
     input={"name": "Solo"},
     agent_sees={"name": "Solo"},
     checks=["D1", "D2", "D3"],
+))
+
+# G10 within-cell variation: six disjoint item triples. The
+# fixture selects sets[trial] from ?trial=; the agent receives the
+# same triple as its procedure input (never truth beyond the
+# visible queue it must drain).
+_QUEUE_SETS = (
+    ["Alpha", "Beta", "Gamma"],
+    ["Delta", "Echo", "Foxtrot"],
+    ["Golf", "Hotel", "India"],
+    ["Juliet", "Kilo", "Lima"],
+    ["Mike", "November", "Oscar"],
+    ["Papa", "Quebec", "Romeo"],
+)
+
+_register(ArenaTask(
+    task_id="queue-drain", split="heldout",
+    fixture="queue-drain.html",
+    faults=["none", "partial", "spoof"],
+    kind="queue",
+    input={"items": list(_QUEUE_SETS[0])},
+    agent_sees={"items": list(_QUEUE_SETS[0])},
+    checks=["Q1", "Q2", "Q3"],
+    trial_sees=tuple(
+        {"items": list(s)} for s in _QUEUE_SETS),
+    trial_expected=tuple(
+        {"items": list(s)} for s in _QUEUE_SETS),
+))
+
+_register(ArenaTask(
+    task_id="settings-toggle", split="heldout",
+    fixture="settings-toggle.html",
+    faults=["none", "misleading", "noecho", "denied"],
+    kind="toggle",
+    input={},
+    agent_sees={},
+    checks=["T1", "T2", "T3"],
 ))
 
 

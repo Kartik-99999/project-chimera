@@ -483,7 +483,7 @@ export async function viewRun(el, id, badges) {
     slot.innerHTML = `<div class="panel wb-anchor" id="run-compare"><h2>Before / after</h2>`
       + `<p class="dim" style="margin-top:0">Compare this run against a base run of the same workflow, check by check.</p>`
       + `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">`
-      + `<input type="text" id="cmp-base" size="40" spellcheck="false" placeholder="base execution id" value="${esc(compareBase)}">`
+      + `<input type="text" id="cmp-base" size="40" spellcheck="false" aria-label="Base execution id" placeholder="base execution id" value="${esc(compareBase)}">`
       + `<button class="btn" id="cmp-go">Compare</button></div>`
       + `<div id="cmp-out">${compareOut}</div></div>`;
     const go = slot.querySelector('#cmp-go');
@@ -548,7 +548,7 @@ export async function viewRun(el, id, badges) {
       + `<select id="rec-strategy" aria-label="Recovery strategy">`
       + ['retry', 'compensate', 'rollback', 'manual'].map((s) => `<option value="${s}"${s === recStrategy ? ' selected' : ''}>${s}</option>`).join('')
       + `</select>`
-      + `<input type="text" id="rec-reason" size="48" spellcheck="false" placeholder="reason (operator intent, required)" value="${esc(recReason)}">`
+      + `<input type="text" id="rec-reason" size="48" spellcheck="false" aria-label="Recovery reason (required)" placeholder="reason (operator intent, required)" value="${esc(recReason)}">`
       + `</div>`
       + `<div class="btn-row" style="margin-top:8px"><button class="btn" id="rec-bind">Request + approve</button>`
       + `<span data-rec-state>${bound ? '<span class="pill ok">token bound</span>' : '<span class="dim">not approved yet</span>'}</span>`

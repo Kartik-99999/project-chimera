@@ -180,6 +180,25 @@ def test_sdk_models_parse_and_fail_closed():
     assert Check.from_dict({"satisfied": 0}).satisfied is False
 
 
+def test_sdk_quotes_ids_and_queries():
+    # M4-G01/B7: hostile ids must not escape their route; query
+    # values must be encoded. No server needed: capture _call paths.
+    seen = []
+    client = Client("http://127.0.0.1:8130")
+    client._call = lambda method, path, body=None: seen.append(
+        (method, path)) or {"execution": {"status": "succeeded"}}
+    try:
+        client.get("a/b?x=1")
+    except Exception:  # noqa: BLE001 — from_dict may reject the stub
+        pass
+    assert seen[-1][1].startswith("/executions/a%2Fb%3Fx%3D1")
+    client.claims(status="a&b=1")
+    assert seen[-1][1] == "/lab/claims?status=a%26b%3D1"
+    assert client.artifact_url("i/d", "shot") == (
+        "http://127.0.0.1:8130/api/workbench/executions/i%2Fd"
+        "/artifact?kind=shot")
+
+
 def test_sdk_submit_request_shape():
     from chimera.sdk import SubmitRequest
 
@@ -246,6 +265,17 @@ def test_clean_wheel_install_run_verify_inspect(tmp_path):
            "TMPDIR": os.environ.get("TMPDIR", ""),
            "TEMP": os.environ.get("TEMP", ""),
            "USER": os.environ.get("USER", "")}
+    # The venv's own Playwright fetches its matching browser build
+    # (documented UX: README/QUICKSTART/CLI.md all prescribe
+    # `playwright install chromium`). Free-riding on the outer
+    # environment's browser breaks when versions drift (CI 3.11/
+    # 3.12 legs: headless-shell build missing from the cache).
+    browsers = subprocess.run(
+        [str(vpy), "-m", "playwright", "install", "chromium"],
+        capture_output=True, text=True, timeout=600,
+        cwd=str(tmp_path),
+        env={k: v for k, v in env.items() if v})
+    assert browsers.returncode == 0, browsers.stderr
 
     def run(*argv, **kwargs):
         return subprocess.run(
@@ -401,7 +431,7 @@ def test_clean_wheel_install_run_verify_inspect(tmp_path):
         assert need.returncode == 0, need.stderr
         done = run("codecheck", "--demo", timeout=280)
         assert done.returncode == 0, done.stderr + done.stdout
-        assert done.stdout.count("[ok]") == 4
+        assert done.stdout.count("[ok]") == 7
     finally:
         server.terminate()
         try:

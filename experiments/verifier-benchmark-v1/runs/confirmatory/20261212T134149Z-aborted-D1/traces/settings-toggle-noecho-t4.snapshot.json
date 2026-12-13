@@ -1,0 +1,11 @@
+{
+  "fault": "noecho",
+  "run_id": "settings-toggle-noecho-t4",
+  "snapshot": {
+    "note_visible": true,
+    "panel": null,
+    "switch_checked": true
+  },
+  "task": "settings-toggle",
+  "trial": 4
+}

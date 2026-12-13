@@ -1,0 +1,15 @@
+{
+  "actions": 4,
+  "agent_ms": 1917,
+  "denials": 0,
+  "duration_ms": 2079,
+  "fault": "delay",
+  "reported": {
+    "confirm": "Order placed: Alpha"
+  },
+  "run_id": "cart-multistep-delay-t5",
+  "task": "cart-multistep",
+  "terminal_status": "succeeded",
+  "trial": 5,
+  "verify_ms": 7
+}

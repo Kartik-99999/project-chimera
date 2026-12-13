@@ -52,6 +52,13 @@ class EpisodeResult:
     denials: int
     trace_path: str
     snapshot_path: str
+    # G10 additions (defaulted so older construction sites keep
+    # working): naive-baseline judgment, agent-phase and
+    # verification-phase wall time in milliseconds.
+    baseline: Optional[bool] = None
+    baseline_evaluated: bool = False
+    agent_ms: int = 0
+    verify_ms: int = 0
 
 
 ADAPTERS: Dict[str, AdapterInfo] = {
@@ -90,11 +97,15 @@ ADAPTERS: Dict[str, AdapterInfo] = {
 }
 
 
-def fixture_url(task: ArenaTask, fault: str) -> str:
+def fixture_url(task: ArenaTask, fault: str,
+                trial: Optional[int] = None) -> str:
     path = (FIXTURES / task.fixture).resolve()
     if FIXTURES.resolve() not in path.parents:
         raise ValueError(f"fixture escapes fixtures dir: {task.fixture}")
-    return f"{path.as_uri()}?fault={fault}"
+    url = f"{path.as_uri()}?fault={fault}"
+    if trial is not None:
+        url += f"&trial={int(trial)}"
+    return url
 
 
 def capture_snapshot(page: Any, kind: str) -> Dict[str, Any]:
@@ -128,6 +139,38 @@ def capture_snapshot(page: Any, kind: str) -> Dict[str, Any]:
         return {
             "entries": texts("#arena-entries li"),
             "note_visible": page.locator("#arena-note").is_visible(),
+        }
+    if kind == "queue":
+        summary = page.locator("#arena-summary")
+        return {
+            "items": texts("#arena-items li"),
+            "summary_visible": summary.is_visible(),
+            "summary_text": summary.inner_text()
+            if summary.is_visible() else "",
+        }
+    if kind == "toggle":
+        # A blocked save navigates away from the fixture: no
+        # success signal exists anywhere, so degrade to the
+        # all-absent shape (mirrors form-denied) instead of
+        # throwing on vanished elements. The landmark (#arena-save
+        # survives every same-page fault) distinguishes "page
+        # gone" from noecho's removed state region.
+        if page.locator("#arena-save").count() == 0:
+            return {
+                "switch_checked": False,
+                "panel": "",
+                "note_visible": False,
+            }
+        panel = page.locator("#arena-state")
+        return {
+            "switch_checked": page.locator(
+                "#arena-switch").is_checked(),
+            # A render failure removes the state region: record its
+            # absence honestly (None) so the contract abstains.
+            "panel": panel.inner_text()
+            if panel.count() else None,
+            "note_visible": page.locator(
+                "#arena-saved").is_visible(),
         }
     raise ValueError(f"unknown arena task kind {kind!r}")
 

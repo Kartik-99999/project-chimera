@@ -1,0 +1,11 @@
+{
+  "fault": "none",
+  "run_id": "queue-drain-none-t2",
+  "snapshot": {
+    "items": [],
+    "summary_text": "All 3 archived.",
+    "summary_visible": true
+  },
+  "task": "queue-drain",
+  "trial": 2
+}

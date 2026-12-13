@@ -382,11 +382,11 @@ def _paths() -> Dict[str, Any]:
                         "schema": {"type": "object",
                                   "properties": {"max_uses": {
                                       "type": "integer",
+                                      "minimum": 1,
                                       "default": 1}}}}}},
                 "responses": {
                     "200": _json("TokenResult", "approved"),
                     "400": _err("Bad request"),
-                    "403": _err(),
                     "404": _err("Unknown request")}}},
         "/capabilities/revoke": {
             "post": {"summary": "Revoke an approval token",
@@ -752,7 +752,9 @@ def _schemas() -> Dict[str, Any]:
             "properties": {"id": {"type": "string"}}},
         "DeleteResult": {
             "type": "object",
-            "properties": {"deleted": {"type": "string"}}},
+            "properties": {
+                "deleted": {"type": "string"},
+                "files_deleted": {"type": "integer"}}},
         "CancelResult": {
             "type": "object",
             "properties": {
@@ -908,6 +910,8 @@ def _schemas() -> Dict[str, Any]:
                 "open_executions": {"type": "integer"},
                 "inflight_limit": {"type": "integer"},
                 "frozen": {"type": "boolean"},
+                "abandoned": {"type": "array",
+                              "items": {"type": "string"}},
                 "workers": {"type": "array",
                            "items": {"type": "object"}}}},
         "AlertList": {
@@ -949,7 +953,14 @@ def _schemas() -> Dict[str, Any]:
                              "description": "Approval token when "
                                             "policy requires one"},
                 "timeout": {"type": "number", "default": 300.0,
-                            "description": "Test budget, 1..3600s"}}},
+                            "description": "Test budget, 1..3600s"},
+                "trust": {"type": "string", "default": "untrusted",
+                          "enum": ["untrusted", "local"],
+                          "description": "Sandbox-less execution "
+                                       "scope: untrusted claims "
+                                       "refuse without an OS "
+                                       "sandbox; local declares a "
+                                       "repo you authored"}}},
         "CampaignList": {
             "type": "object",
             "properties": {"campaigns": {
@@ -1037,7 +1048,12 @@ def _schemas() -> Dict[str, Any]:
         "StudioErrors": {
             "type": "object",
             "properties": {"errors": {
-                "type": "array", "items": {"type": "string"}}}},
+                "type": "array", "items": {
+                    "type": "object",
+                    "properties": {
+                        "step": {"type": "string"},
+                        "code": {"type": "string"},
+                        "message": {"type": "string"}}}}}},
         "ApprovalBinding": {
             "type": "object",
             "properties": {
@@ -1077,16 +1093,22 @@ def _schemas() -> Dict[str, Any]:
             "properties": {"schedule": {"type": "object"}}},
         "ScheduleCreate": {
             "type": "object",
-            "required": ["workflow_id", "confirm", "max_runs",
+            "required": ["workflow_id", "confirm",
                          "expires_in_s"],
             "properties": {
                 "workflow_id": {"type": "string"},
                 "version": {"type": "integer"},
                 "variables": {"type": "object"},
-                "driver": {"type": "string"},
+                "driver": {"type": "string",
+                           "enum": ["chimera", "baseline-a"]},
                 "confirm": {"type": "boolean"},
-                "max_runs": {"type": "integer"},
-                "interval_s": {"type": "number"},
-                "first_run_in_s": {"type": "number"},
-                "expires_in_s": {"type": "number"}}},
+                "max_runs": {"type": "integer",
+                             "minimum": 1, "maximum": 100},
+                "interval_s": {"type": "number", "minimum": 5.0},
+                "first_run_in_s": {"type": "number",
+                                   "minimum": 0},
+                "expires_in_s": {"type": "number",
+                                 "exclusiveMinimum": True,
+                                 "minimum": 0,
+                                 "maximum": 604800}}},
     }

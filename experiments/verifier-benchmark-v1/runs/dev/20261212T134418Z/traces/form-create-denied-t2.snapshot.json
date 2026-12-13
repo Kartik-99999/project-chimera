@@ -1,0 +1,10 @@
+{
+  "fault": "denied",
+  "run_id": "form-create-denied-t2",
+  "snapshot": {
+    "banner_visible": false,
+    "entries": []
+  },
+  "task": "form-create",
+  "trial": 2
+}

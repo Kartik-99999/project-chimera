@@ -206,6 +206,92 @@ def test_list_analytics_facets_export(server):
     assert "verified-success" in text
 
 
+def test_export_csv_neutralizes_formulas(server):
+    # M4-G01/B6: cells starting with = + - @ (even after spaces)
+    # must be single-quote prefixed so spreadsheets render text.
+    call, store = server
+    store.create_execution({
+        "workflow_id": "create-project", "driver": "chimera",
+        "scenario_id": "S-NORM", "project_name": "=1+1",
+        "status": "succeeded"})
+    store.create_execution({
+        "workflow_id": "create-project", "driver": "chimera",
+        "scenario_id": "S-NORM", "project_name": "  +2+2",
+        "status": "succeeded"})
+    store.create_execution({
+        "workflow_id": "create-project", "driver": "chimera",
+        "scenario_id": "S-NORM", "project_name": "plain",
+        "status": "succeeded"})
+    status, raw = call("GET", "/api/workbench/export.csv")
+    assert status == 200
+    text = raw.decode()
+    assert "'=1+1" in text
+    assert "'  +2+2" in text
+    assert ",plain" in text
+    for line in text.splitlines()[1:]:
+        for cell in line.split(","):
+            assert cell.lstrip(" \t")[:1] not in ("=", "+", "-", "@")
+
+
+def test_artifact_refuses_oversized_reads(server):
+    # M4-G03/B5: a 40 MB logical file fails 413 instead of loading
+    # whole into a handler slot (sparse: ~0 bytes on disk).
+    call, store = server
+    big = store.path.parent / "big.json"
+    with open(big, "wb") as fh:
+        fh.seek(40 * 1024 * 1024)
+        fh.write(b"x")
+    wid = store.create_execution({
+        "workflow_id": "create-project", "driver": "chimera",
+        "scenario_id": "S-NORM", "status": "succeeded"})
+    store.update_execution(wid, {"trace_path": str(big)})
+    status, body = call(
+        "GET", f"/api/workbench/executions/{wid}/artifact?kind=trace")
+    assert status == 413, body
+    assert "too large" in body["error"]
+
+
+def test_export_csv_row_cap_and_streaming(server, monkeypatch):
+    # M4-G03/B5: exports stream (no full-table buffer) and refuse
+    # past the row cap; sanitizing survives the rewrite.
+    import workbench.server as server_module
+
+    call, store = server
+    for name in ("=1+1", "B"):
+        store.create_execution({
+            "workflow_id": "create-project", "driver": "chimera",
+            "scenario_id": "S-NORM", "project_name": name,
+            "status": "succeeded"})
+    status, raw = call("GET", "/api/workbench/export.csv")
+    assert status == 200
+    text = raw.decode()
+    assert "'=1+1" in text and ",B" in text
+    monkeypatch.setattr(server_module, "_EXPORT_ROW_CAP", 1)
+    status, body = call("GET", "/api/workbench/export.csv")
+    assert status == 413, body
+    assert "too large" in body["error"]
+
+
+def test_export_csv_carries_row_count_header(server):
+    # M4-G03/M3: the streamed body is close-delimited, so the
+    # row-count header lets clients detect truncation.
+    import urllib.request
+
+    call, store = server
+    for name in ("H1", "H2", "H3"):
+        store.create_execution({
+            "workflow_id": "create-project", "driver": "chimera",
+            "scenario_id": "S-NORM", "project_name": name,
+            "status": "succeeded"})
+    with urllib.request.urlopen(
+            call.base + "/api/workbench/export.csv",
+            timeout=10) as res:
+        assert res.status == 200
+        assert res.headers.get("X-Chimera-Row-Count") == "3"
+        body = res.read().decode()
+    assert body.count("\r\n") == 4  # header + 3 rows
+
+
 def test_artifacts_and_delete_rules(server):
     call, store = server
     shot = store.path.parent / "s.png"
@@ -230,7 +316,11 @@ def test_artifacts_and_delete_rules(server):
     status, body = call("DELETE", f"/api/workbench/executions/{bid}")
     assert status == 403
     status, body = call("DELETE", f"/api/workbench/executions/{wid}")
-    assert body == {"deleted": wid}
+    assert body["deleted"] == wid
+    # The row's screenshot sits outside the artifact root:
+    # containment refuses it (0 deleted, file survives).
+    assert body["files_deleted"] == 0
+    assert shot.exists()
     status, _ = call("GET", f"/api/workbench/executions/{wid}")
     assert status == 404
 
@@ -926,7 +1016,8 @@ def test_codeclaims_success_false_and_missing(server, tmp_path):
     info = codecheck_module.build_demo_repo(tmp_path)
     try:
         def post(claim, **extra):
-            body = {"repo": info["repo"], "claim": claim}
+            body = {"repo": info["repo"], "claim": claim,
+                    "trust": "local"}
             body.update(extra)
             return call("POST", "/api/workbench/codeclaims", body)
 
@@ -1027,7 +1118,8 @@ def test_codeclaims_owner_file_attests_reviews(server, tmp_path):
         claim = codecheck_module.demo_claim(
             info["fix"], require_review=True, reviewer="owner")
         status, body = call("POST", "/api/workbench/codeclaims",
-                            {"repo": info["repo"], "claim": claim})
+                            {"repo": info["repo"], "claim": claim,
+                             "trust": "local"})
         assert status == 201, body
         status, record = call(
             "GET", f"/api/workbench/executions/{body['id']}")
@@ -1055,7 +1147,7 @@ def test_codecheck_cli_server_mode_and_sdk(server, tmp_path):
         done = subprocess.run(
             [sys.executable, "-m", "veritas.codecheck",
              "--repo", info["repo"], "--claim", str(claim_path),
-             "--server", call.base],
+             "--server", call.base, "--trust-local"],
             capture_output=True, text=True, timeout=300,
             cwd=str(Path(__file__).resolve().parent.parent))
         assert done.returncode == 0, done.stderr
@@ -1063,7 +1155,8 @@ def test_codecheck_cli_server_mode_and_sdk(server, tmp_path):
         client = Client(call.base)
         record = client.submit_codeclaim(
             info["repo"],
-            codecheck_module.demo_claim(info["regression"]))
+            codecheck_module.demo_claim(info["regression"]),
+            trust="local")
         assert record.verdict == "verified-failure"
         assert record.terminal is True
     finally:

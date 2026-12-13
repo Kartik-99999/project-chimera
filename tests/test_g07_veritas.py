@@ -11,6 +11,7 @@ import json
 import sqlite3
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -579,8 +580,12 @@ def test_cli_exit_codes(tmp_path):
     spec = _example_contract()
     contract_path = tmp_path / "c.json"
     contract_path.write_text(json.dumps(spec))
+    # Fresh capture: a fixed timestamp would age past the
+    # contract's max_age_s and fail as stale (a time bomb, not
+    # a verdict test).
+    fresh = datetime.now(timezone.utc).isoformat()
     obs = {"id": "o", "kind": "db", "target": "quiz.db",
-           "task": "t", "run_id": "r", "captured_at": NOW,
+           "task": "t", "run_id": "r", "captured_at": fresh,
            "producer": "veritas-db/1", "observed": True,
            "payload": {"rows": [[90]]}}
     obs_path = tmp_path / "o.json"

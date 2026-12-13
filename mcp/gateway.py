@@ -93,6 +93,22 @@ class Gateway:
                     f"allowlist names absent tools {unknown}")
             manifest = {k: v for k, v in manifest.items()
                         if k in entry["allow_tools"]}
+        if entry["frozen"] is not None and manifest != entry["frozen"]:
+            # A second connect must NOT silently re-freeze: diff
+            # against the pinned manifest and refuse drift, exactly
+            # like refresh(). The old client stays live; the new
+            # one is closed, never exposed.
+            added = sorted(set(manifest) - set(entry["frozen"]))
+            removed = sorted(set(entry["frozen"]) - set(manifest))
+            altered = sorted(
+                k for k in manifest
+                if k in entry["frozen"]
+                and manifest[k] != entry["frozen"][k])
+            client.close()
+            raise MCPGatewayError(
+                f"server {name!r} changed its tools on reconnect: "
+                f"added={added} removed={removed} "
+                f"altered={altered}; re-register after review")
         if entry["client"] is not None:
             try:
                 entry["client"].close()

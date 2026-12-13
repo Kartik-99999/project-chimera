@@ -5,7 +5,9 @@ image, WebSocket-upgrade, and popup requests at a forbidden local
 server. Unguarded, all four arrive (negative control). Guarded by
 netguard + run_model wiring, every request is aborted pre-flight:
 the forbidden server receives zero bytes and each denial is
-recorded. Redirect chains are covered per hop.
+recorded. Redirect chains cannot START under a file policy (first
+hop aborts); origin-policy chains need the filtering proxy
+(M4-G02: tests/test_g02_netclosure.py).
 """
 
 import http.server

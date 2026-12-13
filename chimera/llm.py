@@ -4,10 +4,11 @@ A small, dependency-free client for the OpenAI-compatible Chat
 Completions endpoint of the Meta Model API
 (``POST https://api.meta.ai/v1/chat/completions``, bearer auth).
 
-Used by the model-driven benchmark baseline (``benchmarks.baseline_b``)
-and the Workflow Studio planner (``workbench.planner``). The model is
-only ever a *proposer*: nothing in this module, or in its callers,
-lets a model's output decide whether a task succeeded. That verdict
+Used by the model-driven benchmark baseline (``benchmarks.baseline_b``).
+(A Workflow Studio planner was once planned here but never built —
+see the README history note.) The model is only ever a
+*proposer*: nothing in this module, or in its callers, lets a
+model's output decide whether a task succeeded. That verdict
 always comes from Chimera's deterministic, model-free verifier.
 
 Configuration
@@ -24,6 +25,11 @@ Configuration
   each request (``low`` etc.; ``default``/empty omits it). Muse Spark is
   a reasoning model: reasoning tokens count against
   ``max_completion_tokens``.
+* ``CHIMERA_TRUST_PROXY_ENV`` — set to ``1`` to honor ambient
+  ``HTTP(S)_PROXY`` for the transport. Default ignores proxy env
+  (pinned direct connection): ambient proxies must not silently
+  reroute governed API calls while sandboxed children run
+  scrubbed.
 
 Robustness
 ----------
@@ -345,7 +351,10 @@ def urllib_transport(url: str, headers: Mapping[str, str], body: bytes,
     _check_transport_url(url)
     request = urllib.request.Request(url, data=body, method="POST",
                                      headers=dict(headers))
-    opener = urllib.request.build_opener(_GuardedRedirectHandler())
+    handlers: list = [_GuardedRedirectHandler()]
+    if os.environ.get("CHIMERA_TRUST_PROXY_ENV") != "1":
+        handlers.insert(0, urllib.request.ProxyHandler({}))
+    opener = urllib.request.build_opener(*handlers)
     try:
         with opener.open(request, timeout=timeout) as response:
             return HTTPResponse(status=response.status,

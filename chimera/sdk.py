@@ -41,6 +41,11 @@ def _is_loopback(host: str) -> bool:
     return host in ("127.0.0.1", "::1", "localhost")
 
 
+def _qp(segment: Any) -> str:
+    """Quote one path segment so ids cannot escape their route."""
+    return urllib.parse.quote(str(segment), safe="")
+
+
 # -- typed models ----------------------------------------------------
 
 
@@ -241,7 +246,8 @@ class Client:
 
     def get(self, exec_id: str) -> Execution:
         return Execution.from_dict(
-            self._call("GET", f"/executions/{exec_id}")["execution"])
+            self._call("GET", f"/executions/{_qp(exec_id)}")[
+                "execution"])
 
     def wait(self, exec_id: str,
              timeout: float = 300.0) -> Execution:
@@ -259,56 +265,57 @@ class Client:
 
     def cancel(self, exec_id: str) -> bool:
         return bool(self._call(
-            "POST", f"/executions/{exec_id}/cancel", {}
+            "POST", f"/executions/{_qp(exec_id)}/cancel", {}
         ).get("cancelled", False))
 
     def pause(self, exec_id: str, seconds: float = 60.0) -> bool:
         return bool(self._call(
-            "POST", f"/executions/{exec_id}/pause",
+            "POST", f"/executions/{_qp(exec_id)}/pause",
             {"seconds": seconds}).get("paused", False))
 
     def resume(self, exec_id: str) -> bool:
         return bool(self._call(
-            "POST", f"/executions/{exec_id}/resume", {}
+            "POST", f"/executions/{_qp(exec_id)}/resume", {}
         ).get("resumed", False))
 
     def recover(self, exec_id: str, strategy: str, reason: str, *,
                 approvals: Optional[Dict[str, str]] = None,
                 approval: Optional[str] = None) -> Dict[str, Any]:
         return self._call(
-            "POST", f"/executions/{exec_id}/recover",
+            "POST", f"/executions/{_qp(exec_id)}/recover",
             {"plan": {"strategy": strategy, "reason": reason,
                       "approvals": approvals or {}},
              "approval": approval})
 
     def recoveries(self, exec_id: str) -> Dict[str, Any]:
-        return self._call("GET", f"/executions/{exec_id}/recoveries")
+        return self._call(
+            "GET", f"/executions/{_qp(exec_id)}/recoveries")
 
     def recovery_binding(self, exec_id: str, strategy: str,
                          reason: str) -> Dict[str, Any]:
         return self._call(
-            "POST", f"/executions/{exec_id}/recovery-binding",
+            "POST", f"/executions/{_qp(exec_id)}/recovery-binding",
             {"plan": {"strategy": strategy, "reason": reason}})
 
     def claims(self, status: Optional[str] = None,
                claim_type: Optional[str] = None) -> Dict[str, Any]:
-        query = "&".join(
-            f"{key}={value}"
-            for key, value in (("status", status),
-                               ("type", claim_type))
-            if value)
+        query = urllib.parse.urlencode(
+            [(key, value)
+             for key, value in (("status", status),
+                                ("type", claim_type))
+             if value])
         return self._call(
             "GET", f"/lab/claims{'?' + query if query else ''}")
 
     def claim(self, claim_id: str) -> Dict[str, Any]:
-        return self._call("GET", f"/lab/claims/{claim_id}")
+        return self._call("GET", f"/lab/claims/{_qp(claim_id)}")
 
     def register_claim(self, claim: Dict[str, Any]) -> Dict[str, Any]:
         return self._call("POST", "/lab/claims", claim)
 
     def verify_claim(self, claim_id: str) -> Dict[str, Any]:
         return self._call(
-            "POST", f"/lab/claims/{claim_id}/verify", {})
+            "POST", f"/lab/claims/{_qp(claim_id)}/verify", {})
 
     def workers(self) -> Dict[str, Any]:
         return self._call("GET", "/workers")
@@ -316,7 +323,8 @@ class Client:
     def alerts(self, page: int = 1,
                page_size: int = 50) -> Dict[str, Any]:
         return self._call(
-            "GET", f"/alerts?page={page}&page_size={page_size}")
+            "GET", f"/alerts?page={int(page)}"
+            f"&page_size={int(page_size)}")
 
     def emergency_stop(self, reason: str = "sdk stop") -> Dict[str, Any]:
         return self._call("POST", "/emergency/stop",
@@ -328,7 +336,8 @@ class Client:
 
     def submit_codeclaim(self, repo: str, claim: Dict[str, Any], *,
                          approval: Optional[str] = None,
-                         timeout: float = 300.0) -> Execution:
+                         timeout: float = 300.0,
+                         trust: str = "untrusted") -> Execution:
         """Verify a code claim as a workbench run (synchronous).
 
         Returns the terminal execution: Guard authorized it,
@@ -336,9 +345,13 @@ class Client:
         receipt seals it — inspectable via get()/events()/graph().
         Reviews attest from the server owner's approvals file;
         callers cannot supply their own.
+        ``trust`` scopes sandbox-less execution: untrusted
+        claims (the default) are refused without an OS
+        sandbox; pass ``"local"`` only for repos you authored
+        and trust.
         """
         body: Dict[str, Any] = {"repo": repo, "claim": claim,
-                                "timeout": timeout}
+                                "timeout": timeout, "trust": trust}
         if approval is not None:
             body["approval"] = approval
         exec_id = self._call("POST", "/codeclaims", body)["id"]
@@ -351,21 +364,22 @@ class Client:
         if kinds:
             query += "&kinds=" + ",".join(
                 urllib.parse.quote(k) for k in kinds)
-        page = self._call("GET", f"/executions/{exec_id}/events{query}")
+        page = self._call(
+            "GET", f"/executions/{_qp(exec_id)}/events{query}")
         rows = page.get("rows", [])
         return [Event.from_dict(r) for r in rows
                 if isinstance(r, dict)]
 
     def graph(self, exec_id: str) -> Dict[str, Any]:
-        return self._call("GET", f"/executions/{exec_id}/graph")
+        return self._call("GET", f"/executions/{_qp(exec_id)}/graph")
 
     def compare(self, exec_id: str, base_id: str) -> Dict[str, Any]:
         return self._call(
-            "GET", f"/executions/{exec_id}/compare?base="
+            "GET", f"/executions/{_qp(exec_id)}/compare?base="
             f"{urllib.parse.quote(base_id)}")
 
     def export(self, exec_id: str) -> Dict[str, Any]:
-        return self._call("GET", f"/executions/{exec_id}/export")
+        return self._call("GET", f"/executions/{_qp(exec_id)}/export")
 
     def openapi(self) -> Dict[str, Any]:
         return self._call("GET", "/openapi.json")
@@ -374,12 +388,12 @@ class Client:
                       variables: Optional[Dict[str, Any]] = None
                       ) -> Dict[str, Any]:
         return self._call(
-            "POST", f"/studio/workflows/{workflow_id}/dryrun",
+            "POST", f"/studio/workflows/{_qp(workflow_id)}/dryrun",
             {"variables": variables or {}})
 
     def studio_export(self, workflow_id: str) -> Dict[str, Any]:
         return self._call(
-            "GET", f"/studio/workflows/{workflow_id}/export")
+            "GET", f"/studio/workflows/{_qp(workflow_id)}/export")
 
     def studio_import(self, payload: Dict[str, Any]) -> str:
         return self._call("POST", "/studio/import", payload)["id"]
@@ -389,14 +403,16 @@ class Client:
 
     def studio_template(self, template_id: str) -> Dict[str, Any]:
         return self._call(
-            "GET", f"/studio/templates/{template_id}")["template"]
+            "GET", f"/studio/templates/{_qp(template_id)}")[
+                "template"]
 
     def studio_schedules(self) -> List[Dict[str, Any]]:
         return self._call("GET", "/studio/schedules")["schedules"]
 
     def studio_schedule(self, schedule_id: str) -> Dict[str, Any]:
         return self._call(
-            "GET", f"/studio/schedules/{schedule_id}")["schedule"]
+            "GET", f"/studio/schedules/{_qp(schedule_id)}")[
+                "schedule"]
 
     def studio_schedule_create(
             self, payload: Dict[str, Any]) -> str:
@@ -406,7 +422,7 @@ class Client:
     def studio_schedule_stop(
             self, schedule_id: str) -> Dict[str, Any]:
         return self._call(
-            "POST", f"/studio/schedules/{schedule_id}/stop",
+            "POST", f"/studio/schedules/{_qp(schedule_id)}/stop",
             {})["schedule"]
 
     def approval_request(self, action: str, scope: Dict[str, Any],
@@ -418,9 +434,9 @@ class Client:
     def approval_approve(self, request_id: str,
                          max_uses: int = 1) -> str:
         return self._call(
-            "POST", f"/approvals/{request_id}/approve",
+            "POST", f"/approvals/{_qp(request_id)}/approve",
             {"max_uses": max_uses})["token"]
 
     def artifact_url(self, exec_id: str, kind: str) -> str:
-        return (f"{self._base}{API_PREFIX}/executions/{exec_id}"
+        return (f"{self._base}{API_PREFIX}/executions/{_qp(exec_id)}"
                 f"/artifact?kind={urllib.parse.quote(kind)}")

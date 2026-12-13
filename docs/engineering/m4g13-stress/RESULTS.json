@@ -1,0 +1,35 @@
+{
+  "backup_restore": {
+    "backup_s": 0.0010349590000000575,
+    "reopen_s": 0.0006854170000001325,
+    "rows": 500,
+    "snap_bytes": 335872
+  },
+  "cancel_roundtrip": {
+    "cancel_raises": true,
+    "check_1M_s": 0.11194862500000001,
+    "pause_resume_10k_s": 0.0053145
+  },
+  "concurrent_create": {
+    "created": 800,
+    "errors": [],
+    "per_exec_ms": 0.08535328125000001,
+    "wall_s": 0.06828262500000001
+  },
+  "environment": {
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "python": "3.9.6"
+  },
+  "large_artifact": {
+    "db_bytes": 1208320,
+    "roundtrip_ok": true,
+    "write_s": 0.0011803750000000113
+  },
+  "repeated_replay": {
+    "max_ms": 47.59979199999997,
+    "median_ms": 45.477645999999986,
+    "min_ms": 42.474417000000095,
+    "n": 20
+  },
+  "repeats_note": "each scenario runs once; distributions come from the 20-replay loop where noted"
+}

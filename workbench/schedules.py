@@ -4,9 +4,13 @@ A schedule pins a workflow version + variables and fires runs
 until max_runs, expiry, error, or an explicit stop — demo
 environment only (no outside effects), no approval-gated
 workflows (single-use tokens cannot preauthorize), explicit
-operator confirmation at creation. One polling thread per
-runner; state lives in the database so restarts neither lose
-nor duplicate schedules (firing is idempotent per tick).
+operator confirmation at creation. Secrets never persist: a
+schedule whose variables carry secret values is refused at
+creation (secret workflows run manually, per-run), and reads
+redact secret-declared values leftover in pre-fix rows. One
+polling thread per runner; state lives in the database so
+restarts neither lose nor duplicate schedules (firing is
+idempotent per tick).
 """
 
 from __future__ import annotations
@@ -24,6 +28,54 @@ MAX_LIFETIME_DAYS = 7
 
 class ScheduleError(ValueError):
     pass
+
+
+def _secret_names(definition: Mapping[str, Any]) -> List[str]:
+    from workbench import studio as studio_module
+
+    return [name for name, var in
+            studio_module.variable_map(definition).items()
+            if var.get("secret")]
+
+
+def redact_schedule_for_read(store: Any,
+                             record: Mapping[str, Any]) -> Dict[str, Any]:
+    """Copy a schedule row with secret values redacted for reads.
+
+    Creation refuses secret-carrying variables, so current rows
+    hold none — this covers pre-fix rows still in the database:
+    secret-declared variables read back as REDACTED, never
+    verbatim. Corrupt or unresolvable rows redact everything
+    rather than leak.
+    """
+    from workbench import studio as studio_module
+
+    shown = dict(record)
+    raw = record.get("variables_json") or "{}"
+    try:
+        variables = json.loads(raw)
+    except ValueError:
+        variables = None
+    definition = None
+    try:
+        pinned = store.get_studio_workflow(
+            record.get("workflow_id"), record.get("version"))
+        if isinstance(pinned, Mapping):
+            maybe = pinned.get("definition")
+            if isinstance(maybe, dict):
+                definition = maybe
+    except Exception:  # noqa: BLE001 — redact, never leak
+        definition = None
+    if not isinstance(variables, dict) or definition is None:
+        shown["variables_json"] = json.dumps(
+            {k: studio_module.REDACTED for k in variables}
+            if isinstance(variables, dict) else {})
+        return shown
+    secret = set(_secret_names(definition))
+    shown["variables_json"] = json.dumps({
+        k: (studio_module.REDACTED if k in secret else v)
+        for k, v in variables.items()})
+    return shown
 
 
 def _parse_ts(value: Any) -> Optional[float]:
@@ -105,9 +157,21 @@ class ScheduleRunner:
         if not isinstance(variables, dict):
             raise ScheduleError("variables must be an object")
         try:
-            studio_module.resolve_variables(definition, variables)
+            resolved = studio_module.resolve_variables(
+                definition, variables)
         except studio_module.StudioError as exc:
             raise ScheduleError(str(exc)) from None
+        secreted = sorted(
+            name for name in _secret_names(definition)
+            if resolved.get(name))
+        if secreted:
+            # Schedules persist variables to the database; secret
+            # values must never reach the disk. Secret workflows
+            # run manually with per-run credentials instead.
+            raise ScheduleError(
+                "schedules must not carry secret variables "
+                f"({', '.join(secreted)}); run secret workflows "
+                "manually with per-run credentials")
         driver = raw.get("driver", "chimera")
         if driver not in ("chimera", "baseline-a"):
             raise ScheduleError(f"bad driver {driver!r}")

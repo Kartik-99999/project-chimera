@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import time
 from pathlib import Path
 from typing import Any, Dict
 from urllib.parse import quote as _quote
@@ -47,10 +48,24 @@ def _query(params: Dict[str, Any], ctx: ToolContext,
         raise ToolDeniedError("database path must be plain")
     conn = sqlite3.connect(f"file:{_quote(raw, safe='/:')}?mode=ro",
                            uri=True)
+    # Statement bound: the budget caps VM instructions via a
+    # progress handler, so a runaway SELECT (cartesian join,
+    # recursive CTE) aborts instead of hanging the tool call.
+    deadline = time.monotonic() + max(1.0, min(float(budget), 30.0))
+
+    def _bounded() -> int:
+        return 1 if time.monotonic() >= deadline else 0
+
+    conn.set_progress_handler(_bounded, 1000)
     try:
         cursor = conn.execute(text, values)
         columns = [d[0] for d in (cursor.description or [])]
         rows = [list(r) for r in cursor.fetchmany(_MAX_ROWS + 1)]
+    except sqlite3.OperationalError as exc:
+        if "interrupted" in str(exc).lower():
+            raise ToolDeniedError(
+                "query exceeded its time budget") from None
+        raise ToolDeniedError(f"query refused: {exc}") from None
     except sqlite3.Error as exc:
         raise ToolDeniedError(f"query refused: {exc}") from None
     finally:

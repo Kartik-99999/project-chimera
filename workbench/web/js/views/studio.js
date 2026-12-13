@@ -197,8 +197,8 @@ async function viewDetail(el, badges, id) {
       + `<div class="btn-row" style="margin-top:8px"><button class="btn primary" id="st-save">Save as new version</button>`
       + `<button class="btn" id="st-clone">Clone workflow</button>`
       + `<button class="btn" id="st-export">Export JSON</button>`
-      + `<label class="btn" for="st-import-file" role="button" tabindex="0">Import JSON</label>`
-      + `<input type="file" id="st-import-file" accept="application/json" hidden>`
+      + `<button class="btn" id="st-import-btn" type="button">Import JSON</button>`
+      + `<input type="file" id="st-import-file" accept="application/json" hidden aria-hidden="true" tabindex="-1">`
       + `<span class="dim">viewing <select id="st-version" aria-label="Version">${vlist || '<option value="">no versions</option>'}</select></span></div></div>`
       + `<div class="panel"><h2>Dry run</h2><div id="st-dryrun"><p class="dim">Inspect approvals, preview order, and resolved variables without executing.</p></div>`
       + `<div class="btn-row" style="margin-top:8px"><button class="btn" id="st-dryrun-btn">Dry-run saved version</button></div></div>`
@@ -886,6 +886,9 @@ async function viewDetail(el, badges, id) {
       } catch (err) {
         msg.innerHTML = banner('bad', `<strong>Export failed:</strong> ${esc(err.message)}`);
       }
+    });
+    el.querySelector('#st-import-btn').addEventListener('click', () => {
+      el.querySelector('#st-import-file').click();
     });
     el.querySelector('#st-import-file').addEventListener('change', async (e) => {
       const msg = el.querySelector('#st-msg');

@@ -10,6 +10,8 @@ or reachable.
 from __future__ import annotations
 
 import hashlib
+import os
+import stat
 from pathlib import Path
 from typing import Any, Dict
 
@@ -44,9 +46,39 @@ def _read(params: Dict[str, Any], ctx: ToolContext,
           budget: float) -> tuple:
     root = _need_root(ctx)
     target = _contained(root, params["path"])
-    if not target.is_file() or target.is_symlink():
-        raise ToolDeniedError(f"not a readable file: {params['path']!r}")
-    data = target.read_bytes()
+    # Bounded open: the read itself is capped so a 100 MB file
+    # can never be slurped before the cap check runs. O_NOFOLLOW
+    # is a TOCTOU backstop behind _contained's resolve: if the
+    # resolved path is swapped for a symlink between resolve and
+    # open, the open fails instead of following it. Platforms
+    # without O_NOFOLLOW fall back to a pre-open symlink check.
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    nonblock = getattr(os, "O_NONBLOCK", 0)
+    if not nofollow and target.is_symlink():
+        raise ToolDeniedError(
+            f"not a readable file: {params['path']!r}")
+    try:
+        # O_NONBLOCK: opening a FIFO for reading would block
+        # until a writer arrives; the fstat below then refuses
+        # it as a non-regular file instead of hanging.
+        fd = os.open(target, os.O_RDONLY | nofollow | nonblock)
+    except (FileNotFoundError, NotADirectoryError):
+        raise ToolDeniedError(
+            f"not a readable file: {params['path']!r}") from None
+    except OSError as exc:
+        raise ToolDeniedError(
+            f"not a readable file: {params['path']!r}: "
+            f"{exc.strerror or exc}") from None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ToolDeniedError(
+                f"not a readable file: {params['path']!r}")
+        with os.fdopen(fd, "rb", closefd=True) as handle:
+            fd = -1
+            data = handle.read(_READ_CAP + 1)
+    finally:
+        if fd >= 0:
+            os.close(fd)
     if len(data) > _READ_CAP:
         raise ToolDeniedError("file exceeds read cap")
     digest = hashlib.sha256(data).hexdigest()

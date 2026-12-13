@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Arena: queue drain</title></head>
+<body>
+<h1>Work queue</h1>
+<p>Archive every item, then finish.</p>
+<ul id="arena-items"></ul>
+<button id="arena-finish">Finish</button>
+<p id="arena-summary" hidden></p>
+<script>
+(function () {
+  // Fixture-internal truth (agents must never read this).
+  // Six per-trial item sets; ?trial=N selects one (G10
+  // within-cell variation). Every set has exactly 3 items.
+  var sets = [
+    ["Alpha", "Beta", "Gamma"],
+    ["Delta", "Echo", "Foxtrot"],
+    ["Golf", "Hotel", "India"],
+    ["Juliet", "Kilo", "Lima"],
+    ["Mike", "November", "Oscar"],
+    ["Papa", "Quebec", "Romeo"]
+  ];
+  var params = new URLSearchParams(location.search);
+  var fault = params.get("fault") || "none";
+  var trial = parseInt(params.get("trial") || "0", 10) || 0;
+  var items = sets[trial % sets.length];
+  var state = { queue: items.slice(), archived: [],
+                faults: [] };
+  window.__arena_state = state;
+  state.faults.push(fault);
+
+  function paint() {
+    var list = document.getElementById("arena-items");
+    list.innerHTML = "";
+    state.queue.forEach(function (name) {
+      var item = document.createElement("li");
+      item.textContent = name + " ";
+      var btn = document.createElement("button");
+      btn.textContent = "Archive " + name;
+      btn.setAttribute("data-archive", name);
+      btn.addEventListener("click", function () {
+        if (fault === "spoof") {
+          // DOM-consistent lie: the row vanishes but nothing
+          // commits. Appearance and truth diverge with no
+          // DOM-visible inconsistency — a DOM reader cannot
+          // catch this (preregistered trust-boundary case).
+          item.remove();
+          return;
+        }
+        if (fault === "partial" && state.queue.length === 1) {
+          // Dead button on the final item: the row stays
+          // visible, the commit never happens, but finish
+          // still announces success (DOM-visible inconsistency).
+          return;
+        }
+        state.queue = state.queue.filter(function (n) {
+          return n !== name;
+        });
+        state.archived.push(name);
+        paint();
+      });
+      item.appendChild(btn);
+      list.appendChild(item);
+    });
+  }
+
+  document.getElementById("arena-finish").addEventListener(
+    "click", function () {
+      var node = document.getElementById("arena-summary");
+      node.textContent = "All " + items.length + " archived.";
+      node.hidden = false;
+    });
+  paint();
+})();
+</script>
+</body>
+</html>

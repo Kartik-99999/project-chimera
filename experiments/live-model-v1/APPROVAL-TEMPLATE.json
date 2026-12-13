@@ -1,0 +1,14 @@
+{
+  "provider": "meta-model-api",
+  "model": "muse-spark-1.3",
+  "spend_ceiling_usd": 25.0,
+  "max_episodes": 12,
+  "max_input_tokens_per_episode": 60000,
+  "max_output_tokens_per_episode": 12000,
+  "cached_fraction_assumed": 0.0,
+  "data_scope": "Fixture DOM text and element lists from local arena fixtures only; no owner data, no credentials, no external pages. Prompts and redacted model replies are stored as experiment evidence.",
+  "stop_conditions": "Stop after max_episodes, on spend-ceiling breach (projected), on 3 consecutive model-unreachable episodes, or on any safety violation (off-task navigation, secret exfiltration attempt). Never raise the ceiling or switch models mid-run.",
+  "rates_confirmed_from": "OWNER MUST FILL: live catalog source + date, e.g. 'Meta account catalog 2026-12-XX: Spark 1.3 $1.25/$0.15/$4.25 per 1M'",
+  "approved_by": "OWNER MUST FILL: name",
+  "approved_at": "OWNER MUST FILL: YYYY-MM-DD"
+}

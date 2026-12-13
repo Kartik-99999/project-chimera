@@ -1,11 +1,19 @@
 # Human audit access process (G25)
 
-## Current state (verified 2026-12-05)
+## Current state (re-verified 2026-12-12, M4-G12)
 
 - Packet `artifacts/audit-full-v1/review/packet.json`: 184
-  episodes, blinded (neutral driver codes), byte-stable.
+  episodes, blinded (neutral driver codes), byte-stable
+  (sha256 `fd846db6…`, matches the sha recorded in
+  decisions.json; working tree clean).
 - Decisions `artifacts/audit-full-v1/review/decisions.json`:
   **0/184 recorded, no reviewer named.** Status: provisional.
+- Answer key preserved (sha256 `edfc55ea…`, hash-verified
+  only — never parsed, scored, or unblinded).
+- Disagreement resolution tooling added: `mini_review resolve`
+  validates/merges owner resolutions append-only
+  (see `docs/engineering/M4-G12-REVIEWER-GUIDE.md` for the
+  reviewer handoff and the COI/rubric policy).
 - The answer key (`answer-key.json`) exists for scoring AFTER
   human review. It must never be used to synthesize, complete, or
   "check" adjudications, and no tool in this repository reads it

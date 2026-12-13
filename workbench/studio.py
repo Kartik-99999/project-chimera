@@ -336,10 +336,21 @@ def validate_definition(definition: Mapping[str, Any]) -> List[Dict[str, str]]:
             continue
         key = str(step.get("key") or f"s{order}")
         where = f"{where} ({key})"
+        if len(key) > MAX_LABEL:
+            errors.append({"step": where, "code": "bad-key",
+                           "message": f"key must be at most "
+                                      f"{MAX_LABEL} characters"})
         if key in seen_keys:
             errors.append({"step": where, "code": "duplicate-key",
                            "message": f"duplicate step key {key!r}"})
         seen_keys.add(key)
+        label = step.get("label")
+        if label is not None and (
+                not isinstance(label, str)
+                or len(label) > MAX_LABEL):
+            errors.append({"step": where, "code": "bad-label",
+                           "message": f"label must be text of at "
+                                      f"most {MAX_LABEL} characters"})
         kind = step.get("type")
         if kind not in STEP_TYPES:
             errors.append({"step": where, "code": "bad-type",
@@ -424,6 +435,14 @@ def validate_definition(definition: Mapping[str, Any]) -> List[Dict[str, str]]:
                     and step.get("op", "eq") == "eq":
                 count_expects.setdefault(
                     str(step.get("selector")), set()).add(count)
+        for field in ("value", "text"):
+            content = step.get(field)
+            if isinstance(content, str) \
+                    and len(content) > MAX_TEXT:
+                errors.append({
+                    "step": where, "code": "text-too-long",
+                    "message": f"{field} exceeds {MAX_TEXT} "
+                               "characters"})
         if kind == "verify-state":
             assertions = step.get("assertions")
             if not isinstance(assertions, list) or not assertions:

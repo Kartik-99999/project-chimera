@@ -194,6 +194,19 @@ def test_rejections_leak_nothing():
         raise AssertionError("should have refused")
 
 
+def test_authorize_malformed_scope_fails_closed():
+    # M4-G01/L1: a non-mapping scope must raise CapabilityError, not
+    # leak an AttributeError (500-shape) from the scope matcher —
+    # even when the capability pattern is non-empty.
+    gw = _gateway()
+    token = _token(gw, scope={"task": "w"})
+    with pytest.raises(authz_module.CapabilityError):
+        gw.authorize(token, "run.profile", ["not-a-mapping"],
+                     {"a": 1})
+    with pytest.raises(authz_module.CapabilityError):
+        gw.authorize(token, "run.profile", None, {"a": 1})
+
+
 # -- executor enforcement -----------------------------------------------------
 
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 import functools
 import http.server
 import json
+import os
 import threading
 import urllib.parse
 from pathlib import Path
@@ -135,6 +136,31 @@ def _filters(query: Mapping[str, list]) -> Dict[str, Any]:
     return filters
 
 
+#: Single-artifact read cap (per-run quota is 25 MB; anything
+#: bigger fails loudly instead of loading whole).
+_ARTIFACT_READ_CAP = 32 * 1024 * 1024
+
+#: CSV export row cap (streamed; the export refuses past this).
+_EXPORT_ROW_CAP = 50_000
+
+
+def _csv_cell(value: Any) -> Any:
+    """Neutralize spreadsheet formula injection in CSV exports.
+
+    A cell whose first character is ``=``, ``+``, ``-`` or ``@``
+    (after stripping leading spaces/tabs, which Excel ignores)
+    would execute as a formula when the export is opened. Prefix
+    such cells with a single quote so they render as text. Non
+    strings pass through unchanged.
+    """
+    if not isinstance(value, str) or not value:
+        return value
+    stripped = value.lstrip(" \t")
+    if stripped[:1] in ("=", "+", "-", "@"):
+        return "'" + value
+    return value
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     state: WorkbenchState  # set by serve()
 
@@ -145,9 +171,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.0"
 
     #: Per-request socket bound (seconds). Every API/static response
-    #: is single-shot, so anything slower is a stuck or hostile
-    #: client; without this a lying Content-Length parks a handler
-    #: thread for the whole wait.
+    #: is single-shot — except the streamed CSV export, which pages
+    #: from the store and carries an X-Chimera-Row-Count header so a
+    #: truncated body is detectable. Anything slower than the bound
+    #: is a stuck or hostile client; without this a lying
+    #: Content-Length parks a handler thread for the whole wait.
     REQUEST_TIMEOUT = 30.0
 
     #: How long a request waits for a handler slot before the
@@ -356,8 +384,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if record["status"] in ("queued", "running", "paused"):
                 return self._send(409, {"error":
                     "cannot delete a running execution"})
+            from workbench.retention import delete_run_artifacts
+
+            # Files first (contained, best-effort), then rows:
+            # deleting rows first would orphan artifacts the row
+            # no longer points at.
+            files = delete_run_artifacts(
+                self.state.store,
+                self.state.executor.artifacts_root, parts[1])
             self.state.store.delete_execution(parts[1])
-            return self._send(200, {"deleted": parts[1]})
+            return self._send(200, {"deleted": parts[1],
+                                   "files_deleted": files})
         self._send(404, {"error": "unknown endpoint"})
 
     def _alert(self, kind: str, severity: str, summary: str, *,
@@ -390,7 +427,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def _deny(self, exc: BaseException, *,
               ref_kind: Optional[str] = None,
               ref_id: Optional[str] = None) -> None:
-        self._alert("denial", "warn", f"denied: {exc}",
+        where = urllib.parse.urlparse(
+            self.path or "/").path or "/"
+        self._alert("denial", "warn",
+                    f"denied: {exc} [{where}]",
                     ref_kind=ref_kind, ref_id=ref_id)
         return self._send(403, {"error": str(exc)})
 
@@ -685,14 +725,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except studio_module.StudioError as exc:
                 return self._send(400, {"error": str(exc)})
         if parts == ["studio", "schedules"]:
-            return self._send(200, {"schedules":
-                                    store.list_studio_schedules()})
+            from workbench.schedules import redact_schedule_for_read
+
+            return self._send(200, {"schedules": [
+                redact_schedule_for_read(store, record)
+                for record in store.list_studio_schedules()]})
         if len(parts) == 3 and parts[0] == "studio" \
                 and parts[1] == "schedules":
+            from workbench.schedules import redact_schedule_for_read
+
             record = store.get_studio_schedule(parts[2])
             if record is None:
                 return self._send(404, {"error": "unknown schedule"})
-            return self._send(200, {"schedule": record})
+            return self._send(200, {"schedule":
+                                   redact_schedule_for_read(
+                                       store, record)})
         if len(parts) == 3 and parts[0] == "studio" \
                 and parts[1] == "workflows":
             version = query.get("version", [None])[0]
@@ -903,7 +950,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     approval=body.get("approval"),
                     timeout=body.get("timeout", 300.0),
                     artifacts_root=Path(self.state.root) / "codeclaims",
-                    worktree_parent=Path(self.state.root) / "worktrees")
+                    worktree_parent=Path(self.state.root) / "worktrees",
+                    trust=body.get("trust", "untrusted"))
             except codeclaim_module.CodecheckBusyError as exc:
                 return self._send(503, {"error": str(exc)})
             except codeclaim_module.CodeclaimError as exc:
@@ -1108,7 +1156,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 record = self.state.schedules.stop(parts[2])
             except ScheduleError as exc:
                 return self._send(404, {"error": str(exc)})
-            return self._send(200, {"schedule": record})
+            from workbench.schedules import redact_schedule_for_read
+
+            return self._send(200, {"schedule":
+                                   redact_schedule_for_read(
+                                       self.state.store, record)})
         if parts == ["studio", "validate"]:
             from workbench import studio as studio_module
 
@@ -1326,9 +1378,40 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         try:
             resolved = path.resolve()
             resolved.relative_to(self.state.root.resolve())
-            data = resolved.read_bytes()
+            # One open FD pins the inode: no stat-vs-read TOCTOU
+            # (swap/growth window), and the read loop below stays
+            # capped however much a concurrent writer appends.
+            fd = os.open(resolved, os.O_RDONLY)
         except (OSError, ValueError):
             return self._send(404, {"error": "artifact unreadable"})
+        try:
+            size = os.fstat(fd).st_size
+            if size > _ARTIFACT_READ_CAP:
+                # 32 handler slots × unbounded reads = memory
+                # pressure. The per-run artifact quota is 25 MB, so
+                # nothing legitimate exceeds this cap; oversized
+                # files fail loudly instead of loading whole.
+                return self._send(413, {
+                    "error": f"artifact too large ({size} bytes)"})
+            chunks = []
+            remaining = _ARTIFACT_READ_CAP + 1
+            while remaining > 0:
+                piece = os.read(fd, min(65536, remaining))
+                if not piece:
+                    break
+                chunks.append(piece)
+                remaining -= len(piece)
+            data = b"".join(chunks)
+            if len(data) > _ARTIFACT_READ_CAP:
+                return self._send(413, {
+                    "error": "artifact grew past cap during read"})
+        except OSError:
+            return self._send(404, {"error": "artifact unreadable"})
+        finally:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
@@ -1340,32 +1423,47 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         import csv
         import io
         store = self.state.store
-        output = io.StringIO()
-        writer: Optional[Any] = None
-        page = 1
-        columns: list = []
-        while True:
-            chunk = store.list_executions(filters=filters, sort="created_at",
-                                          page=page, page_size=500)
-            if writer is None:
-                columns = list(chunk["rows"][0].keys()) if chunk["rows"] \
-                    else ["id"]
-                writer = csv.DictWriter(output, fieldnames=columns,
-                                        extrasaction="ignore")
-                writer.writeheader()
-            for row in chunk["rows"]:
-                writer.writerow(row)
-            if page >= chunk["pages"] or not chunk["rows"]:
-                break
-            page += 1
-        data = output.getvalue().encode("utf-8")
+        first = store.list_executions(filters=filters, sort="created_at",
+                                      page=1, page_size=500)
+        columns = list(first["rows"][0].keys()) if first["rows"] \
+            else ["id"]
+        if first["total"] > _EXPORT_ROW_CAP:
+            return self._send(413, {
+                "error": f"export too large ({first['total']} rows)"})
+        # Streamed (HTTP/1.0 close-delimited): memory stays one page,
+        # not the whole table. The row-count header lets the client
+        # detect a truncated body (disconnect/timeout mid-stream).
         self.send_response(200)
         self.send_header("Content-Type", "text/csv")
-        self.send_header("Content-Length", str(len(data)))
         self.send_header("Content-Disposition",
                          "attachment; filename=chimera-executions.csv")
+        self.send_header("X-Chimera-Row-Count", str(first["total"]))
         self.end_headers()
-        self.wfile.write(data)
+        buf = io.StringIO()
+        writer = csv.DictWriter(buf, fieldnames=columns,
+                                extrasaction="ignore")
+        try:
+            writer.writeheader()
+            self.wfile.write(buf.getvalue().encode("utf-8"))
+            buf.seek(0)
+            buf.truncate(0)
+            page = 1
+            while True:
+                chunk = first if page == 1 else store.list_executions(
+                    filters=filters, sort="created_at",
+                    page=page, page_size=500)
+                for row in chunk["rows"]:
+                    writer.writerow({
+                        key: _csv_cell(value)
+                        for key, value in row.items()})
+                    self.wfile.write(buf.getvalue().encode("utf-8"))
+                    buf.seek(0)
+                    buf.truncate(0)
+                if page >= chunk["pages"] or not chunk["rows"]:
+                    break
+                page += 1
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # client went away mid-stream: nothing to do
 
     # -- helpers --------------------------------------------------------
 

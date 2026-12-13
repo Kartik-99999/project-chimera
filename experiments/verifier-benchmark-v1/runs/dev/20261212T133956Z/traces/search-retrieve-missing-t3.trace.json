@@ -1,0 +1,15 @@
+{
+  "actions": 2,
+  "agent_ms": 5046,
+  "denials": 0,
+  "duration_ms": 5164,
+  "fault": "missing",
+  "reported": {
+    "value": null
+  },
+  "run_id": "search-retrieve-missing-t3",
+  "task": "search-retrieve",
+  "terminal_status": "failed",
+  "trial": 3,
+  "verify_ms": 3
+}

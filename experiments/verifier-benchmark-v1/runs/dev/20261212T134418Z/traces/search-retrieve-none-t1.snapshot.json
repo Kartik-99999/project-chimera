@@ -1,0 +1,13 @@
+{
+  "fault": "none",
+  "run_id": "search-retrieve-none-t1",
+  "snapshot": {
+    "desc": "A widget painted blue, model BW-2.",
+    "heading": "blue widget",
+    "results": [
+      "blue widget"
+    ]
+  },
+  "task": "search-retrieve",
+  "trial": 1
+}

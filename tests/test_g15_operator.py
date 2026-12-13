@@ -89,7 +89,10 @@ def page():
 
 
 def test_browser_tools_fill_and_verify_independently(ctx, page):
+    from chimera.assets import demo_asset_path
+
     ctx.page = page
+    ctx.file_roots = (str(demo_asset_path("index.html").parent),)
     nav = invoke("browser_navigate", {"url": get_demo_url()}, ctx)
     assert nav.result["navigated"] is True
     assert nav.observation["url"].endswith("index.html")

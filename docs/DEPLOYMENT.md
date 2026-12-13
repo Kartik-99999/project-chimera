@@ -86,5 +86,6 @@ summaries carry types/counts/ids, never values (pinned by
 Public/multi-tenant execution service, billing, marketplace,
 plugin autoload, desktop packaging, and production hardening
 beyond loopback operation are later-stage options, not present
-here. No deployment to owner infrastructure happens without
+here. Windows is unsupported (never exercised; no support
+claimed). No deployment to owner infrastructure happens without
 explicit approval; this document describes local operation only.

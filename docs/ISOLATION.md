@@ -20,6 +20,31 @@ shared state with other contexts or runs. Proven by
 - A browser context is not a general host sandbox. Never claim
   otherwise.
 
+## Browser network boundary (`benchmarks/netguard.py` + `netproxy.py`)
+
+Playwright routing cannot see redirect-followed hops or WebSocket
+handshakes in this stack (proven by probe 2026-12-12). Two layers
+close the gap:
+
+- File-policy episodes: routing is airtight (file URLs never
+  redirect; the first hop is in-task or aborted).
+- Owned origin-policy episodes: ALL context traffic runs through
+  the filtering loopback proxy — every redirect hop re-arrives
+  for a decision, CONNECT host:ports are allowlisted before any
+  tunnel opens, and allowlisted DNS names resolving to
+  non-public IPs are refused (rebinding guard). Finished-response
+  audit + in-page constructor-shield verification add detection.
+  Proven by `tests/test_g02_netclosure.py`: the forbidden server
+  sees zero hits/bytes while listed tasks load.
+
+Boundaries (honest): no MITM (CONNECT is origin-level only);
+factory-provided contexts on origin URLs are REFUSED outright
+(unsupported: no retrofitted proxy possible); the 14 live-site
+`chimera/agent.py` drivers navigate without mediation
+(page-script exfil residual — see M4-SECURITY-FINDINGS F-NET-3);
+the proxy binds loopback only and dies with the episode. DNS
+decide-vs-connect race is a documented residual (see netproxy).
+
 ## Container workers (`sandbox/workers.py`, where supported)
 
 `docker run` with: explicit non-root user, read-only base
@@ -36,6 +61,31 @@ probes must all fail closed) and `test_container_*`.
   trusted (standard Docker assumption).
 - Commands come from a reviewed allowlist; arbitrary execution
   stays disabled even though the container could hold it.
+
+## Isolated subprocesses (`tools/sandbox.py:run_isolated`)
+
+Every untrusted test/shell run gets: its own process group
+(SIGKILLed whole after pass/fail/timeout), a scrubbed
+environment (no creds/home/proxy), the OS network sandbox where
+one probes alive (negative control: a sandboxed child MUST fail
+a loopback connect), per-process ceilings (CPU = wall+60 floor
+120 s, 512 MB file writes, live-count+64 processes, 2 GB
+address space on Linux; macOS AS recorded unsupported), core
+dumps off (disk safety over crash forensics), concurrent pipe
+draining into bounded buffers (chatty children truncate, never
+wedge; undecodable bytes surface as escapes), and a 1 MB capped
+log. The record carries the sandbox label + applied limits —
+never a silent unsandboxed run presented as contained. File
+ceilings are per-file (aggregate scratch unbounded); fork+rlimit
+pre-exec in a threaded server is bounded-loud on failure
+(wall timeout + SIGKILL), never silent.
+
+Noncooperative executor workers (M4-G03): the watchdog ladder
+settles the row, kills the browser tree, and — when the thread
+itself will not unwind — reclaims the RUN SLOT exactly once
+while fencing late writes (CAS row + abandoned set +
+conditional child writes). The lingering thread is observable
+via `workers()["abandoned"]`; subsequent jobs run.
 
 ## Platform matrix
 

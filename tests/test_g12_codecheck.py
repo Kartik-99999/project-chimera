@@ -55,7 +55,8 @@ def _status_of(checks, check_id):
 def test_true_claim_passes_with_receipt(demo, tmp_path):
     claim = codecheck_module.demo_claim(demo["fix"])
     result = codecheck_module.verify_claim(
-        demo["repo"], claim, worktree_parent=tmp_path)
+        demo["repo"], claim, worktree_parent=tmp_path,
+        trust="local")
     assert result["status"] == "verified-success"
     assert result["all_satisfied"] is True
     assert _status_of(result["checks"], "tests-pass") is True
@@ -82,7 +83,8 @@ def test_true_claim_passes_with_receipt(demo, tmp_path):
 def test_missing_commit_fails_on_existence(demo, tmp_path):
     claim = codecheck_module.demo_claim("0" * 40)
     result = codecheck_module.verify_claim(
-        demo["repo"], claim, worktree_parent=tmp_path)
+        demo["repo"], claim, worktree_parent=tmp_path,
+        trust="local")
     assert result["status"] == "verified-failure"
     assert _status_of(result["checks"], "commit-exists") is False
     assert result["test_record"]["sha"] is None
@@ -93,7 +95,8 @@ def test_uncovered_path_fails_only_that_condition(demo, tmp_path):
     claim = codecheck_module.demo_claim(
         demo["fix"], expected_paths=["calc.py", "never-touched.py"])
     result = codecheck_module.verify_claim(
-        demo["repo"], claim, worktree_parent=tmp_path)
+        demo["repo"], claim, worktree_parent=tmp_path,
+        trust="local")
     assert result["status"] == "verified-failure"
     assert _status_of(result["checks"], "path-changed-0") is True
     assert _status_of(result["checks"], "path-changed-1") is False
@@ -105,7 +108,8 @@ def test_regression_separates_existence_from_behavior(demo, tmp_path):
     """The change exists AND the behavior is wrong: judged apart."""
     claim = codecheck_module.demo_claim(demo["regression"])
     result = codecheck_module.verify_claim(
-        demo["repo"], claim, worktree_parent=tmp_path)
+        demo["repo"], claim, worktree_parent=tmp_path,
+        trust="local")
     assert result["status"] == "verified-failure"
     assert _status_of(result["checks"], "path-changed-0") is True
     assert _status_of(result["checks"], "tests-pass") is False
@@ -117,7 +121,8 @@ def test_missing_test_file_skips_execution_honestly(demo, tmp_path):
     claim = codecheck_module.demo_claim(
         demo["fix"], test_file="tests/test_nope.py")
     result = codecheck_module.verify_claim(
-        demo["repo"], claim, worktree_parent=tmp_path)
+        demo["repo"], claim, worktree_parent=tmp_path,
+        trust="local")
     assert result["status"] == "verified-failure"
     assert _status_of(result["checks"], "test-file-present") is False
     assert "exit_code" not in result["test_record"]
@@ -131,7 +136,8 @@ def test_timed_out_run_abstains_on_behavior(demo, tmp_path):
     claim = codecheck_module.demo_claim(
         demo["fix"], test_file="tests/test_slow.py")
     result = codecheck_module.verify_claim(
-        demo["repo"], claim, worktree_parent=tmp_path, timeout=5)
+        demo["repo"], claim, worktree_parent=tmp_path, timeout=5,
+        trust="local")
     assert result["status"] == "unavailable"
     assert result["test_record"]["timed_out"] is True
     assert "exit_code" not in result["test_record"]
@@ -149,7 +155,8 @@ def test_fresh_green_ci_passes(demo, tmp_path):
         "sha": demo["fix"], "conclusion": "success",
         "url": "https://ci.example/jobs/9"})
     result = codecheck_module.verify_claim(
-        demo["repo"], claim, worktree_parent=tmp_path)
+        demo["repo"], claim, worktree_parent=tmp_path,
+        trust="local")
     assert result["status"] == "verified-success"
     assert _status_of(result["checks"], "ci-green") is True
 
@@ -160,7 +167,8 @@ def test_stale_ci_fails_on_binding(demo, tmp_path):
         "sha": demo["base"], "conclusion": "success",
         "url": "https://ci.example/jobs/1"})
     result = codecheck_module.verify_claim(
-        demo["repo"], claim, worktree_parent=tmp_path)
+        demo["repo"], claim, worktree_parent=tmp_path,
+        trust="local")
     assert result["status"] == "verified-failure"
     assert _status_of(result["checks"], "ci-bound-to-sha") is False
 
@@ -172,7 +180,8 @@ def test_green_ci_never_saves_failing_tests(demo, tmp_path):
         "sha": demo["regression"], "conclusion": "success",
         "url": "https://ci.example/jobs/2"})
     result = codecheck_module.verify_claim(
-        demo["repo"], claim, worktree_parent=tmp_path)
+        demo["repo"], claim, worktree_parent=tmp_path,
+        trust="local")
     assert result["status"] == "verified-failure"
     assert _status_of(result["checks"], "ci-green") is True
     assert _status_of(result["checks"], "tests-pass") is False
@@ -187,6 +196,7 @@ def test_review_required_and_attested(demo, tmp_path):
         demo["fix"], require_review=True, reviewer="owner")
     result = codecheck_module.verify_claim(
         demo["repo"], claim, worktree_parent=tmp_path,
+        trust="local",
         approvals={demo["fix"]: "owner"})
     assert result["status"] == "verified-success"
     assert _status_of(result["checks"], "review-approved") is True
@@ -198,6 +208,7 @@ def test_review_required_but_missing(demo, tmp_path):
         demo["fix"], require_review=True, reviewer="owner")
     result = codecheck_module.verify_claim(
         demo["repo"], claim, worktree_parent=tmp_path,
+        trust="local",
         approvals={demo["base"]: "owner"})
     assert result["status"] == "verified-failure"
     assert _status_of(result["checks"], "review-approved") is False
@@ -370,7 +381,8 @@ def test_sandbox_prefix_is_verified_by_negative_control():
 def test_run_record_names_its_mechanism(demo, tmp_path):
     claim = codecheck_module.demo_claim(demo["fix"])
     result = codecheck_module.verify_claim(
-        demo["repo"], claim, worktree_parent=tmp_path)
+        demo["repo"], claim, worktree_parent=tmp_path,
+        trust="local")
     mechanism, _ = sandbox_module._sandbox_labels()
     want = {"sandbox-exec": "sandbox-exec(net+fs)",
             "unshare": "unshare(netns)"}.get(mechanism)
@@ -395,13 +407,13 @@ def test_require_sandbox_refuses_without_mechanism(
 
 
 @needs_harness
-def test_cli_demo_runs_all_four_scenarios():
+def test_cli_demo_runs_all_seven_scenarios():
     done = subprocess.run(
         [sys.executable, "-m", "veritas.codecheck", "--demo"],
         capture_output=True, text=True, timeout=300,
         cwd=str(Path(__file__).resolve().parent.parent))
     assert done.returncode == 0, done.stderr
-    assert done.stdout.count("[ok]") == 4
+    assert done.stdout.count("[ok]") == 7
 
 
 @needs_harness
